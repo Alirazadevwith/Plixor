@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     MAX_PDF_PAGES: int = 50
     MAX_EXTRACTED_CHARS: int = 50_000
     EXTRACTION_TIMEOUT_SECONDS: int = 20
+    MIN_SUBMISSION_WORDS: int = 20
+    MIN_RELIABLE_GRADING_WORDS: int = 300
+    MIN_EXTRACTION_ALPHA_RATIO: float = 0.35
+    MAX_EXTRACTION_REPLACEMENT_RATIO: float = 0.05
 
     # --- exam rules ---
     # Violations tolerated before a submission is auto-submitted.

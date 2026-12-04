@@ -2,7 +2,7 @@ from pathlib import Path
 
 from models.enums import ExtractionStatus
 from core.config import settings
-from services.document_service import MAX_UPLOAD_BYTES, extract_text
+from services.document_service import MAX_UPLOAD_BYTES, extract_text, normalize_text
 
 MAX_EXTRACTED_CHARS = settings.MAX_EXTRACTED_CHARS
 
@@ -37,6 +37,7 @@ async def test_image_only_pdf_reports_no_text():
     result = await extract_text("scan.pdf", read_fixture("image_only.pdf"))
     assert result.status == ExtractionStatus.no_text
     assert result.text == ""
+    assert result.word_count == 0
 
 
 async def test_png_renamed_to_pdf_is_rejected_by_magic_bytes():
@@ -223,3 +224,57 @@ async def test_an_empty_file_is_not_described_as_a_scan():
     assert result.status == ExtractionStatus.no_text
     assert "scan" not in (result.error or "").lower()
     assert "empty" in (result.error or "").lower()
+
+
+async def test_extracts_docx_with_tables_in_reading_order():
+    r = await extract_text("essay.docx", read_fixture("sample.docx"))
+    assert r.status == ExtractionStatus.ok
+    assert "photosynthesis" in r.text.lower()
+    assert r.word_count > 0
+
+
+async def test_extracts_pdf_text():
+    r = await extract_text("essay.pdf", read_fixture("sample.pdf"))
+    assert r.status == ExtractionStatus.ok
+    assert "photosynthesis" in r.text.lower()
+
+
+async def test_encrypted_pdf_reports_encrypted():
+    r = await extract_text("locked.pdf", read_fixture("encrypted.pdf"))
+    assert r.status == ExtractionStatus.encrypted
+
+
+async def test_corrupt_pdf_reports_failed():
+    r = await extract_text("broken.pdf", b"%PDF-1.4\n" + b"\x00" * 500)
+    assert r.status == ExtractionStatus.failed
+
+
+async def test_junk_text_is_flagged_low_quality():
+    r = await extract_text("junk.pdf", read_fixture("junk_text.pdf"))
+    assert r.status == ExtractionStatus.low_quality
+
+
+async def test_short_readable_text_is_ok_and_flagged_short():
+    r = await extract_text("note.txt", b"photosynthesis converts light into glucose")
+    assert r.status == ExtractionStatus.ok
+    assert r.quality_flag == "short"
+    assert r.word_count == 5
+
+
+async def test_extract_text_applies_no_word_floor():
+    r = await extract_text("tiny.txt", b"two words")
+    assert r.status == ExtractionStatus.ok
+    assert r.word_count == 2
+
+
+async def test_extracted_text_is_truncated_at_limit():
+    r = await extract_text("long.txt", ("word " * 200_000).encode())
+    assert len(r.text) <= 50_000
+
+
+def test_normalize_rejoins_hyphenated_linebreak():
+    assert "photosynthesis" in normalize_text("photosyn-\nthesis")
+
+
+def test_normalize_collapses_whitespace_and_smart_quotes():
+    assert normalize_text("a’b\n\n\n\nc   d") == "a'b\n\nc d"

@@ -75,6 +75,18 @@ class Messages:
             "This file could not be opened. It may be damaged. Try saving it "
             "again and re-uploading."
         ),
+        "low_quality": (
+            "The text in this file could not be read reliably, so it cannot be "
+            "graded accurately. Please upload a clean, selectable-text version."
+        ),
+        "insufficient_text": (
+            "Not enough text could be read from this file to grade it. Please "
+            "upload a longer answer."
+        ),
+        "encrypted": (
+            "This document is password protected. Please remove the password "
+            "and upload it again."
+        ),
     }
 
     # --- grading ---
@@ -114,3 +126,10 @@ def upload_too_large(limit_bytes: int) -> str:
     """Kept as a builder rather than a template string: a half-formatted
     message is the kind of thing that reaches a user by accident."""
     return f"That file is too large. The limit is {limit_bytes // (1024 * 1024)} MB."
+
+
+def upload_insufficient_text(word_count: int, minimum: int) -> str:
+    return (
+        f"This submission has only {word_count} words. Please upload at "
+        f"least {minimum} words."
+    )

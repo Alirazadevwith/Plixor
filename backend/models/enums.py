@@ -64,3 +64,6 @@ class ExtractionStatus(str, Enum):
     unsupported = "unsupported"
     too_large = "too_large"
     failed = "failed"
+    low_quality = "low_quality"
+    insufficient_text = "insufficient_text"
+    encrypted = "encrypted"
