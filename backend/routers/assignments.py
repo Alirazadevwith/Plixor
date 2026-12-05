@@ -28,7 +28,7 @@ from core.dependencies import (
 )
 from core.config import settings
 from core.messages import Messages, upload_insufficient_text, upload_message, upload_too_large
-from models.enums import AssignmentStatus, SubmissionStatus, UserRole
+from models.enums import AssignmentStatus, ExtractionStatus, SubmissionStatus, UserRole
 from models.models import (
     AnswerAttachment,
     Assignment,
@@ -44,6 +44,7 @@ from schemas.schemas import (
     AssignmentCriteriaReplace,
     AssignmentCriteriaTextEdit,
     AssignmentDocumentResponse,
+    AssignmentFileResponse,
     AssignmentPublishResponse,
     AssignmentRegradeAllResponse,
     AssignmentResponse,
@@ -66,7 +67,7 @@ async def _load_with_criteria(assignment_id: uuid.UUID, db: AsyncSession) -> Ass
     result = await db.execute(
         select(Assignment)
         .where(Assignment.id == assignment_id)
-        .options(selectinload(Assignment.criteria))
+        .options(selectinload(Assignment.criteria), selectinload(Assignment.brief))
         .execution_options(populate_existing=True)
     )
     return result.scalar_one()
@@ -807,3 +808,100 @@ async def regrade_all(
         )
 
     return AssignmentRegradeAllResponse(scheduled=len(submissions))
+
+
+BRIEF_REJECTED_STATUSES = (
+    ExtractionStatus.unsupported,
+    ExtractionStatus.too_large,
+    ExtractionStatus.encrypted,
+    ExtractionStatus.failed,
+)
+
+
+@router.post(
+    "/{id}/brief",
+    response_model=AssignmentFileResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def upload_assignment_brief(
+    file: UploadFile = File(...),
+    assignment: Assignment = Depends(get_owned_assignment),
+    db: AsyncSession = Depends(get_db),
+):
+    data = await read_within_limit(file, settings.MAX_UPLOAD_BYTES)
+    if data is None:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=upload_too_large(settings.MAX_UPLOAD_BYTES),
+        )
+
+    result = await extract_text(file.filename or "upload", data)
+
+    if result.status in BRIEF_REJECTED_STATUSES:
+        detail = result.error or upload_message(result.status.value)
+        if result.status == ExtractionStatus.failed:
+            detail = Messages.ASSIGNMENT_FILE_UNREADABLE
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+    existing = await db.scalar(
+        select(AnswerAttachment).where(AnswerAttachment.assignment_id == assignment.id)
+    )
+    if existing is not None:
+        await db.delete(existing)
+        await db.flush()
+
+    brief = AnswerAttachment(
+        assignment_id=assignment.id,
+        filename=file.filename or "assignment",
+        content_type=result.detected_type or "application/octet-stream",
+        size_bytes=len(data),
+        content=data,
+        extracted_text=result.text or None,
+        extraction_status=result.status,
+        extraction_error=result.error,
+        word_count=result.word_count,
+        quality_flag=result.quality_flag,
+        uploaded_at=datetime.now(timezone.utc),
+    )
+    db.add(brief)
+    await db.flush()
+    return AssignmentFileResponse.model_validate(brief)
+
+
+@router.delete("/{id}/brief", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_assignment_brief(
+    assignment: Assignment = Depends(get_owned_assignment),
+    db: AsyncSession = Depends(get_db),
+):
+    brief = await db.scalar(
+        select(AnswerAttachment).where(AnswerAttachment.assignment_id == assignment.id)
+    )
+    if brief is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_ASSIGNMENT_FILE
+        )
+    await db.delete(brief)
+    await db.flush()
+
+
+@router.get("/{id}/brief")
+async def download_assignment_brief(
+    assignment: Assignment = Depends(get_accessible_assignment),
+    db: AsyncSession = Depends(get_db),
+):
+    brief = await db.scalar(
+        select(AnswerAttachment).where(AnswerAttachment.assignment_id == assignment.id)
+    )
+    if brief is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_ASSIGNMENT_FILE
+        )
+
+    content = await db.scalar(
+        select(AnswerAttachment.content).where(AnswerAttachment.id == brief.id)
+    )
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type=brief.content_type,
+        headers={"Content-Disposition": content_disposition(brief.filename)},
+    )

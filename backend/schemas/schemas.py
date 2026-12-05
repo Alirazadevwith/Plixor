@@ -242,6 +242,15 @@ class AssignmentResponse(SafeResponseModel):
     status: AssignmentStatus
     created_at: datetime
     criteria: List[RubricCriterionResponse] = []
+    brief: Optional["AssignmentFileResponse"] = None
+
+
+class AssignmentFileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    filename: str
+    content_type: str
+    size_bytes: int
+    uploaded_at: datetime
 
 
 class AssignmentPublishResponse(BaseModel):

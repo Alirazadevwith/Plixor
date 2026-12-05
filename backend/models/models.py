@@ -104,6 +104,12 @@ class Assignment(Base):
     criteria: Mapped[List["RubricCriterion"]] = relationship(
         "RubricCriterion", back_populates="assignment", cascade="all, delete-orphan"
     )
+    brief: Mapped[Optional["AnswerAttachment"]] = relationship(
+        "AnswerAttachment",
+        back_populates="assignment",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class AssignmentSubmission(Base):
@@ -322,8 +328,9 @@ class AnswerAttachment(Base):
     __tablename__ = "answer_attachments"
     __table_args__ = (
         CheckConstraint(
-            "(answer_id IS NOT NULL AND assignment_submission_id IS NULL) OR "
-            "(answer_id IS NULL AND assignment_submission_id IS NOT NULL)",
+            "(CASE WHEN answer_id IS NOT NULL THEN 1 ELSE 0 END + "
+            "CASE WHEN assignment_submission_id IS NOT NULL THEN 1 ELSE 0 END + "
+            "CASE WHEN assignment_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
             name="ck_answer_attachments_one_parent",
         ),
     )
@@ -337,6 +344,12 @@ class AnswerAttachment(Base):
     assignment_submission_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid,
         ForeignKey("assignment_submissions.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=True,
+    )
+    assignment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("assignments.id", ondelete="CASCADE"),
         unique=True,
         nullable=True,
     )
@@ -360,6 +373,9 @@ class AnswerAttachment(Base):
     )
     assignment_submission: Mapped[Optional["AssignmentSubmission"]] = relationship(
         "AssignmentSubmission", back_populates="attachment"
+    )
+    assignment: Mapped[Optional["Assignment"]] = relationship(
+        "Assignment", back_populates="brief"
     )
 
 

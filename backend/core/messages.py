@@ -80,6 +80,11 @@ class Messages:
         "Attach your document before turning this assignment in."
     )
     NO_ASSIGNMENT_DOCUMENT = "No document has been attached to this assignment yet."
+    NO_ASSIGNMENT_FILE = "This assignment has no file to download."
+    ASSIGNMENT_FILE_UNREADABLE = (
+        "This file could not be opened, so students would not be able to read "
+        "it either. Try saving it again and re-uploading."
+    )
     ALREADY_GRADED = (
         "This submission has already been graded. Change the score directly "
         "instead of grading it again."

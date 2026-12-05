@@ -5,13 +5,14 @@ import {
   AlertTriangle,
   ArrowLeft,
   Download,
+  FileText,
   RefreshCw,
   Send,
   Sparkles,
 } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
-import DocumentUpload from "../components/DocumentUpload";
+import DocumentUpload, { formatSize } from "../components/DocumentUpload";
 import ErrorNotice from "../components/ErrorNotice";
 import friendlyError from "../lib/errors";
 
@@ -63,6 +64,81 @@ const STATE_LABEL = {
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+const downloadFile = async (url, fallbackName, onError) => {
+  try {
+    const res = await api.get(url, { responseType: "blob" });
+    const disposition = res.headers?.["content-disposition"] || "";
+    const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition);
+    const name = match ? decodeURIComponent(match[1]) : fallbackName;
+    const objectUrl = URL.createObjectURL(res.data);
+    const link = window.document.createElement("a");
+    link.href = objectUrl;
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(objectUrl);
+  } catch (err) {
+    onError(friendlyError(err, "That file could not be downloaded."));
+  }
+};
+
+const BriefCard = ({ assignment, onError }) => {
+  if (!assignment.brief) return null;
+  return (
+    <div style={{ ...CARD, marginBottom: 16 }}>
+      <h2 style={{ fontSize: 15, fontWeight: 600, color: "#1A202C", margin: "0 0 10px" }}>
+        Assignment file
+      </h2>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          padding: "11px 13px",
+          background: "#F7FAFC",
+          border: "1px solid #E2E8F0",
+          borderRadius: 6,
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+          <FileText size={18} strokeWidth={2} style={{ color: "#4A90E2", flexShrink: 0 }} />
+          <div style={{ minWidth: 0 }}>
+            <div
+              style={{
+                fontSize: 13,
+                fontWeight: 600,
+                color: "#1A202C",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {assignment.brief.filename}
+            </div>
+            <div style={{ fontSize: 11.5, color: "#718096" }}>
+              {formatSize(assignment.brief.size_bytes)}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          style={BTN_PRIMARY}
+          onClick={() =>
+            downloadFile(
+              `/assignments/${assignment.id}/brief`,
+              assignment.brief.filename,
+              onError
+            )
+          }
+        >
+          <Download size={14} strokeWidth={2} />
+          Download
+        </button>
+      </div>
+    </div>
+  );
+};
 
 const BackLink = () => (
   <Link
@@ -254,6 +330,52 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
           <ErrorNotice message={error} compact onDismiss={() => setError("")} />
         </div>
       )}
+
+      <div style={{ ...CARD, marginBottom: 16 }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, color: "#1A202C", margin: 0 }}>
+          Assignment file
+        </h2>
+        <p style={{ fontSize: 12.5, color: "#718096", margin: "4px 0 0" }}>
+          The worksheet or brief students download. Optional — the instructions
+          above may be enough.
+        </p>
+        {assignment.brief && (
+          <button
+            type="button"
+            style={{ ...BTN_SECONDARY, marginTop: 12 }}
+            onClick={() =>
+              downloadFile(
+                `/assignments/${assignment.id}/brief`,
+                assignment.brief.filename,
+                setError
+              )
+            }
+          >
+            <Download size={14} strokeWidth={2} />
+            Download current file
+          </button>
+        )}
+        <DocumentUpload
+          endpoint={`/assignments/${assignment.id}/brief`}
+          document={
+            assignment.brief
+              ? { ...assignment.brief, extraction_status: null, word_count: 0 }
+              : null
+          }
+          title="Upload the file students will download"
+          hint="PDF, Word (.docx) or text, up to 10 MB. You can replace it at any time."
+          onResult={() => {
+            setNotice("Assignment file uploaded. Students can download it.");
+            setError("");
+            refetchAssignment();
+          }}
+          onRemoved={() => {
+            setNotice("Assignment file removed.");
+            setError("");
+            refetchAssignment();
+          }}
+        />
+      </div>
 
       <div style={{ ...CARD, marginBottom: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -602,6 +724,8 @@ const StudentView = ({ assignment }) => {
           {assignment.instructions}
         </p>
       </div>
+
+      <BriefCard assignment={assignment} onError={setError} />
 
       {assignment.criteria?.length > 0 && (
         <div style={{ ...CARD, marginBottom: 16 }}>
