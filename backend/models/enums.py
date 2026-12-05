@@ -22,6 +22,12 @@ class ExamStatus(str, Enum):
     evaluated = "evaluated"
 
 
+class AssignmentStatus(str, Enum):
+    draft = "draft"
+    active = "active"
+    closed = "closed"
+
+
 class QuestionType(str, Enum):
     mcq = "mcq"
     subjective = "subjective"
