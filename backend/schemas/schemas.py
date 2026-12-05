@@ -250,6 +250,61 @@ class AssignmentPublishResponse(BaseModel):
     warnings: List[str] = []
 
 
+class AssignmentDocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    filename: str
+    content_type: str
+    size_bytes: int
+    extraction_status: ExtractionStatus
+    extraction_error: Optional[str] = None
+    word_count: int
+    quality_flag: Optional[str] = None
+    uploaded_at: datetime
+
+
+class AssignmentSubmissionResponse(SafeResponseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    student_id: uuid.UUID
+    status: SubmissionStatus
+    submitted_at: Optional[datetime] = None
+    raw_score: Optional[float] = None
+    total_score: Optional[float] = None
+    is_late: bool
+    created_at: datetime
+    document: Optional[AssignmentDocumentResponse] = None
+
+
+class AssignmentRosterRow(BaseModel):
+    student_id: uuid.UUID
+    roll_number: str
+    full_name: str
+    state: str
+    is_late: bool
+    raw_score: Optional[float] = None
+    total_score: Optional[float] = None
+    word_count: Optional[int] = None
+    needs_review: bool = False
+    submission_id: Optional[uuid.UUID] = None
+
+
+class AssignmentRegradeAllResponse(BaseModel):
+    scheduled: int
+
+
+class StudentAssignmentListRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    title: str
+    total_marks: float
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+    status: AssignmentStatus
+    state: str
+    is_late: bool = False
+    total_score: Optional[float] = None
+
+
 class StudentAnswerSave(BaseModel):
     question_id: uuid.UUID
     answer_text: Optional[str] = None

@@ -27,14 +27,14 @@ async def test_an_oversized_upload_is_refused_without_buffering_all_of_it(
     import routers.submissions as subs
 
     peak = {"bytes": 0}
-    original = subs._read_within_limit
+    original = subs.read_within_limit
 
     async def watched(upload, limit):
         data = await original(upload, limit)
         peak["bytes"] = max(peak["bytes"], len(data) if data is not None else 0)
         return data
 
-    monkeypatch.setattr(subs, "_read_within_limit", watched)
+    monkeypatch.setattr(subs, "read_within_limit", watched)
 
     sub = await make_submission()
     question = await make_question(exam=sub.exam, question_type=QuestionType.subjective)
