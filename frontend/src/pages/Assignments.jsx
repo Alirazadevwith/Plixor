@@ -1,0 +1,431 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, CalendarClock, Plus } from "lucide-react";
+import api from "../api/api";
+import { useApp } from "../hooks/useApp";
+import ErrorNotice from "../components/ErrorNotice";
+import friendlyError from "../lib/errors";
+
+const CARD = {
+  background: "#FFFFFF",
+  border: "1px solid #E2E8F0",
+  borderRadius: 10,
+  padding: 20,
+};
+
+const LABEL = { fontSize: 12, fontWeight: 600, color: "#4A5568", marginBottom: 6, display: "block" };
+const INPUT = {
+  width: "100%",
+  padding: "9px 11px",
+  border: "1px solid #CBD5E0",
+  borderRadius: 6,
+  fontSize: 13,
+  fontFamily: "inherit",
+  boxSizing: "border-box",
+};
+
+const STATE_COPY = {
+  not_started: { label: "Not started", bg: "#F7FAFC", color: "#718096", border: "#E2E8F0" },
+  draft: { label: "Not turned in", bg: "#FFFAF0", color: "#C05621", border: "#FBD38D" },
+  submitted: { label: "Grading…", bg: "#EBF4FF", color: "#2C5F8A", border: "#BEE3F8" },
+  evaluated: { label: "Marked", bg: "#F0FFF4", color: "#276749", border: "#C6F6D5" },
+  grading_failed: { label: "Grading failed", bg: "#FFF5F5", color: "#C53030", border: "#FED7D7" },
+};
+
+const ASSIGNMENT_STATUS = {
+  draft: { label: "Draft", bg: "#F7FAFC", color: "#718096", border: "#E2E8F0" },
+  active: { label: "Open", bg: "#F0FFF4", color: "#276749", border: "#C6F6D5" },
+  closed: { label: "Closed", bg: "#FFF5F5", color: "#C53030", border: "#FED7D7" },
+};
+
+const Pill = ({ tone }) => (
+  <span
+    style={{
+      padding: "3px 10px",
+      borderRadius: 12,
+      fontSize: 11,
+      fontWeight: 600,
+      background: tone.bg,
+      color: tone.color,
+      border: `1px solid ${tone.border}`,
+      whiteSpace: "nowrap",
+    }}
+  >
+    {tone.label}
+  </span>
+);
+
+const formatDate = (value) =>
+  value
+    ? new Date(value).toLocaleString(undefined, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
+    : "—";
+
+const isOverdue = (dueAt, state) =>
+  state !== "evaluated" && state !== "submitted" && new Date(dueAt) < new Date();
+
+const TeacherAssignments = () => {
+  const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState({
+    title: "",
+    instructions: "",
+    model_answer: "",
+    total_marks: 10,
+    section_id: "",
+    due_at: "",
+    cutoff_at: "",
+  });
+  const [formError, setFormError] = useState("");
+
+  const assignments = useQuery({
+    queryKey: ["assignments"],
+    queryFn: async () => (await api.get("/assignments")).data,
+  });
+
+  const sections = useQuery({
+    queryKey: ["sections"],
+    queryFn: async () => (await api.get("/sections")).data,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (payload) => (await api.post("/assignments", payload)).data,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["assignments"] });
+      setShowForm(false);
+      setFormError("");
+      setForm({
+        title: "",
+        instructions: "",
+        model_answer: "",
+        total_marks: 10,
+        section_id: "",
+        due_at: "",
+        cutoff_at: "",
+      });
+    },
+    onError: (err) => setFormError(friendlyError(err, "This assignment could not be created.")),
+  });
+
+  const submit = (e) => {
+    e.preventDefault();
+    if (!form.section_id || !form.due_at) {
+      setFormError("Choose a class and a due date.");
+      return;
+    }
+    createMutation.mutate({
+      title: form.title,
+      instructions: form.instructions,
+      model_answer: form.model_answer || null,
+      total_marks: Number(form.total_marks),
+      section_id: form.section_id,
+      due_at: new Date(form.due_at).toISOString(),
+      cutoff_at: form.cutoff_at ? new Date(form.cutoff_at).toISOString() : null,
+    });
+  };
+
+  return (
+    <div>
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          marginBottom: 20,
+          gap: 16,
+          flexWrap: "wrap",
+        }}
+      >
+        <div>
+          <h1 style={{ fontSize: 22, fontWeight: 700, color: "#1A202C", margin: 0 }}>
+            Assignments
+          </h1>
+          <p style={{ fontSize: 13, color: "#718096", margin: "4px 0 0" }}>
+            Work students hand in as a document, marked against your rubric.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowForm((v) => !v)}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            padding: "9px 16px",
+            borderRadius: 6,
+            border: "none",
+            background: "#4A90E2",
+            color: "#FFFFFF",
+            fontSize: 13,
+            fontWeight: 600,
+            cursor: "pointer",
+          }}
+        >
+          <Plus size={15} strokeWidth={2.5} />
+          New assignment
+        </button>
+      </div>
+
+      {showForm && (
+        <form onSubmit={submit} style={{ ...CARD, marginBottom: 20 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+            <div>
+              <label style={LABEL}>Title</label>
+              <input
+                style={INPUT}
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <label style={LABEL}>Class</label>
+              <select
+                style={INPUT}
+                value={form.section_id}
+                onChange={(e) => setForm({ ...form, section_id: e.target.value })}
+              >
+                <option value="">Choose a class</option>
+                {(sections.data || []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} · {s.department}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label style={LABEL}>Total marks</label>
+              <input
+                style={INPUT}
+                type="number"
+                min="1"
+                step="0.5"
+                value={form.total_marks}
+                onChange={(e) => setForm({ ...form, total_marks: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <label style={LABEL}>Due date</label>
+              <input
+                style={INPUT}
+                type="datetime-local"
+                value={form.due_at}
+                onChange={(e) => setForm({ ...form, due_at: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <label style={LABEL}>Closes (optional)</label>
+              <input
+                style={INPUT}
+                type="datetime-local"
+                value={form.cutoff_at}
+                onChange={(e) => setForm({ ...form, cutoff_at: e.target.value })}
+              />
+              <div style={{ fontSize: 11, color: "#A0AEC0", marginTop: 4 }}>
+                After the due date work is accepted and marked late. After this date it is blocked.
+              </div>
+            </div>
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <label style={LABEL}>Instructions</label>
+            <textarea
+              style={{ ...INPUT, minHeight: 90, resize: "vertical" }}
+              value={form.instructions}
+              onChange={(e) => setForm({ ...form, instructions: e.target.value })}
+              required
+            />
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <label style={LABEL}>Model answer (optional)</label>
+            <textarea
+              style={{ ...INPUT, minHeight: 70, resize: "vertical" }}
+              value={form.model_answer}
+              onChange={(e) => setForm({ ...form, model_answer: e.target.value })}
+            />
+            <div style={{ fontSize: 11, color: "#A0AEC0", marginTop: 4 }}>
+              The rubric generator writes from this.
+            </div>
+          </div>
+
+          {formError && (
+            <div style={{ marginTop: 14 }}>
+              <ErrorNotice message={formError} compact onDismiss={() => setFormError("")} />
+            </div>
+          )}
+
+          <div style={{ marginTop: 16, display: "flex", gap: 10 }}>
+            <button
+              type="submit"
+              disabled={createMutation.isPending}
+              style={{
+                padding: "9px 18px",
+                borderRadius: 6,
+                border: "none",
+                background: "#4A90E2",
+                color: "#FFFFFF",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: createMutation.isPending ? "wait" : "pointer",
+              }}
+            >
+              {createMutation.isPending ? "Creating…" : "Create as draft"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowForm(false)}
+              style={{
+                padding: "9px 18px",
+                borderRadius: 6,
+                border: "1px solid #CBD5E0",
+                background: "#FFFFFF",
+                color: "#4A5568",
+                fontSize: 13,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {assignments.isError && (
+        <ErrorNotice
+          message={friendlyError(assignments.error, "Assignments could not be loaded.")}
+          onRetry={() => assignments.refetch()}
+        />
+      )}
+
+      {assignments.isLoading && <div style={{ fontSize: 13, color: "#718096" }}>Loading…</div>}
+
+      {assignments.data?.length === 0 && (
+        <div style={{ ...CARD, textAlign: "center", color: "#718096", fontSize: 13 }}>
+          No assignments yet. Create one to collect written work.
+        </div>
+      )}
+
+      <div style={{ display: "grid", gap: 12 }}>
+        {(assignments.data || []).map((a) => (
+          <Link
+            key={a.id}
+            to={`/assignments/${a.id}`}
+            style={{ ...CARD, textDecoration: "none", display: "block" }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 15, fontWeight: 600, color: "#1A202C" }}>{a.title}</div>
+                <div style={{ fontSize: 12, color: "#718096", marginTop: 4, display: "flex", alignItems: "center", gap: 6 }}>
+                  <CalendarClock size={13} strokeWidth={2} />
+                  Due {formatDate(a.due_at)} · {a.total_marks} marks · {a.criteria.length} criteria
+                </div>
+              </div>
+              <Pill tone={ASSIGNMENT_STATUS[a.status] || ASSIGNMENT_STATUS.draft} />
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const StudentAssignments = () => {
+  const available = useQuery({
+    queryKey: ["student-assignments"],
+    queryFn: async () => (await api.get("/assignments/student/available")).data,
+  });
+
+  return (
+    <div>
+      <h1 style={{ fontSize: 22, fontWeight: 700, color: "#1A202C", margin: 0 }}>My Assignments</h1>
+      <p style={{ fontSize: 13, color: "#718096", margin: "4px 0 20px" }}>
+        Upload your work as a PDF, Word document or text file.
+      </p>
+
+      {available.isError && (
+        <ErrorNotice
+          message={friendlyError(available.error, "Assignments could not be loaded.")}
+          onRetry={() => available.refetch()}
+        />
+      )}
+
+      {available.isLoading && <div style={{ fontSize: 13, color: "#718096" }}>Loading…</div>}
+
+      {available.data?.length === 0 && (
+        <div style={{ ...CARD, textAlign: "center", color: "#718096", fontSize: 13 }}>
+          Nothing due right now.
+        </div>
+      )}
+
+      <div style={{ display: "grid", gap: 12 }}>
+        {(available.data || []).map((a) => {
+          const state = STATE_COPY[a.state] || STATE_COPY.not_started;
+          const warn = a.state === "draft" || (a.state === "not_started" && isOverdue(a.due_at, a.state));
+          return (
+            <Link
+              key={a.id}
+              to={`/assignments/${a.id}`}
+              style={{ ...CARD, textDecoration: "none", display: "block" }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", gap: 12, alignItems: "flex-start" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: 15, fontWeight: 600, color: "#1A202C" }}>{a.title}</div>
+                  <div style={{ fontSize: 12, color: "#718096", marginTop: 4, display: "flex", alignItems: "center", gap: 6 }}>
+                    <CalendarClock size={13} strokeWidth={2} />
+                    Due {formatDate(a.due_at)} · out of {a.total_marks}
+                  </div>
+                  {a.state === "evaluated" && a.total_score != null && (
+                    <div style={{ fontSize: 13, fontWeight: 600, color: "#276749", marginTop: 6 }}>
+                      {a.total_score} / {a.total_marks}
+                      {a.is_late && (
+                        <span style={{ color: "#C05621", fontWeight: 500 }}> · handed in late</span>
+                      )}
+                    </div>
+                  )}
+                </div>
+                <Pill tone={state} />
+              </div>
+
+              {warn && (
+                <div
+                  style={{
+                    marginTop: 12,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    padding: "9px 12px",
+                    borderRadius: 6,
+                    background: "#FFFAF0",
+                    border: "1px solid #FBD38D",
+                    color: "#C05621",
+                    fontSize: 12.5,
+                    fontWeight: 500,
+                  }}
+                >
+                  <AlertTriangle size={14} strokeWidth={2} style={{ flexShrink: 0 }} />
+                  {a.state === "draft"
+                    ? "Your file is uploaded but not turned in. It will not be marked until you turn it in."
+                    : "This is past its due date and has not been handed in."}
+                </div>
+              )}
+            </Link>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+const Assignments = () => {
+  const { isTeacher } = useApp();
+  return isTeacher ? <TeacherAssignments /> : <StudentAssignments />;
+};
+
+export default Assignments;

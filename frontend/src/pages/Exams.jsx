@@ -398,7 +398,6 @@ const Exams = () => {
                       style={{ ...inputStyle, cursor: "pointer" }}>
                       <option value="quiz">Quiz</option>
                       <option value="cp">CP</option>
-                      <option value="assignment">Assignment</option>
                       <option value="mid">Midterm</option>
                       <option value="final">Final Exam</option>
                     </select>

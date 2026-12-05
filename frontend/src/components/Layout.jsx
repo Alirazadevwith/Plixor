@@ -5,6 +5,7 @@ import {
   FileText,
   TrendingUp,
   ClipboardList,
+  NotebookPen,
   LogOut,
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
@@ -25,12 +26,14 @@ const Layout = () => {
     { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
     { path: "/sections", label: "Sections", Icon: Users },
     { path: "/exams", label: "Exams", Icon: FileText },
+    { path: "/assignments", label: "Assignments", Icon: NotebookPen },
     { path: "/results", label: "Results", Icon: TrendingUp },
   ];
 
   const studentMenu = [
     { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
     { path: "/exams", label: "My Exams", Icon: ClipboardList },
+    { path: "/assignments", label: "My Assignments", Icon: NotebookPen },
     { path: "/results", label: "My Results", Icon: TrendingUp },
   ];
 
