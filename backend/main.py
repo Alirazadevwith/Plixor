@@ -57,13 +57,14 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-from routers import auth, sections, exams, submissions, analytics
+from routers import auth, sections, exams, submissions, analytics, assignments
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(sections.router, prefix="/api/sections", tags=["sections"])
 app.include_router(exams.router, prefix="/api/exams", tags=["exams"])
 app.include_router(submissions.router, prefix="/api/submissions", tags=["submissions"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
+app.include_router(assignments.router, prefix="/api/assignments", tags=["assignments"])
 
 
 @app.get("/")

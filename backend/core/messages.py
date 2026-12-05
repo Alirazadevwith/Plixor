@@ -26,6 +26,7 @@ class Messages:
     NO_ACCESS = "You do not have permission to view this."
     NO_ACCESS_EXAM = "This exam belongs to another teacher."
     NO_ACCESS_SECTION = "This section belongs to another teacher."
+    NO_ACCESS_ASSIGNMENT = "This assignment belongs to another teacher."
     TEACHER_ONLY = "Only teachers can do this."
     ADMIN_ONLY = "Only administrators can do this."
     STUDENT_ONLY = "Only students can do this."
@@ -33,6 +34,7 @@ class Messages:
 
     # --- things that are not there ---
     EXAM_NOT_FOUND = "This exam is no longer available."
+    ASSIGNMENT_NOT_FOUND = "This assignment is no longer available."
     SECTION_NOT_FOUND = "This section is no longer available."
     QUESTION_NOT_FOUND = "This question is no longer part of the exam."
     SUBMISSION_NOT_FOUND = "This submission is no longer available."
@@ -53,6 +55,31 @@ class Messages:
     RUBRIC_NEEDS_MODEL_ANSWER = (
         "Add a model answer to this question first. The rubric is written from it."
     )
+    ASSIGNMENT_NEEDS_INSTRUCTIONS = (
+        "Add instructions describing the task before publishing."
+    )
+    ASSIGNMENT_NEEDS_CRITERIA = (
+        "Add at least one marking criterion worth more than zero marks. "
+        "Without one, every submission would score nothing."
+    )
+    ASSIGNMENT_LOCKED_ONCE_ACTIVE = (
+        "This assignment is already open to students, so the task and its "
+        "total marks can no longer be changed."
+    )
+    ASSIGNMENT_RUBRIC_LOCKED = (
+        "Work has already been marked against this rubric, so its criteria "
+        "and marks can no longer be changed. You can still reword a "
+        "criterion, or change an individual result."
+    )
+    ASSIGNMENT_NOT_OPEN = "This assignment is not open."
+    ASSIGNMENT_CLOSED_FOR_SUBMISSIONS = (
+        "This assignment has closed and is no longer accepting work."
+    )
+    ASSIGNMENT_ALREADY_TURNED_IN = "You have already turned in this assignment."
+    ASSIGNMENT_NEEDS_DOCUMENT = (
+        "Attach your document before turning this assignment in."
+    )
+    NO_ASSIGNMENT_DOCUMENT = "No document has been attached to this assignment yet."
     ALREADY_GRADED = (
         "This submission has already been graded. Change the score directly "
         "instead of grading it again."

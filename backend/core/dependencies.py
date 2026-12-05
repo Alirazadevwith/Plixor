@@ -8,8 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from core.database import get_db
 from core.messages import Messages
 from core.security import decode_access_token
-from models.enums import ExamStatus, UserRole
-from models.models import Exam, Section, Student, User
+from models.enums import AssignmentStatus, ExamStatus, UserRole
+from models.models import (
+    Assignment,
+    AssignmentSubmission,
+    Exam,
+    Section,
+    Student,
+    User,
+)
 
 # auto_error=False so an absent or malformed Authorization header reaches our
 # own handler. FastAPI's default answers with "Not authenticated", which is
@@ -176,3 +183,83 @@ async def get_accessible_exam(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
 
     return exam
+
+
+async def load_assignment(assignment_id: uuid.UUID, db: AsyncSession) -> Assignment:
+    result = await db.execute(select(Assignment).where(Assignment.id == assignment_id))
+    assignment = result.scalar_one_or_none()
+    if not assignment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.ASSIGNMENT_NOT_FOUND
+        )
+    return assignment
+
+
+async def get_owned_assignment(
+    id: uuid.UUID,
+    current_user: User = Depends(require_teacher),
+    db: AsyncSession = Depends(get_db),
+) -> Assignment:
+    assignment = await load_assignment(id, db)
+    if not _owns(current_user, assignment.teacher_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Messages.NO_ACCESS_ASSIGNMENT,
+        )
+    return assignment
+
+
+async def get_accessible_assignment(
+    id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> Assignment:
+    assignment = await load_assignment(id, db)
+
+    if current_user.role == UserRole.student:
+        result = await db.execute(select(Student).where(Student.user_id == current_user.id))
+        student = result.scalar_one_or_none()
+        if (
+            not student
+            or assignment.section_id != student.section_id
+            or assignment.status == AssignmentStatus.draft
+        ):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
+        return assignment
+
+    if current_user.role == UserRole.teacher and assignment.teacher_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
+
+    return assignment
+
+
+async def get_accessible_assignment_submission(
+    sid: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> AssignmentSubmission:
+    result = await db.execute(
+        select(AssignmentSubmission).where(AssignmentSubmission.id == sid)
+    )
+    submission = result.scalar_one_or_none()
+    if not submission:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.SUBMISSION_NOT_FOUND
+        )
+
+    if current_user.role == UserRole.admin:
+        return submission
+
+    if current_user.role == UserRole.student:
+        student_result = await db.execute(
+            select(Student).where(Student.user_id == current_user.id)
+        )
+        student = student_result.scalar_one_or_none()
+        if not student or submission.student_id != student.id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
+        return submission
+
+    assignment = await load_assignment(submission.assignment_id, db)
+    if assignment.teacher_id != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
+    return submission

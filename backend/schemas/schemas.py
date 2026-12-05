@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from models.enums import (
+    AssignmentStatus,
     ExtractionStatus,
     UserRole,
     ExamType,
@@ -186,6 +187,67 @@ class ExamResponse(SafeResponseModel):
     status: ExamStatus
     is_randomized: bool
     created_at: datetime
+
+
+class AssignmentCriterionIn(BaseModel):
+    criterion_name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    keywords: str = Field(min_length=1)
+    marks: float = Field(gt=0)
+    weight: float = Field(gt=0, le=1)
+
+
+class AssignmentCriteriaReplace(BaseModel):
+    criteria: List[AssignmentCriterionIn]
+
+
+class AssignmentCriterionTextEdit(BaseModel):
+    id: uuid.UUID
+    criterion_name: Optional[str] = Field(default=None, min_length=1)
+    description: Optional[str] = Field(default=None, min_length=1)
+
+
+class AssignmentCriteriaTextEdit(BaseModel):
+    edits: List[AssignmentCriterionTextEdit]
+
+
+class AssignmentCreate(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+    title: str = Field(min_length=1)
+    instructions: str = Field(min_length=1)
+    model_answer: Optional[str] = None
+    total_marks: float = Field(gt=0)
+    section_id: uuid.UUID
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def cutoff_not_before_due(self):
+        if self.cutoff_at is not None and self.cutoff_at < self.due_at:
+            raise ValueError("The closing date cannot be before the due date.")
+        return self
+
+
+class AssignmentResponse(SafeResponseModel):
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+    id: uuid.UUID
+    title: str
+    instructions: str
+    model_answer: Optional[str] = None
+    total_marks: float
+    section_id: uuid.UUID
+    teacher_id: uuid.UUID
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+    status: AssignmentStatus
+    created_at: datetime
+    criteria: List[RubricCriterionResponse] = []
+
+
+class AssignmentPublishResponse(BaseModel):
+    id: uuid.UUID
+    status: AssignmentStatus
+    warnings: List[str] = []
 
 
 class StudentAnswerSave(BaseModel):
