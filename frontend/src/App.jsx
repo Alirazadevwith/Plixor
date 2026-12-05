@@ -13,6 +13,8 @@ const Exams = lazy(() => import("./pages/Exams"));
 const TakeExam = lazy(() => import("./pages/TakeExam"));
 const Results = lazy(() => import("./pages/Results"));
 const Analytics = lazy(() => import("./pages/Analytics"));
+const Assignments = lazy(() => import("./pages/Assignments"));
+const AssignmentDetail = lazy(() => import("./pages/AssignmentDetail"));
 import Layout from "./components/Layout";
 import ErrorBoundary from "./components/ErrorBoundary";
 
@@ -122,6 +124,9 @@ const AppContent = () => {
               </ProtectedRoute>
             }
           />
+
+          <Route path="/assignments" element={<Assignments />} />
+          <Route path="/assignments/:id" element={<AssignmentDetail />} />
 
           <Route path="/results" element={<Results />} />
           <Route path="/results/:id" element={<Results />} />

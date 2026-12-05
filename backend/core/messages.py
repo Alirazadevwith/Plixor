@@ -26,6 +26,7 @@ class Messages:
     NO_ACCESS = "You do not have permission to view this."
     NO_ACCESS_EXAM = "This exam belongs to another teacher."
     NO_ACCESS_SECTION = "This section belongs to another teacher."
+    NO_ACCESS_ASSIGNMENT = "This assignment belongs to another teacher."
     TEACHER_ONLY = "Only teachers can do this."
     ADMIN_ONLY = "Only administrators can do this."
     STUDENT_ONLY = "Only students can do this."
@@ -33,6 +34,7 @@ class Messages:
 
     # --- things that are not there ---
     EXAM_NOT_FOUND = "This exam is no longer available."
+    ASSIGNMENT_NOT_FOUND = "This assignment is no longer available."
     SECTION_NOT_FOUND = "This section is no longer available."
     QUESTION_NOT_FOUND = "This question is no longer part of the exam."
     SUBMISSION_NOT_FOUND = "This submission is no longer available."
@@ -52,6 +54,36 @@ class Messages:
     EXAM_HAS_NO_QUESTIONS = "Add at least one question before publishing."
     RUBRIC_NEEDS_MODEL_ANSWER = (
         "Add a model answer to this question first. The rubric is written from it."
+    )
+    ASSIGNMENT_NEEDS_INSTRUCTIONS = (
+        "Add instructions describing the task before publishing."
+    )
+    ASSIGNMENT_NEEDS_CRITERIA = (
+        "Add at least one marking criterion worth more than zero marks. "
+        "Without one, every submission would score nothing."
+    )
+    ASSIGNMENT_LOCKED_ONCE_ACTIVE = (
+        "This assignment is already open to students, so the task and its "
+        "total marks can no longer be changed."
+    )
+    ASSIGNMENT_RUBRIC_LOCKED = (
+        "Work has already been marked against this rubric, so its criteria "
+        "and marks can no longer be changed. You can still reword a "
+        "criterion, or change an individual result."
+    )
+    ASSIGNMENT_NOT_OPEN = "This assignment is not open."
+    ASSIGNMENT_CLOSED_FOR_SUBMISSIONS = (
+        "This assignment has closed and is no longer accepting work."
+    )
+    ASSIGNMENT_ALREADY_TURNED_IN = "You have already turned in this assignment."
+    ASSIGNMENT_NEEDS_DOCUMENT = (
+        "Attach your document before turning this assignment in."
+    )
+    NO_ASSIGNMENT_DOCUMENT = "No document has been attached to this assignment yet."
+    NO_ASSIGNMENT_FILE = "This assignment has no file to download."
+    ASSIGNMENT_FILE_UNREADABLE = (
+        "This file could not be opened, so students would not be able to read "
+        "it either. Try saving it again and re-uploading."
     )
     ALREADY_GRADED = (
         "This submission has already been graded. Change the score directly "
@@ -74,6 +106,18 @@ class Messages:
         "failed": (
             "This file could not be opened. It may be damaged. Try saving it "
             "again and re-uploading."
+        ),
+        "low_quality": (
+            "The text in this file could not be read reliably, so it cannot be "
+            "graded accurately. Please upload a clean, selectable-text version."
+        ),
+        "insufficient_text": (
+            "Not enough text could be read from this file to grade it. Please "
+            "upload a longer answer."
+        ),
+        "encrypted": (
+            "This document is password protected. Please remove the password "
+            "and upload it again."
         ),
     }
 
@@ -114,3 +158,10 @@ def upload_too_large(limit_bytes: int) -> str:
     """Kept as a builder rather than a template string: a half-formatted
     message is the kind of thing that reaches a user by accident."""
     return f"That file is too large. The limit is {limit_bytes // (1024 * 1024)} MB."
+
+
+def upload_insufficient_text(word_count: int, minimum: int) -> str:
+    return (
+        f"This submission has only {word_count} words. Please upload at "
+        f"least {minimum} words."
+    )

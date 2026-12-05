@@ -52,12 +52,16 @@ async def subjective_retrieval_node(state: EvaluationState, config: RunnableConf
     reference material.
     """
     db: AsyncSession = config["configurable"]["db"]
-    qid = uuid.UUID(state["question_id"])
 
     chunks = []
     if state.get("model_answer"):
         chunks.append({"type": "model_answer", "text": state["model_answer"]})
 
+    supplied = state.get("criteria") or []
+    if supplied:
+        return {"retrieved_chunks": chunks, "criteria": supplied}
+
+    qid = uuid.UUID(state["question_id"])
     result = await db.execute(select(RubricCriterion).where(RubricCriterion.question_id == qid))
     db_criteria = result.scalars().all()
 

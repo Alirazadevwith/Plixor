@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from core.database import get_db
 from core.messages import Messages, upload_too_large
+from routers.uploads import content_disposition, read_within_limit
 from core.dependencies import (
     get_current_student,
     get_current_user,
@@ -424,41 +425,6 @@ async def get_suspicious_logs(
     return list(logs_result.scalars().all())
 
 
-async def _read_within_limit(upload: UploadFile, limit: int) -> Optional[bytes]:
-    """Read at most `limit` bytes; return None if the body is larger.
-
-    A plain `await upload.read()` materialised the entire body before the size
-    was checked, so a 2 GB post earned a correct 413 only after the server had
-    allocated 2 GB. Reading in chunks bounds the memory by the limit itself.
-    """
-    chunks: list[bytes] = []
-    total = 0
-    while True:
-        chunk = await upload.read(1024 * 1024)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > limit:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-def _content_disposition(filename: str) -> str:
-    """An attachment Content-Disposition that survives any filename.
-
-    Starlette encodes response headers as latin-1, so a raw CJK, Cyrillic or
-    accented filename raised UnicodeEncodeError and the download returned 500
-    permanently -- the teacher could never open that student's work. RFC 5987
-    gives an ASCII fallback for old clients plus the real UTF-8 name, and the
-    fallback is stripped of quotes and semicolons so it cannot break parsing.
-    """
-    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode()
-    ascii_name = re.sub(r'[\\"\s;]+', "_", ascii_name).strip("_") or "attachment"
-    quoted = quote(filename, safe="")
-    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quoted}"
-
-
 async def _load_answer_for_attachment(
     submission_id: uuid.UUID,
     question_id: uuid.UUID,
@@ -519,6 +485,8 @@ def _attachment_response(attachment: AnswerAttachment) -> AttachmentResponse:
         extraction_status=attachment.extraction_status,
         extraction_error=attachment.extraction_error,
         extracted_char_count=len(attachment.extracted_text or ""),
+        word_count=attachment.word_count,
+        quality_flag=attachment.quality_flag,
         uploaded_at=attachment.uploaded_at,
     )
 
@@ -544,7 +512,7 @@ async def upload_attachment(
             detail=Messages.ALREADY_SUBMITTED,
         )
 
-    data = await _read_within_limit(file, settings.MAX_UPLOAD_BYTES)
+    data = await read_within_limit(file, settings.MAX_UPLOAD_BYTES)
     if data is None:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -585,6 +553,8 @@ async def upload_attachment(
         extracted_text=result.text or None,
         extraction_status=result.status,
         extraction_error=result.error,
+        word_count=result.word_count,
+        quality_flag=result.quality_flag,
         uploaded_at=datetime.now(timezone.utc),
     )
     db.add(attachment)
@@ -621,7 +591,7 @@ async def download_attachment(
     return StreamingResponse(
         io.BytesIO(content),
         media_type=attachment.content_type,
-        headers={"Content-Disposition": _content_disposition(attachment.filename)},
+        headers={"Content-Disposition": content_disposition(attachment.filename)},
     )
 
 

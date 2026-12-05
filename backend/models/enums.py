@@ -22,6 +22,12 @@ class ExamStatus(str, Enum):
     evaluated = "evaluated"
 
 
+class AssignmentStatus(str, Enum):
+    draft = "draft"
+    active = "active"
+    closed = "closed"
+
+
 class QuestionType(str, Enum):
     mcq = "mcq"
     subjective = "subjective"
@@ -64,3 +70,6 @@ class ExtractionStatus(str, Enum):
     unsupported = "unsupported"
     too_large = "too_large"
     failed = "failed"
+    low_quality = "low_quality"
+    insufficient_text = "insufficient_text"
+    encrypted = "encrypted"
