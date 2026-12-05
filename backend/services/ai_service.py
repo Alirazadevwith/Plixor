@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from core.database import AsyncSessionLocal
 from models.models import Submission, Question, StudentAnswer, Evaluation, MCQResult, CriterionScore
-from models.enums import QuestionType, SubmissionStatus
+from models.enums import ExtractionStatus, QuestionType, SubmissionStatus
 from services.answer_resolution import resolve_effective_answer
 from schemas.ai_schemas import (
     AIGeneratedQuestion,
@@ -219,6 +219,15 @@ class AIService:
                 # An uploaded document is the answer for a subjective question;
                 # see services.answer_resolution for the precedence rules.
                 student_answer = resolve_effective_answer(answer)
+                if (
+                    answer is not None
+                    and answer.attachment is not None
+                    and answer.attachment.extraction_status == ExtractionStatus.low_quality
+                ):
+                    review_notes.append(
+                        f"Question {question.order_index}'s attachment extracted at low "
+                        "quality and should be checked against the original file."
+                    )
 
             inputs = {
                 "request_type": "evaluate_mcq" if is_mcq else "evaluate_subjective",

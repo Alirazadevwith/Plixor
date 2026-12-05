@@ -519,6 +519,8 @@ def _attachment_response(attachment: AnswerAttachment) -> AttachmentResponse:
         extraction_status=attachment.extraction_status,
         extraction_error=attachment.extraction_error,
         extracted_char_count=len(attachment.extracted_text or ""),
+        word_count=attachment.word_count,
+        quality_flag=attachment.quality_flag,
         uploaded_at=attachment.uploaded_at,
     )
 
@@ -585,6 +587,8 @@ async def upload_attachment(
         extracted_text=result.text or None,
         extraction_status=result.status,
         extraction_error=result.error,
+        word_count=result.word_count,
+        quality_flag=result.quality_flag,
         uploaded_at=datetime.now(timezone.utc),
     )
     db.add(attachment)

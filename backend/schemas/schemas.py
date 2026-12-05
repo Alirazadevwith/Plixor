@@ -210,6 +210,8 @@ class AttachmentResponse(BaseModel):
     extraction_status: ExtractionStatus
     extraction_error: Optional[str] = None
     extracted_char_count: int = 0
+    word_count: int = 0
+    quality_flag: Optional[str] = None
     uploaded_at: datetime
 
     @model_validator(mode="before")
@@ -223,6 +225,8 @@ class AttachmentResponse(BaseModel):
                 "extraction_status": data.extraction_status,
                 "extraction_error": data.extraction_error,
                 "extracted_char_count": len(data.extracted_text or ""),
+                "word_count": data.word_count,
+                "quality_flag": data.quality_flag,
                 "uploaded_at": data.uploaded_at,
             }
         return data

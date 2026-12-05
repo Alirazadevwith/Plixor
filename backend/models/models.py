@@ -254,6 +254,8 @@ class AnswerAttachment(Base):
         SQLEnum(ExtractionStatus), nullable=False
     )
     extraction_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    quality_flag: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

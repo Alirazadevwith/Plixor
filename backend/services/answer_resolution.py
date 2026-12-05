@@ -5,6 +5,8 @@ from typing import Optional
 from models.enums import ExtractionStatus
 from models.models import StudentAnswer
 
+GRADEABLE_STATUSES = frozenset({ExtractionStatus.ok, ExtractionStatus.low_quality})
+
 
 def resolve_effective_answer(answer: Optional[StudentAnswer]) -> str:
     """The text to grade for `answer`.
@@ -27,7 +29,7 @@ def resolve_effective_answer(answer: Optional[StudentAnswer]) -> str:
         parts.append(typed)
 
     attachment = answer.attachment
-    if attachment is not None and attachment.extraction_status == ExtractionStatus.ok:
+    if attachment is not None and attachment.extraction_status in GRADEABLE_STATUSES:
         extracted = (attachment.extracted_text or "").strip()
         if extracted:
             parts.append(extracted)

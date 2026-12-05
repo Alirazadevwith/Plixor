@@ -161,6 +161,49 @@ async def test_subjective_question_grades_from_an_uploaded_document(
     assert sub.status == SubmissionStatus.evaluated
 
 
+async def test_low_quality_attachment_grades_and_flags_for_review(
+    db, make_submission, make_question, make_answer, monkeypatch
+):
+    import graph.nodes as nodes
+    from models.enums import ExtractionStatus, QuestionType, SubmissionStatus
+    from models.models import AnswerAttachment, CriterionScore, Evaluation
+    from services.ai_service import ai_service
+    from sqlalchemy import select
+
+    monkeypatch.setattr(nodes, "get_chat_model", lambda *a, **k: _StubLLM())
+
+    sub = await make_submission(status=SubmissionStatus.submitted)
+    question = await make_question(exam=sub.exam, question_type=QuestionType.subjective)
+    answer = await make_answer(sub, question)
+    db.add(
+        AnswerAttachment(
+            answer_id=answer.id,
+            filename="essay.pdf",
+            content_type="application/pdf",
+            size_bytes=10,
+            content=b"irrelevant",
+            extracted_text="Photosynthesis converts light into glucose using chlorophyll.",
+            extraction_status=ExtractionStatus.low_quality,
+        )
+    )
+    await db.flush()
+
+    await ai_service.evaluate_submission(sub.id, db)
+
+    scores = (
+        await db.execute(
+            select(CriterionScore)
+            .join(Evaluation, CriterionScore.evaluation_id == Evaluation.id)
+            .where(Evaluation.submission_id == sub.id)
+        )
+    ).scalars().all()
+    assert len(scores) == len(question.rubrics)
+
+    ev = await db.scalar(select(Evaluation).where(Evaluation.submission_id == sub.id))
+    assert ev.needs_review is True
+    assert "low quality" in (ev.review_reason or "").lower()
+
+
 async def test_unreadable_upload_is_not_graded_as_a_blank_answer(
     db, make_submission, make_question, make_answer, monkeypatch
 ):
