@@ -45,6 +45,7 @@ class Messages:
     # --- sitting an exam ---
     EXAM_NOT_ACTIVE = "This exam is not open."
     EXAM_WINDOW_CLOSED = "This exam has closed."
+    TIME_EXPIRED = "Your time for this exam has run out, so this answer was not saved."
     EXAM_WRONG_SECTION = "This exam was not set for your class."
     ALREADY_SUBMITTED = "You have already handed in this exam."
     NOT_IN_PROGRESS = "This exam is no longer open for changes."

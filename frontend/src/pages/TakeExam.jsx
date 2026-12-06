@@ -17,6 +17,7 @@ const TakeExam = () => {
   const [warnings, setWarnings] = useState(0);
   const [warningMsg, setWarningMsg] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
+  const [expiresAt, setExpiresAt] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -50,15 +51,9 @@ const TakeExam = () => {
       setSubmissionId(data.submission_id);
       setExamStarted(true);
 
-      const localKey = `exam_timer_${data.submission_id}`;
-      const savedTime = localStorage.getItem(localKey);
-      if (savedTime) {
-        setTimeLeft(parseInt(savedTime));
-      } else {
-        const duration = exam ? exam.duration_minutes * 60 : 3600;
-        setTimeLeft(duration);
-        localStorage.setItem(localKey, duration.toString());
-      }
+      const deadline = new Date(data.expires_at).getTime();
+      setExpiresAt(deadline);
+      setTimeLeft(Math.max(0, Math.round((deadline - Date.now()) / 1000)));
     },
   });
 
@@ -102,7 +97,6 @@ const TakeExam = () => {
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
-      localStorage.removeItem(`exam_timer_${submissionId}`);
       setConfirmSubmit(false);
       setSubmitError("");
 
@@ -172,23 +166,19 @@ const TakeExam = () => {
   };
 
   useEffect(() => {
-    if (!examStarted || !submissionId) return;
+    if (!examStarted || !submissionId || !expiresAt) return;
 
     timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timerRef.current);
-          handleAutoSubmit("Time limit expired.");
-          return 0;
-        }
-        const updated = prev - 1;
-        localStorage.setItem(`exam_timer_${submissionId}`, updated.toString());
-        return updated;
-      });
+      const remaining = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
+      setTimeLeft(remaining);
+      if (remaining <= 0) {
+        clearInterval(timerRef.current);
+        handleAutoSubmit("Time limit expired.");
+      }
     }, 1000);
 
     return () => clearInterval(timerRef.current);
-  }, [examStarted, submissionId]);
+  }, [examStarted, submissionId, expiresAt]);
 
   useEffect(() => {
     if (!examStarted || !submissionId) return;

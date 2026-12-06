@@ -384,6 +384,7 @@ class SubmissionResponse(SafeResponseModel):
 class SubmissionStartResponse(BaseModel):
     submission_id: uuid.UUID
     started_at: datetime
+    expires_at: datetime
     status: SubmissionStatus
 
 

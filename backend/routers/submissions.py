@@ -2,7 +2,7 @@ import io
 import re
 import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from typing import List, Optional
 from fastapi import (
@@ -67,6 +67,25 @@ async def _require_own_submission(submission: Submission, user: User, db: AsyncS
     return student
 
 
+def _as_utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def effective_deadline(submission: Submission, exam: Exam) -> datetime:
+    personal = _as_utc(submission.started_at) + timedelta(minutes=exam.duration_minutes)
+    return min(personal, _as_utc(exam.end_time))
+
+
+async def _require_time_remaining(submission: Submission, db: AsyncSession) -> None:
+    exam = await db.get(Exam, submission.exam_id)
+    if exam is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND)
+    if datetime.now(timezone.utc) > effective_deadline(submission, exam):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.TIME_EXPIRED
+        )
+
+
 @router.post("/start/{exam_id}", response_model=SubmissionStartResponse)
 async def start_submission(
     exam_id: uuid.UUID,
@@ -116,6 +135,7 @@ async def start_submission(
         return SubmissionStartResponse(
             submission_id=existing_sub.id,
             started_at=existing_sub.started_at,
+            expires_at=effective_deadline(existing_sub, exam),
             status=existing_sub.status,
         )
 
@@ -129,7 +149,10 @@ async def start_submission(
     await db.flush()
 
     return SubmissionStartResponse(
-        submission_id=submission.id, started_at=submission.started_at, status=submission.status
+        submission_id=submission.id,
+        started_at=submission.started_at,
+        expires_at=effective_deadline(submission, exam),
+        status=submission.status,
     )
 
 
@@ -189,6 +212,13 @@ async def save_answer(
         )
 
     await _require_own_submission(submission, current_user, db)
+    await _require_time_remaining(submission, db)
+
+    question = await db.get(Question, answer_in.question_id)
+    if question is None or question.exam_id != submission.exam_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.QUESTION_NOT_FOUND
+        )
 
     ans_result = await db.execute(
         select(StudentAnswer).where(
