@@ -487,21 +487,3 @@ class CheatingLog(Base):
     warning_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     submission: Mapped["Submission"] = relationship("Submission", back_populates="cheating_logs")
-
-
-class AuditLog(Base):
-    __tablename__ = "audit_logs"
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    action: Mapped[str] = mapped_column(String(255), nullable=False)
-    entity_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    entity_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
-    old_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    new_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    timestamp: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-    user: Mapped[Optional["User"]] = relationship()
