@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
+import ErrorNotice from "../components/ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import ExamBuilder from "../components/ExamBuilder";
 import { Pencil, Rocket, BarChart3, TrendingUp, Trash2, X, Plus, AlertTriangle } from "lucide-react";
 
@@ -79,12 +81,38 @@ const Exams = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exams"] });
       setShowCreateModal(false);
+      setCreateError("");
+      setFieldErrors({});
       setNewExam({
         title: "", subject: "", exam_type: "quiz", section_id: "",
         duration_minutes: 60, total_marks: 100, start_time: "", end_time: "", is_randomized: false,
       });
     },
+    onError: (err) => setCreateError(friendlyError(err, "This exam could not be created.")),
   });
+
+  const [createError, setCreateError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const examRefs = {
+    title: useRef(null),
+    subject: useRef(null),
+    section_id: useRef(null),
+    duration_minutes: useRef(null),
+    total_marks: useRef(null),
+    start_time: useRef(null),
+    end_time: useRef(null),
+  };
+
+  const updateExamField = (name, value) => {
+    setNewExam((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
 
   const deleteExamMutation = useMutation({
     mutationFn: async (id) => { await api.delete(`/exams/${id}`); },
@@ -112,8 +140,35 @@ const Exams = () => {
 
   const handleCreateExam = (e) => {
     e.preventDefault();
+    setCreateError("");
+    const nextErrors = {};
+    if (!newExam.title.trim()) nextErrors.title = "Enter an exam title.";
+    if (!newExam.subject.trim()) nextErrors.subject = "Enter a subject.";
+    if (!newExam.section_id) nextErrors.section_id = "Choose a section.";
+    if (!newExam.duration_minutes || parseInt(newExam.duration_minutes) < 1) {
+      nextErrors.duration_minutes = "Duration must be at least 1 minute.";
+    }
+    if (!newExam.total_marks || parseFloat(newExam.total_marks) < 1) {
+      nextErrors.total_marks = "Total marks must be at least 1.";
+    }
+    if (!newExam.start_time) nextErrors.start_time = "Choose a start time.";
+    if (!newExam.end_time) {
+      nextErrors.end_time = "Choose an end time.";
+    } else if (newExam.start_time && new Date(newExam.end_time) <= new Date(newExam.start_time)) {
+      nextErrors.end_time = "End time must be after the start time.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, examRefs);
+      return;
+    }
+
+    setFieldErrors({});
     createExamMutation.mutate({
       ...newExam,
+      title: newExam.title.trim(),
+      subject: newExam.subject.trim(),
       duration_minutes: parseInt(newExam.duration_minutes),
       total_marks: parseFloat(newExam.total_marks),
       start_time: new Date(newExam.start_time).toISOString(),
@@ -375,26 +430,34 @@ const Exams = () => {
                 style={{ background: "none", border: "none", fontSize: 20, color: "#718096", cursor: "pointer" }}
               ><X size={18} /></button>
             </div>
-            <form onSubmit={handleCreateExam}>
+            <form onSubmit={handleCreateExam} noValidate>
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label style={labelStyle}>Title</label>
-                    <input type="text" value={newExam.title} onChange={(e) => setNewExam({ ...newExam, title: e.target.value })}
-                      style={inputStyle} placeholder="Midterm Exam" required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.title} type="text" value={newExam.title}
+                      onChange={(e) => updateExamField("title", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.title)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.title))} placeholder="Midterm Exam"
+                      onFocus={(e) => { if (!fieldErrors.title) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.title) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.title} />
                   </div>
                   <div>
                     <label style={labelStyle}>Subject</label>
-                    <input type="text" value={newExam.subject} onChange={(e) => setNewExam({ ...newExam, subject: e.target.value })}
-                      style={inputStyle} placeholder="Database Systems" required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.subject} type="text" value={newExam.subject}
+                      onChange={(e) => updateExamField("subject", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.subject)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.subject))} placeholder="Database Systems"
+                      onFocus={(e) => { if (!fieldErrors.subject) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.subject) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.subject} />
                   </div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label style={labelStyle}>Exam Type</label>
-                    <select value={newExam.exam_type} onChange={(e) => setNewExam({ ...newExam, exam_type: e.target.value })}
+                    <select value={newExam.exam_type} onChange={(e) => updateExamField("exam_type", e.target.value)}
                       style={{ ...inputStyle, cursor: "pointer" }}>
                       <option value="quiz">Quiz</option>
                       <option value="cp">CP</option>
@@ -404,49 +467,71 @@ const Exams = () => {
                   </div>
                   <div>
                     <label style={labelStyle}>Section</label>
-                    <select value={newExam.section_id} onChange={(e) => setNewExam({ ...newExam, section_id: e.target.value })}
-                      style={{ ...inputStyle, cursor: "pointer" }} required>
+                    <select ref={examRefs.section_id} value={newExam.section_id}
+                      onChange={(e) => updateExamField("section_id", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.section_id)}
+                      style={fieldInputStyle({ ...inputStyle, cursor: "pointer" }, Boolean(fieldErrors.section_id))}>
                       <option value="">Select Section</option>
                       {sections.map((sec) => <option key={sec.id} value={sec.id}>{sec.name}</option>)}
                     </select>
+                    <FieldError message={fieldErrors.section_id} />
                   </div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label style={labelStyle}>Duration (min)</label>
-                    <input type="number" value={newExam.duration_minutes} onChange={(e) => setNewExam({ ...newExam, duration_minutes: e.target.value })}
-                      style={inputStyle} min="1" required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.duration_minutes} type="number" value={newExam.duration_minutes}
+                      onChange={(e) => updateExamField("duration_minutes", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.duration_minutes)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.duration_minutes))} min="1"
+                      onFocus={(e) => { if (!fieldErrors.duration_minutes) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.duration_minutes) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.duration_minutes} />
                   </div>
                   <div>
                     <label style={labelStyle}>Total Marks</label>
-                    <input type="number" value={newExam.total_marks} onChange={(e) => setNewExam({ ...newExam, total_marks: e.target.value })}
-                      style={inputStyle} min="1" required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.total_marks} type="number" value={newExam.total_marks}
+                      onChange={(e) => updateExamField("total_marks", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.total_marks)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.total_marks))} min="1"
+                      onFocus={(e) => { if (!fieldErrors.total_marks) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.total_marks) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.total_marks} />
                   </div>
                 </div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                   <div>
                     <label style={labelStyle}>Start Time</label>
-                    <input type="datetime-local" value={newExam.start_time} onChange={(e) => setNewExam({ ...newExam, start_time: e.target.value })}
-                      style={inputStyle} required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.start_time} type="datetime-local" value={newExam.start_time}
+                      onChange={(e) => updateExamField("start_time", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.start_time)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.start_time))}
+                      onFocus={(e) => { if (!fieldErrors.start_time) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.start_time) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.start_time} />
                   </div>
                   <div>
                     <label style={labelStyle}>End Time</label>
-                    <input type="datetime-local" value={newExam.end_time} onChange={(e) => setNewExam({ ...newExam, end_time: e.target.value })}
-                      style={inputStyle} required
-                      onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                    <input ref={examRefs.end_time} type="datetime-local" value={newExam.end_time}
+                      onChange={(e) => updateExamField("end_time", e.target.value)}
+                      aria-invalid={Boolean(fieldErrors.end_time)}
+                      style={fieldInputStyle(inputStyle, Boolean(fieldErrors.end_time))}
+                      onFocus={(e) => { if (!fieldErrors.end_time) e.target.style.borderColor = "#4A90E2"; }}
+                      onBlur={(e) => { if (!fieldErrors.end_time) e.target.style.borderColor = "#E2E8F0"; }} />
+                    <FieldError message={fieldErrors.end_time} />
                   </div>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <input type="checkbox" id="exam-randomize" checked={newExam.is_randomized}
-                    onChange={(e) => setNewExam({ ...newExam, is_randomized: e.target.checked })}
+                    onChange={(e) => updateExamField("is_randomized", e.target.checked)}
                     style={{ width: 16, height: 16, cursor: "pointer" }} />
                   <label htmlFor="exam-randomize" style={{ fontSize: 14, color: "#4A5568", cursor: "pointer" }}>
                     Randomize question order
                   </label>
                 </div>
+                {createError && (
+                  <ErrorNotice message={createError} compact onDismiss={() => setCreateError("")} />
+                )}
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                   <button type="button" onClick={() => setShowCreateModal(false)}
                     style={{ flex: 1, padding: "10px 16px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#FFFFFF", color: "#4A5568", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import friendlyError from "../lib/errors";
+import FieldError, { fieldInputStyle } from "../components/FieldError";
 import { useNavigate } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,14 +9,14 @@ import { useApp } from "../hooks/useApp";
 import { Zap, ShieldCheck, BarChart3 } from "lucide-react";
 
 const loginSchema = zod.object({
-  email: zod.string().email("Invalid email address"),
-  password: zod.string().min(6, "Password must be at least 6 characters"),
+  email: zod.string().email("Enter a valid email address."),
+  password: zod.string().min(6, "Password must be at least 6 characters."),
 });
 
 const registerSchema = zod.object({
-  email: zod.string().email("Invalid email address"),
-  password: zod.string().min(6, "Password must be at least 6 characters"),
-  fullName: zod.string().min(1, "Full name is required"),
+  email: zod.string().email("Enter a valid email address."),
+  password: zod.string().min(6, "Password must be at least 6 characters."),
+  fullName: zod.string().min(1, "Enter your full name."),
   role: zod.enum(["teacher", "student"]),
 });
 
@@ -28,6 +29,8 @@ const Login = () => {
   const {
     register: registerField,
     handleSubmit,
+    setError,
+    setFocus,
     formState: { errors, isSubmitting },
     reset,
   } = useForm({
@@ -46,7 +49,17 @@ const Login = () => {
         navigate("/dashboard");
       }
     } catch (err) {
-      setApiError(friendlyError(err, "We could not sign you in. Please try again."));
+      const msg = friendlyError(err, "Could not sign in. Please try again.");
+      const status = err?.response?.status;
+      if (isRegister && /email/i.test(msg)) {
+        setError("email", { type: "server", message: msg });
+        setFocus("email");
+      } else if (!isRegister && status === 401) {
+        setError("password", { type: "server", message: msg });
+        setFocus("password");
+      } else {
+        setApiError(msg);
+      }
     }
   };
 
@@ -206,7 +219,7 @@ const Login = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)}>
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
             <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
               {isRegister && (
                 <div>
@@ -214,14 +227,13 @@ const Login = () => {
                   <input
                     type="text"
                     {...registerField("fullName")}
-                    style={inputStyle}
+                    aria-invalid={Boolean(errors.fullName)}
+                    style={fieldInputStyle(inputStyle, Boolean(errors.fullName))}
                     placeholder="John Doe"
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                    onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                    onFocus={(e) => { if (!errors.fullName) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!errors.fullName) e.target.style.borderColor = "#E2E8F0"; }}
                   />
-                  {errors.fullName && (
-                    <p style={{ marginTop: 4, fontSize: 12, color: "#E53E3E" }}>{errors.fullName.message}</p>
-                  )}
+                  <FieldError message={errors.fullName?.message} />
                 </div>
               )}
 
@@ -230,14 +242,13 @@ const Login = () => {
                 <input
                   type="text"
                   {...registerField("email", { setValueAs: (v) => v.trim() })}
-                  style={inputStyle}
+                  aria-invalid={Boolean(errors.email)}
+                  style={fieldInputStyle(inputStyle, Boolean(errors.email))}
                   placeholder="you@university.edu"
-                  onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                  onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                  onFocus={(e) => { if (!errors.email) e.target.style.borderColor = "#4A90E2"; }}
+                  onBlur={(e) => { if (!errors.email) e.target.style.borderColor = "#E2E8F0"; }}
                 />
-                {errors.email && (
-                  <p style={{ marginTop: 4, fontSize: 12, color: "#E53E3E" }}>{errors.email.message}</p>
-                )}
+                <FieldError message={errors.email?.message} />
               </div>
 
               <div>
@@ -245,14 +256,13 @@ const Login = () => {
                 <input
                   type="password"
                   {...registerField("password")}
-                  style={inputStyle}
+                  aria-invalid={Boolean(errors.password)}
+                  style={fieldInputStyle(inputStyle, Boolean(errors.password))}
                   placeholder="••••••••"
-                  onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                  onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                  onFocus={(e) => { if (!errors.password) e.target.style.borderColor = "#4A90E2"; }}
+                  onBlur={(e) => { if (!errors.password) e.target.style.borderColor = "#E2E8F0"; }}
                 />
-                {errors.password && (
-                  <p style={{ marginTop: 4, fontSize: 12, color: "#E53E3E" }}>{errors.password.message}</p>
-                )}
+                <FieldError message={errors.password?.message} />
               </div>
 
               {isRegister && (
@@ -260,16 +270,15 @@ const Login = () => {
                   <label style={labelStyle}>Role</label>
                   <select
                     {...registerField("role")}
-                    style={{ ...inputStyle, cursor: "pointer" }}
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                    onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                    aria-invalid={Boolean(errors.role)}
+                    style={fieldInputStyle({ ...inputStyle, cursor: "pointer" }, Boolean(errors.role))}
+                    onFocus={(e) => { if (!errors.role) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!errors.role) e.target.style.borderColor = "#E2E8F0"; }}
                   >
                     <option value="student">Student</option>
                     <option value="teacher">Teacher</option>
                   </select>
-                  {errors.role && (
-                    <p style={{ marginTop: 4, fontSize: 12, color: "#E53E3E" }}>{errors.role.message}</p>
-                  )}
+                  <FieldError message={errors.role?.message} />
                 </div>
               )}
 

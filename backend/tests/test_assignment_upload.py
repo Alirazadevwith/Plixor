@@ -55,12 +55,28 @@ async def test_upload_refused_below_word_floor(client, make_assignment, make_stu
     assert "3 words" in res.json()["detail"]
 
 
-async def test_scanned_pdf_refused_at_upload(client, make_assignment, make_student):
+async def test_scanned_pdf_accepted_for_model_fallback(
+    client, make_assignment, make_student
+):
     assignment = await make_assignment()
     student = await make_student(section=assignment.section)
     res = await client.post(
         f"/api/assignments/{assignment.id}/document",
         files={"file": ("scan.pdf", read_fixture("image_only.pdf"))},
+        headers=auth_headers(student.user),
+    )
+    assert res.status_code == 201
+    body = res.json()
+    assert body["extraction_status"] == "no_text"
+    assert body["word_count"] == 0
+
+
+async def test_empty_file_still_refused_at_upload(client, make_assignment, make_student):
+    assignment = await make_assignment()
+    student = await make_student(section=assignment.section)
+    res = await client.post(
+        f"/api/assignments/{assignment.id}/document",
+        files={"file": ("empty.pdf", b"")},
         headers=auth_headers(student.user),
     )
     assert res.status_code == 400

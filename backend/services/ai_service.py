@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from core.database import AsyncSessionLocal
 from models.models import (
+    AnswerAttachment,
     Assignment,
     AssignmentSubmission,
     CriterionScore,
@@ -18,6 +19,7 @@ from models.models import (
 )
 from models.enums import ExtractionStatus, QuestionType, SubmissionStatus
 from services.answer_resolution import resolve_assignment_answer, resolve_effective_answer
+from services.document_service import DIRECT_MODEL_MIME_TYPES
 from schemas.ai_schemas import (
     AIGeneratedQuestion,
     AIGeneratedQuestionList,
@@ -437,6 +439,30 @@ class AIService:
 
         review_notes: list[str] = []
         student_answer = resolve_assignment_answer(submission)
+        attachment = submission.attachment
+        student_document = None
+
+        if (
+            not student_answer
+            and attachment is not None
+            and attachment.content_type in DIRECT_MODEL_MIME_TYPES
+        ):
+            doc_bytes = await db.scalar(
+                select(AnswerAttachment.content).where(
+                    AnswerAttachment.id == attachment.id
+                )
+            )
+            if doc_bytes:
+                student_document = {
+                    "mime_type": attachment.content_type,
+                    "data": doc_bytes,
+                    "filename": attachment.filename,
+                }
+                review_notes.append(
+                    "Text could not be extracted from the uploaded document, so "
+                    "it was graded directly from the file and should be checked "
+                    "against the original."
+                )
 
         if not criteria:
             review_notes.append(
@@ -451,6 +477,7 @@ class AIService:
                     "submission_id": str(assignment_submission_id),
                     "question_id": str(assignment.id),
                     "student_answer": student_answer,
+                    "student_document": student_document,
                     "question_text": assignment.instructions,
                     "model_answer": assignment.model_answer or "",
                     "total_marks": assignment.total_marks,

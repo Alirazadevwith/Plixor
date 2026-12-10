@@ -38,6 +38,7 @@ TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 TYPE_TEXT = "text/plain"
 
 ALLOWED_TYPES = (TYPE_PDF, TYPE_DOCX, TYPE_TEXT)
+DIRECT_MODEL_MIME_TYPES = frozenset({TYPE_PDF})
 
 REPLACEMENT_CHAR = "�"
 

@@ -258,3 +258,77 @@ async def test_failed_assignment_grading_can_be_retried(file_db, monkeypatch):
         )
     )
     assert count == 1
+
+
+async def test_grades_directly_from_document_when_text_not_extracted(
+    db, make_assignment, make_student
+):
+    from datetime import datetime, timezone
+    from langchain_core.messages import HumanMessage
+    from models.models import AnswerAttachment
+    from tests.test_grading_graph import _StubStructuredLLM
+
+    assignment = await make_assignment()
+    student = await make_student(section=assignment.section)
+    submission = AssignmentSubmission(
+        assignment_id=assignment.id,
+        student_id=student.id,
+        status=SubmissionStatus.submitted,
+    )
+    db.add(submission)
+    await db.flush()
+
+    raw_pdf = b"%PDF-1.4\n%scanned-image-only-content"
+    db.add(
+        AnswerAttachment(
+            assignment_submission_id=submission.id,
+            filename="scan.pdf",
+            content_type="application/pdf",
+            size_bytes=len(raw_pdf),
+            content=raw_pdf,
+            extracted_text=None,
+            extraction_status=ExtractionStatus.no_text,
+            word_count=0,
+            uploaded_at=datetime.now(timezone.utc),
+        )
+    )
+    await db.flush()
+
+    _StubStructuredLLM.last_prompt = None
+    await ai_service.evaluate_assignment_submission(submission.id, db)
+    await db.refresh(submission)
+
+    assert submission.status == SubmissionStatus.evaluated
+    assert submission.raw_score is not None
+    assert submission.total_score is not None
+
+    evaluation = await db.scalar(
+        select(Evaluation).where(Evaluation.assignment_submission_id == submission.id)
+    )
+    assert evaluation.needs_review is True
+    assert "directly from the file" in evaluation.review_reason
+
+    sent = _StubStructuredLLM.last_prompt
+    assert isinstance(sent, list) and len(sent) == 1
+    assert isinstance(sent[0], HumanMessage)
+    assert any(
+        isinstance(part, dict)
+        and part.get("type") == "media"
+        and part.get("mime_type") == "application/pdf"
+        and part.get("data") == raw_pdf
+        for part in sent[0].content
+    )
+
+
+async def test_grades_extracted_text_without_sending_raw_document(
+    db, make_assignment_submission
+):
+    from tests.test_grading_graph import _StubStructuredLLM
+
+    submission = await make_assignment_submission(
+        status=SubmissionStatus.submitted, with_document=True
+    )
+    _StubStructuredLLM.last_prompt = None
+    await ai_service.evaluate_assignment_submission(submission.id, db)
+
+    assert isinstance(_StubStructuredLLM.last_prompt, str)

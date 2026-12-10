@@ -71,6 +71,7 @@ const DocumentUpload = ({
   document = null,
   title = "Attach your work",
   hint = "PDF, Word (.docx) or text, up to 10 MB.",
+  statusCopyOverrides = {},
   onResult,
   onRemoved,
 }) => {
@@ -127,7 +128,8 @@ const DocumentUpload = ({
     uploadMutation.mutate(file);
   };
 
-  const statusCopy = uploaded ? STATUS_COPY[uploaded.extraction_status] : null;
+  const mergedCopy = { ...STATUS_COPY, ...statusCopyOverrides };
+  const statusCopy = uploaded ? mergedCopy[uploaded.extraction_status] : null;
 
   return (
     <div

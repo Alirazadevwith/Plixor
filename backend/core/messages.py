@@ -53,101 +53,69 @@ class Messages:
 
     # --- building an exam ---
     EXAM_HAS_NO_QUESTIONS = "Add at least one question before publishing."
-    RUBRIC_NEEDS_MODEL_ANSWER = (
-        "Add a model answer to this question first. The rubric is written from it."
-    )
-    ASSIGNMENT_NEEDS_INSTRUCTIONS = (
-        "Add instructions describing the task before publishing."
-    )
+    RUBRIC_NEEDS_MODEL_ANSWER = "Add a model answer first to generate a rubric."
+    ASSIGNMENT_NEEDS_INSTRUCTIONS = "Add task instructions before publishing."
     ASSIGNMENT_NEEDS_CRITERIA = (
-        "Add at least one marking criterion worth more than zero marks. "
-        "Without one, every submission would score nothing."
+        "Add at least one marking criterion worth more than 0 marks."
     )
     ASSIGNMENT_LOCKED_ONCE_ACTIVE = (
-        "This assignment is already open to students, so the task and its "
-        "total marks can no longer be changed."
+        "This assignment is already open, so instructions and total marks are locked."
     )
     ASSIGNMENT_RUBRIC_LOCKED = (
-        "Work has already been marked against this rubric, so its criteria "
-        "and marks can no longer be changed. You can still reword a "
-        "criterion, or change an individual result."
+        "Submissions are already graded, so criteria and marks are locked."
     )
     ASSIGNMENT_NOT_OPEN = "This assignment is not open."
     ASSIGNMENT_CLOSED_FOR_SUBMISSIONS = (
-        "This assignment has closed and is no longer accepting work."
+        "This assignment is closed and no longer accepting work."
     )
     ASSIGNMENT_ALREADY_TURNED_IN = "You have already turned in this assignment."
-    ASSIGNMENT_NEEDS_DOCUMENT = (
-        "Attach your document before turning this assignment in."
-    )
-    NO_ASSIGNMENT_DOCUMENT = "No document has been attached to this assignment yet."
+    ASSIGNMENT_NEEDS_DOCUMENT = "Attach a document before turning in."
+    NO_ASSIGNMENT_DOCUMENT = "No document is attached to this assignment."
     NO_ASSIGNMENT_FILE = "This assignment has no file to download."
     ASSIGNMENT_FILE_UNREADABLE = (
-        "This file could not be opened, so students would not be able to read "
-        "it either. Try saving it again and re-uploading."
+        "This file could not be opened. Try saving it again and re-uploading."
     )
     ALREADY_GRADED = (
-        "This submission has already been graded. Change the score directly "
-        "instead of grading it again."
+        "This submission is already graded. Edit the score directly instead."
     )
 
     # --- uploads ---
-    UPLOAD_EMPTY = "That file is empty. Please check it and upload it again."
+    UPLOAD_EMPTY = "This file is empty. Please check it and try again."
     UPLOAD = {
         "no_text": (
-            "No text could be read from this file. If it is a scan or a photo, "
-            "the words are stored as an image. Please upload a version with "
-            "selectable text."
+            "No readable text found. Upload a PDF, Word, or text file with selectable text."
         ),
         "unsupported": (
-            "This file type cannot be read. Please upload a PDF, a Word document "
-            "or a plain text file."
+            "Unsupported file type. Upload a PDF, Word (.docx), or text file."
         ),
-        "too_large": "That file is too large to read. Please upload a smaller version.",
-        "failed": (
-            "This file could not be opened. It may be damaged. Try saving it "
-            "again and re-uploading."
-        ),
+        "too_large": "File is too large. Upload a smaller file.",
+        "failed": "Could not open this file. It may be damaged—try saving it again.",
         "low_quality": (
-            "The text in this file could not be read reliably, so it cannot be "
-            "graded accurately. Please upload a clean, selectable-text version."
+            "Text quality is too low to grade reliably. Upload a cleaner version."
         ),
-        "insufficient_text": (
-            "Not enough text could be read from this file to grade it. Please "
-            "upload a longer answer."
-        ),
+        "insufficient_text": "Not enough text to grade. Upload a longer answer.",
         "encrypted": (
-            "This document is password protected. Please remove the password "
-            "and upload it again."
+            "This file is password-protected. Remove the password and try again."
         ),
     }
 
     # --- grading ---
     GRADING_UNAVAILABLE = (
-        "Automatic grading is unavailable at the moment. Nothing has been "
-        "scored. You can try again shortly, or enter the score yourself."
+        "Automatic grading is unavailable right now. Try again shortly or grade manually."
     )
     GRADING_NOT_CONFIGURED = (
-        "Automatic grading has not been set up for this site yet. Please "
-        "contact your administrator."
+        "Automatic grading is not configured. Contact your administrator."
     )
     GRADING_MODEL_UNAVAILABLE = (
-        "Automatic grading is unavailable because it has not been set up "
-        "correctly. Please contact your administrator."
+        "Automatic grading is misconfigured. Contact your administrator."
     )
-    GRADING_BUSY = (
-        "Automatic grading is busy at the moment. Please try again in a few minutes."
-    )
+    GRADING_BUSY = "Automatic grading is busy. Please try again in a few minutes."
     QUESTION_NOT_ASSESSED = (
-        "Part of this submission could not be marked automatically and needs "
-        "your review."
+        "Part of this submission could not be graded automatically and needs review."
     )
 
     # --- last resort ---
-    UNEXPECTED = (
-        "Something went wrong at our end. Please try again. If it keeps "
-        "happening, contact your administrator."
-    )
+    UNEXPECTED = "Something went wrong. Please try again."
 
 
 def upload_message(status_value: str) -> str:

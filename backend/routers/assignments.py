@@ -56,7 +56,7 @@ from schemas.schemas import (
 from routers.uploads import content_disposition, read_within_limit
 from services.ai_service import ai_service
 from services.answer_resolution import GRADEABLE_STATUSES
-from services.document_service import extract_text
+from services.document_service import DIRECT_MODEL_MIME_TYPES, extract_text
 
 router = APIRouter()
 
@@ -444,13 +444,19 @@ async def upload_assignment_document(
 
     result = await extract_text(file.filename or "upload", data)
 
-    if result.status not in GRADEABLE_STATUSES:
+    fallback_eligible = (
+        result.status == ExtractionStatus.no_text
+        and result.detected_type in DIRECT_MODEL_MIME_TYPES
+        and len(data) > 0
+    )
+
+    if result.status not in GRADEABLE_STATUSES and not fallback_eligible:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=result.error or upload_message(result.status.value),
         )
 
-    if result.word_count < settings.MIN_SUBMISSION_WORDS:
+    if not fallback_eligible and result.word_count < settings.MIN_SUBMISSION_WORDS:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=upload_insufficient_text(

@@ -14,6 +14,7 @@ class EvaluationState(TypedDict):
     question_id: Optional[str]
     submission_id: Optional[str]
     student_answer: Optional[str]
+    student_document: Optional[Dict[str, Any]]
     question_text: Optional[str]
     model_answer: Optional[str]
     retrieved_chunks: Optional[List[Dict[str, Any]]]

@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarClock, Plus } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
 
 const CARD = {
@@ -80,6 +81,26 @@ const TeacherAssignments = () => {
     cutoff_at: "",
   });
   const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState({});
+  const fieldRefs = {
+    title: useRef(null),
+    section_id: useRef(null),
+    total_marks: useRef(null),
+    due_at: useRef(null),
+    cutoff_at: useRef(null),
+    instructions: useRef(null),
+  };
+
+  const updateField = (name, value) => {
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
 
   const assignments = useQuery({
     queryKey: ["assignments"],
@@ -97,6 +118,7 @@ const TeacherAssignments = () => {
       queryClient.invalidateQueries({ queryKey: ["assignments"] });
       setShowForm(false);
       setFormError("");
+      setFieldErrors({});
       setForm({
         title: "",
         instructions: "",
@@ -112,13 +134,29 @@ const TeacherAssignments = () => {
 
   const submit = (e) => {
     e.preventDefault();
-    if (!form.section_id || !form.due_at) {
-      setFormError("Choose a class and a due date.");
+    setFormError("");
+    const nextErrors = {};
+    if (!form.title.trim()) nextErrors.title = "Enter a title.";
+    if (!form.section_id) nextErrors.section_id = "Choose a class.";
+    if (!form.total_marks || Number(form.total_marks) < 1) {
+      nextErrors.total_marks = "Enter at least 1 mark.";
+    }
+    if (!form.due_at) nextErrors.due_at = "Choose a due date.";
+    if (form.due_at && form.cutoff_at && new Date(form.cutoff_at) < new Date(form.due_at)) {
+      nextErrors.cutoff_at = "Closing date must be after the due date.";
+    }
+    if (!form.instructions.trim()) nextErrors.instructions = "Enter task instructions.";
+
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, fieldRefs);
       return;
     }
+
+    setFieldErrors({});
     createMutation.mutate({
-      title: form.title,
-      instructions: form.instructions,
+      title: form.title.trim(),
+      instructions: form.instructions.trim(),
       model_answer: form.model_answer || null,
       total_marks: Number(form.total_marks),
       section_id: form.section_id,
@@ -170,23 +208,27 @@ const TeacherAssignments = () => {
       </div>
 
       {showForm && (
-        <form onSubmit={submit} style={{ ...CARD, marginBottom: 20 }}>
+        <form onSubmit={submit} noValidate style={{ ...CARD, marginBottom: 20 }}>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
             <div>
               <label style={LABEL}>Title</label>
               <input
-                style={INPUT}
+                ref={fieldRefs.title}
+                aria-invalid={Boolean(fieldErrors.title)}
+                style={fieldInputStyle(INPUT, Boolean(fieldErrors.title))}
                 value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                required
+                onChange={(e) => updateField("title", e.target.value)}
               />
+              <FieldError message={fieldErrors.title} />
             </div>
             <div>
               <label style={LABEL}>Class</label>
               <select
-                style={INPUT}
+                ref={fieldRefs.section_id}
+                aria-invalid={Boolean(fieldErrors.section_id)}
+                style={fieldInputStyle(INPUT, Boolean(fieldErrors.section_id))}
                 value={form.section_id}
-                onChange={(e) => setForm({ ...form, section_id: e.target.value })}
+                onChange={(e) => updateField("section_id", e.target.value)}
               >
                 <option value="">Choose a class</option>
                 {(sections.data || []).map((s) => (
@@ -195,37 +237,45 @@ const TeacherAssignments = () => {
                   </option>
                 ))}
               </select>
+              <FieldError message={fieldErrors.section_id} />
             </div>
             <div>
               <label style={LABEL}>Total marks</label>
               <input
-                style={INPUT}
+                ref={fieldRefs.total_marks}
+                aria-invalid={Boolean(fieldErrors.total_marks)}
+                style={fieldInputStyle(INPUT, Boolean(fieldErrors.total_marks))}
                 type="number"
                 min="1"
                 step="0.5"
                 value={form.total_marks}
-                onChange={(e) => setForm({ ...form, total_marks: e.target.value })}
-                required
+                onChange={(e) => updateField("total_marks", e.target.value)}
               />
+              <FieldError message={fieldErrors.total_marks} />
             </div>
             <div>
               <label style={LABEL}>Due date</label>
               <input
-                style={INPUT}
+                ref={fieldRefs.due_at}
+                aria-invalid={Boolean(fieldErrors.due_at)}
+                style={fieldInputStyle(INPUT, Boolean(fieldErrors.due_at))}
                 type="datetime-local"
                 value={form.due_at}
-                onChange={(e) => setForm({ ...form, due_at: e.target.value })}
-                required
+                onChange={(e) => updateField("due_at", e.target.value)}
               />
+              <FieldError message={fieldErrors.due_at} />
             </div>
             <div>
               <label style={LABEL}>Closes (optional)</label>
               <input
-                style={INPUT}
+                ref={fieldRefs.cutoff_at}
+                aria-invalid={Boolean(fieldErrors.cutoff_at)}
+                style={fieldInputStyle(INPUT, Boolean(fieldErrors.cutoff_at))}
                 type="datetime-local"
                 value={form.cutoff_at}
-                onChange={(e) => setForm({ ...form, cutoff_at: e.target.value })}
+                onChange={(e) => updateField("cutoff_at", e.target.value)}
               />
+              <FieldError message={fieldErrors.cutoff_at} />
               <div style={{ fontSize: 11, color: "#A0AEC0", marginTop: 4 }}>
                 After the due date work is accepted and marked late. After this date it is blocked.
               </div>
@@ -235,11 +285,13 @@ const TeacherAssignments = () => {
           <div style={{ marginTop: 14 }}>
             <label style={LABEL}>Instructions</label>
             <textarea
-              style={{ ...INPUT, minHeight: 90, resize: "vertical" }}
+              ref={fieldRefs.instructions}
+              aria-invalid={Boolean(fieldErrors.instructions)}
+              style={fieldInputStyle({ ...INPUT, minHeight: 90, resize: "vertical" }, Boolean(fieldErrors.instructions))}
               value={form.instructions}
-              onChange={(e) => setForm({ ...form, instructions: e.target.value })}
-              required
+              onChange={(e) => updateField("instructions", e.target.value)}
             />
+            <FieldError message={fieldErrors.instructions} />
           </div>
 
           <div style={{ marginTop: 14 }}>

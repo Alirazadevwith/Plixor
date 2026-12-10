@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import ErrorNotice from "../components/ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
 import {
   ChevronLeft, Check, X, AlertCircle, Award, BookOpen, MessageSquare, FileText, Info, AlertTriangle, ArrowRight, Clock, RefreshCw, User as UserIcon
@@ -269,17 +270,33 @@ const Results = () => {
       setOverrideError("");
     },
     onError: (err) => {
-      setOverrideError(friendlyError(err, "The score could not be changed. Please try again."));
+      setOverrideError(friendlyError(err, "Score could not be updated. Please try again."));
     },
   });
 
+  const [overrideFieldErrors, setOverrideFieldErrors] = useState({});
+  const overrideRefs = {
+    score: useRef(null),
+    reason: useRef(null),
+  };
+
   const handleOverrideSubmit = (e) => {
     e.preventDefault();
-    if (!overrideScore || isNaN(overrideScore)) {
-      setOverrideError("Please enter a valid numeric score");
+    setOverrideError("");
+    const nextErrors = {};
+    if (overrideScore === "" || isNaN(overrideScore) || Number(overrideScore) < 0) {
+      nextErrors.score = "Enter a valid score.";
+    }
+    if (!overrideReason.trim()) {
+      nextErrors.reason = "Enter a reason for the override.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setOverrideFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, overrideRefs);
       return;
     }
-    overrideMutation.mutate({ score: overrideScore, reason: overrideReason });
+    setOverrideFieldErrors({});
+    overrideMutation.mutate({ score: overrideScore, reason: overrideReason.trim() });
   };
 
   const getQuestionScore = (q) => {
@@ -929,28 +946,38 @@ const Results = () => {
                       </div>
                     )}
 
-                    <form onSubmit={handleOverrideSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <form onSubmit={handleOverrideSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                       <div>
                         <label style={labelStyle}>Adjusted Final Score</label>
                         <input
+                          ref={overrideRefs.score}
                           type="number"
                           step="0.1"
                           placeholder="e.g. 42.5"
                           value={overrideScore}
-                          onChange={e => setOverrideScore(e.target.value)}
-                          style={inputStyle}
-                          required
+                          onChange={e => {
+                            setOverrideScore(e.target.value);
+                            if (overrideFieldErrors.score) setOverrideFieldErrors(p => ({ ...p, score: undefined }));
+                          }}
+                          aria-invalid={Boolean(overrideFieldErrors.score)}
+                          style={fieldInputStyle(inputStyle, Boolean(overrideFieldErrors.score))}
                         />
+                        <FieldError message={overrideFieldErrors.score} />
                       </div>
                       <div>
                         <label style={labelStyle}>Justification / Reason</label>
                         <textarea
+                          ref={overrideRefs.reason}
                           placeholder="Reason for overriding the AI grading..."
                           value={overrideReason}
-                          onChange={e => setOverrideReason(e.target.value)}
-                          style={{ ...inputStyle, height: 70, resize: "none" }}
-                          required
+                          onChange={e => {
+                            setOverrideReason(e.target.value);
+                            if (overrideFieldErrors.reason) setOverrideFieldErrors(p => ({ ...p, reason: undefined }));
+                          }}
+                          aria-invalid={Boolean(overrideFieldErrors.reason)}
+                          style={fieldInputStyle({ ...inputStyle, height: 70, resize: "none" }, Boolean(overrideFieldErrors.reason))}
                         />
+                        <FieldError message={overrideFieldErrors.reason} />
                       </div>
                       <button
                         type="submit"

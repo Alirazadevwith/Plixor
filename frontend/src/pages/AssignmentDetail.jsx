@@ -811,6 +811,12 @@ const StudentView = ({ assignment }) => {
             endpoint={`/assignments/${assignment.id}/document`}
             document={document}
             hint="PDF, Word (.docx) or text, up to 10 MB. You can replace it until you turn it in."
+            statusCopyOverrides={{
+              no_text: {
+                tone: "warn",
+                text: "No selectable text was found in this file, so it will be sent directly to the AI model for grading and flagged for your teacher to review.",
+              },
+            }}
             onResult={() =>
               queryClient.invalidateQueries({
                 queryKey: ["my-assignment-submission", assignment.id],

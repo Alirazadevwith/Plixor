@@ -1,6 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../api/api";
+import friendlyError from "../lib/errors";
+import ErrorNotice from "./ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "./FieldError";
 import {
   FileText, Zap, Brain, Loader2, ClipboardList, Sparkles,
   Trash2, CheckCircle2, Circle, Plus,
@@ -95,6 +98,24 @@ const ExamBuilder = ({ exam }) => {
     },
   });
 
+  const [aiError, setAiError] = useState("");
+  const [aiFieldErrors, setAiFieldErrors] = useState({});
+  const aiRefs = {
+    topic: useRef(null),
+    num_questions: useRef(null),
+    marks: useRef(null),
+  };
+
+  const [manualError, setManualError] = useState("");
+  const [manualFieldErrors, setManualFieldErrors] = useState({});
+  const manualRefs = {
+    question_text: useRef(null),
+    options: useRef(null),
+    model_answer: useRef(null),
+    marks: useRef(null),
+    order_index: useRef(null),
+  };
+
   const deleteQuestionMutation = useMutation({
     mutationFn: async (qid) => { await api.delete(`/exams/${exam.id}/questions/${qid}`); },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] }),
@@ -107,8 +128,11 @@ const ExamBuilder = ({ exam }) => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
+      setAiError("");
+      setAiFieldErrors({});
       setShowAiGenerate(false);
     },
+    onError: (err) => setAiError(friendlyError(err, "Questions could not be generated.")),
   });
 
   const generateRubricMutation = useMutation({
@@ -121,22 +145,76 @@ const ExamBuilder = ({ exam }) => {
 
   const handleManualAdd = (e) => {
     e.preventDefault();
-    addQuestionMutation.mutate({
-      ...newQuestion,
-      marks: parseFloat(newQuestion.marks),
-      order_index: parseInt(newQuestion.order_index),
-      options: newQuestion.question_type === "mcq"
-        ? newQuestion.options.filter((o) => o.option_text.trim() !== "")
-        : null,
-      model_answer: newQuestion.question_type === "subjective" ? newQuestion.model_answer : null,
-    });
+    setManualError("");
+    const nextErrors = {};
+    if (!newQuestion.question_text.trim()) {
+      nextErrors.question_text = "Enter the question text.";
+    }
+    if (newQuestion.question_type === "mcq") {
+      const filled = newQuestion.options.filter((o) => o.option_text.trim() !== "");
+      if (filled.length < 2) {
+        nextErrors.options = "Enter at least 2 options.";
+      } else if (!filled.some((o) => o.is_correct)) {
+        nextErrors.options = "Select the correct option.";
+      }
+    } else if (!newQuestion.model_answer.trim()) {
+      nextErrors.model_answer = "Enter a model answer.";
+    }
+    if (!newQuestion.marks || parseFloat(newQuestion.marks) < 1) {
+      nextErrors.marks = "Enter at least 1 mark.";
+    }
+    if (!newQuestion.order_index || parseInt(newQuestion.order_index) < 1) {
+      nextErrors.order_index = "Order must be at least 1.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setManualFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, manualRefs);
+      return;
+    }
+
+    setManualFieldErrors({});
+    addQuestionMutation.mutate(
+      {
+        ...newQuestion,
+        question_text: newQuestion.question_text.trim(),
+        marks: parseFloat(newQuestion.marks),
+        order_index: parseInt(newQuestion.order_index),
+        options: newQuestion.question_type === "mcq"
+          ? newQuestion.options.filter((o) => o.option_text.trim() !== "")
+          : null,
+        model_answer: newQuestion.question_type === "subjective" ? newQuestion.model_answer.trim() : null,
+      },
+      {
+        onError: (err) => setManualError(friendlyError(err, "Question could not be added.")),
+      }
+    );
   };
 
   const handleAiGenerateSubmit = (e) => {
     e.preventDefault();
+    setAiError("");
+    const nextErrors = {};
+    if (!aiConfig.topic.trim()) nextErrors.topic = "Enter a topic.";
+    const count = parseInt(aiConfig.num_questions);
+    if (!count || count < 1 || count > 10) {
+      nextErrors.num_questions = "Choose between 1 and 10 questions.";
+    }
+    if (!aiConfig.marks || parseFloat(aiConfig.marks) < 1) {
+      nextErrors.marks = "Enter at least 1 mark.";
+    }
+
+    if (Object.keys(nextErrors).length > 0) {
+      setAiFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, aiRefs);
+      return;
+    }
+
+    setAiFieldErrors({});
     generateAiQuestionsMutation.mutate({
       ...aiConfig,
-      num_questions: parseInt(aiConfig.num_questions),
+      topic: aiConfig.topic.trim(),
+      num_questions: count,
       marks: parseFloat(aiConfig.marks),
     });
   };
@@ -193,18 +271,29 @@ const ExamBuilder = ({ exam }) => {
               <Brain size={16} color="#8B5CF6" />
               <span style={{ fontSize: 14, fontWeight: 600, color: "#1A202C" }}>AI Question Generation</span>
             </div>
-            <form onSubmit={handleAiGenerateSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <form onSubmit={handleAiGenerateSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
                 <div>
                   <label style={labelStyle}>Topic</label>
-                  <input style={inputStyle} type="text" placeholder="e.g. Normalization" value={aiConfig.topic}
-                    onChange={(e) => setAiConfig({ ...aiConfig, topic: e.target.value })} required
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+                  <input ref={aiRefs.topic} aria-invalid={Boolean(aiFieldErrors.topic)}
+                    style={fieldInputStyle(inputStyle, Boolean(aiFieldErrors.topic))} type="text" placeholder="e.g. Normalization" value={aiConfig.topic}
+                    onChange={(e) => {
+                      setAiConfig({ ...aiConfig, topic: e.target.value });
+                      if (aiFieldErrors.topic) setAiFieldErrors((p) => ({ ...p, topic: undefined }));
+                    }}
+                    onFocus={(e) => { if (!aiFieldErrors.topic) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!aiFieldErrors.topic) e.target.style.borderColor = "#E2E8F0"; }} />
+                  <FieldError message={aiFieldErrors.topic} />
                 </div>
                 <div>
                   <label style={labelStyle}>Number of Questions</label>
-                  <input style={inputStyle} type="number" min="1" max="10" value={aiConfig.num_questions}
-                    onChange={(e) => setAiConfig({ ...aiConfig, num_questions: e.target.value })} required />
+                  <input ref={aiRefs.num_questions} aria-invalid={Boolean(aiFieldErrors.num_questions)}
+                    style={fieldInputStyle(inputStyle, Boolean(aiFieldErrors.num_questions))} type="number" min="1" max="10" value={aiConfig.num_questions}
+                    onChange={(e) => {
+                      setAiConfig({ ...aiConfig, num_questions: e.target.value });
+                      if (aiFieldErrors.num_questions) setAiFieldErrors((p) => ({ ...p, num_questions: undefined }));
+                    }} />
+                  <FieldError message={aiFieldErrors.num_questions} />
                 </div>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
@@ -228,10 +317,18 @@ const ExamBuilder = ({ exam }) => {
                 </div>
                 <div>
                   <label style={labelStyle}>Marks / Q</label>
-                  <input style={inputStyle} type="number" min="1" value={aiConfig.marks}
-                    onChange={(e) => setAiConfig({ ...aiConfig, marks: e.target.value })} required />
+                  <input ref={aiRefs.marks} aria-invalid={Boolean(aiFieldErrors.marks)}
+                    style={fieldInputStyle(inputStyle, Boolean(aiFieldErrors.marks))} type="number" min="1" value={aiConfig.marks}
+                    onChange={(e) => {
+                      setAiConfig({ ...aiConfig, marks: e.target.value });
+                      if (aiFieldErrors.marks) setAiFieldErrors((p) => ({ ...p, marks: undefined }));
+                    }} />
+                  <FieldError message={aiFieldErrors.marks} />
                 </div>
               </div>
+              {aiError && (
+                <ErrorNotice message={aiError} compact onDismiss={() => setAiError("")} />
+              )}
               <button type="submit" disabled={generateAiQuestionsMutation.isPending}
                 style={{
                   width: "100%", borderRadius: 6, border: "none", padding: "10px 0",
@@ -428,13 +525,16 @@ const ExamBuilder = ({ exam }) => {
           <span style={{ fontSize: 14, fontWeight: 700, color: "#1A202C" }}>Create Question</span>
         </div>
 
-        <form onSubmit={handleManualAdd} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <form onSubmit={handleManualAdd} noValidate style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div>
             <label style={labelStyle}>Question Type</label>
             <div style={{ display: "flex", gap: 6 }}>
               {["mcq", "subjective"].map((type) => (
                 <button key={type} type="button"
-                  onClick={() => setNewQuestion({ ...newQuestion, question_type: type })}
+                  onClick={() => {
+                    setNewQuestion({ ...newQuestion, question_type: type });
+                    setManualFieldErrors({});
+                  }}
                   style={{
                     flex: 1, padding: "7px 0", borderRadius: 6, fontSize: 12, fontWeight: 600,
                     cursor: "pointer", transition: "all 0.2s",
@@ -450,11 +550,17 @@ const ExamBuilder = ({ exam }) => {
 
           <div>
             <label style={labelStyle}>Question Text</label>
-            <textarea value={newQuestion.question_text}
-              onChange={(e) => setNewQuestion({ ...newQuestion, question_text: e.target.value })}
-              style={{ ...inputStyle, height: 80, resize: "none", padding: "10px 12px" }}
-              placeholder="Enter question content…" required
-              onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+            <textarea ref={manualRefs.question_text} value={newQuestion.question_text}
+              onChange={(e) => {
+                setNewQuestion({ ...newQuestion, question_text: e.target.value });
+                if (manualFieldErrors.question_text) setManualFieldErrors((p) => ({ ...p, question_text: undefined }));
+              }}
+              aria-invalid={Boolean(manualFieldErrors.question_text)}
+              style={fieldInputStyle({ ...inputStyle, height: 80, resize: "none", padding: "10px 12px" }, Boolean(manualFieldErrors.question_text))}
+              placeholder="Enter question content…"
+              onFocus={(e) => { if (!manualFieldErrors.question_text) e.target.style.borderColor = "#4A90E2"; }}
+              onBlur={(e) => { if (!manualFieldErrors.question_text) e.target.style.borderColor = "#E2E8F0"; }} />
+            <FieldError message={manualFieldErrors.question_text} />
           </div>
 
           {newQuestion.question_type === "mcq" ? (
@@ -469,6 +575,7 @@ const ExamBuilder = ({ exam }) => {
                           ...item, is_correct: i === idx,
                         }));
                         setNewQuestion({ ...newQuestion, options: updated });
+                        if (manualFieldErrors.options) setManualFieldErrors((p) => ({ ...p, options: undefined }));
                       }}
                       style={{
                         width: 18, height: 18, borderRadius: "50%", flexShrink: 0, cursor: "pointer",
@@ -479,33 +586,47 @@ const ExamBuilder = ({ exam }) => {
                       }}>
                       {opt.is_correct && <div style={{ width: 6, height: 6, borderRadius: "50%", background: "#fff" }} />}
                     </div>
-                    <input type="text" placeholder={`Option ${idx + 1}`} value={opt.option_text}
+                    <input ref={idx === 0 ? manualRefs.options : undefined} type="text" placeholder={`Option ${idx + 1}`} value={opt.option_text}
                       onChange={(e) => {
                         const updated = [...newQuestion.options];
                         updated[idx].option_text = e.target.value;
                         setNewQuestion({ ...newQuestion, options: updated });
+                        if (manualFieldErrors.options) setManualFieldErrors((p) => ({ ...p, options: undefined }));
                       }}
-                      style={{ ...inputStyle, fontSize: 12 }} required />
+                      aria-invalid={Boolean(manualFieldErrors.options)}
+                      style={fieldInputStyle({ ...inputStyle, fontSize: 12 }, Boolean(manualFieldErrors.options))} />
                   </div>
                 ))}
               </div>
+              <FieldError message={manualFieldErrors.options} />
             </div>
           ) : (
             <div>
               <label style={labelStyle}>Model Answer</label>
-              <textarea value={newQuestion.model_answer}
-                onChange={(e) => setNewQuestion({ ...newQuestion, model_answer: e.target.value })}
-                style={{ ...inputStyle, height: 72, resize: "none", padding: "10px 12px" }}
-                placeholder="Reference answer for AI grading…" required
-                onFocus={(e) => e.target.style.borderColor = "#4A90E2"} onBlur={(e) => e.target.style.borderColor = "#E2E8F0"} />
+              <textarea ref={manualRefs.model_answer} value={newQuestion.model_answer}
+                onChange={(e) => {
+                  setNewQuestion({ ...newQuestion, model_answer: e.target.value });
+                  if (manualFieldErrors.model_answer) setManualFieldErrors((p) => ({ ...p, model_answer: undefined }));
+                }}
+                aria-invalid={Boolean(manualFieldErrors.model_answer)}
+                style={fieldInputStyle({ ...inputStyle, height: 72, resize: "none", padding: "10px 12px" }, Boolean(manualFieldErrors.model_answer))}
+                placeholder="Reference answer for AI grading…"
+                onFocus={(e) => { if (!manualFieldErrors.model_answer) e.target.style.borderColor = "#4A90E2"; }}
+                onBlur={(e) => { if (!manualFieldErrors.model_answer) e.target.style.borderColor = "#E2E8F0"; }} />
+              <FieldError message={manualFieldErrors.model_answer} />
             </div>
           )}
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div>
               <label style={labelStyle}>Marks</label>
-              <input type="number" style={inputStyle} value={newQuestion.marks} min="1" required
-                onChange={(e) => setNewQuestion({ ...newQuestion, marks: e.target.value })} />
+              <input ref={manualRefs.marks} type="number" aria-invalid={Boolean(manualFieldErrors.marks)}
+                style={fieldInputStyle(inputStyle, Boolean(manualFieldErrors.marks))} value={newQuestion.marks} min="1"
+                onChange={(e) => {
+                  setNewQuestion({ ...newQuestion, marks: e.target.value });
+                  if (manualFieldErrors.marks) setManualFieldErrors((p) => ({ ...p, marks: undefined }));
+                }} />
+              <FieldError message={manualFieldErrors.marks} />
             </div>
             <div>
               <label style={labelStyle}>Difficulty</label>
@@ -530,10 +651,19 @@ const ExamBuilder = ({ exam }) => {
             </div>
             <div>
               <label style={labelStyle}>Order</label>
-              <input type="number" style={inputStyle} value={newQuestion.order_index} min="1" required
-                onChange={(e) => setNewQuestion({ ...newQuestion, order_index: e.target.value })} />
+              <input ref={manualRefs.order_index} type="number" aria-invalid={Boolean(manualFieldErrors.order_index)}
+                style={fieldInputStyle(inputStyle, Boolean(manualFieldErrors.order_index))} value={newQuestion.order_index} min="1"
+                onChange={(e) => {
+                  setNewQuestion({ ...newQuestion, order_index: e.target.value });
+                  if (manualFieldErrors.order_index) setManualFieldErrors((p) => ({ ...p, order_index: undefined }));
+                }} />
+              <FieldError message={manualFieldErrors.order_index} />
             </div>
           </div>
+
+          {manualError && (
+            <ErrorNotice message={manualError} compact onDismiss={() => setManualError("")} />
+          )}
 
           <button type="submit" disabled={addQuestionMutation.isPending}
             style={{

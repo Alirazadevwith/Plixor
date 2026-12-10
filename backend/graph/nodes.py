@@ -82,7 +82,8 @@ async def subjective_retrieval_node(state: EvaluationState, config: RunnableConf
 
 async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig):
     question_text = state["question_text"]
-    student_answer = state["student_answer"]
+    student_answer = state["student_answer"] or ""
+    student_document = state.get("student_document")
     criterion = state["criterion"]
     retrieved_chunks = state["retrieved_chunks"]
 
@@ -92,17 +93,37 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
     llm = get_chat_model(Purpose.grading)
     structured_llm = llm.with_structured_output(AIEvaluationCriterionScore)
 
+    answer_for_prompt = student_answer
+    if not answer_for_prompt and student_document:
+        filename = student_document.get("filename") or "submission"
+        answer_for_prompt = f"[See attached document: {filename}]"
+
     prompt = (
         f"Evaluate the student's subjective answer based on this single rubric criterion. "
         f"Question: '{question_text}'\n"
-        f"Student's Answer: '{student_answer}'\n"
+        f"Student's Answer: '{answer_for_prompt}'\n"
         f"Criterion: '{criterion['criterion_name']}' - '{criterion['description']}'. "
         f"Associated Keywords: '{criterion['keywords']}'.\n"
         f"Maximum marks for this criterion: {criterion['marks']}.\n"
         f"Reference retrieved chunks: {retrieved_chunks}"
     )
 
-    response = await structured_llm.ainvoke(prompt)
+    if not student_answer and student_document:
+        from langchain_core.messages import HumanMessage
+
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": prompt},
+                {
+                    "type": "media",
+                    "mime_type": student_document["mime_type"],
+                    "data": student_document["data"],
+                },
+            ]
+        )
+        response = await structured_llm.ainvoke([message])
+    else:
+        response = await structured_llm.ainvoke(prompt)
 
     return {
         "criterion_scores": [
