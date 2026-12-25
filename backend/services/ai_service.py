@@ -28,6 +28,7 @@ from schemas.ai_schemas import (
     AIGeneratedFlashcardList,
 )
 from services.llm_provider import (
+    invoke_structured,
     NoProviderConfigured,
     Purpose,
     explain_provider_error,
@@ -61,7 +62,7 @@ class AIService:
             f"STUDY MATERIAL:\n{source_text[:20000]}"
         )
         try:
-            response = await structured_llm.ainvoke(prompt)
+            response = await invoke_structured(structured_llm, prompt)
             return response.cards
         except NoProviderConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))
@@ -91,7 +92,7 @@ class AIService:
         )
 
         try:
-            response = await structured_llm.ainvoke(prompt)
+            response = await invoke_structured(structured_llm, prompt)
             return response.questions
         except NoProviderConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))
@@ -116,7 +117,7 @@ class AIService:
         )
 
         try:
-            response = await structured_llm.ainvoke(prompt)
+            response = await invoke_structured(structured_llm, prompt)
             return response.criteria
         except NoProviderConfigured as e:
             raise HTTPException(status_code=503, detail=str(e))

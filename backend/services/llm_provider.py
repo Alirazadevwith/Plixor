@@ -184,8 +184,19 @@ def get_chat_model(purpose: Purpose, **kwargs):
         model_name=model,
         groq_api_key=settings.GROQ_API_KEY,
         request_timeout=kwargs.pop("request_timeout", 60),
+        max_retries=kwargs.pop("max_retries", 6),
         **kwargs,
     )
+
+
+async def invoke_structured(structured_llm, prompt, attempts: int = 3):
+    for attempt in range(1, attempts + 1):
+        try:
+            return await structured_llm.ainvoke(prompt)
+        except Exception as exc:
+            if "tool_use_failed" not in str(exc) or attempt == attempts:
+                raise
+            logger.warning("Model skipped the structured reply, attempt %s", attempt)
 
 
 def explain_provider_error(exc: Exception, provider: Provider, purpose: Purpose) -> str:

@@ -6,7 +6,7 @@ from models.models import MCQOption, RubricCriterion
 from graph.state import EvaluationState
 from services.scoring import keyword_coverage
 from schemas.ai_schemas import AIEvaluationCriterionScore
-from services.llm_provider import Purpose, get_chat_model
+from services.llm_provider import Purpose, get_chat_model, invoke_structured
 from langchain_core.runnables import RunnableConfig
 
 
@@ -134,9 +134,9 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
                 },
             ]
         )
-        response = await structured_llm.ainvoke([message])
+        response = await invoke_structured(structured_llm, [message])
     else:
-        response = await structured_llm.ainvoke(prompt)
+        response = await invoke_structured(structured_llm, prompt)
 
     feedback = (response.feedback or "").strip()
     if not feedback:
