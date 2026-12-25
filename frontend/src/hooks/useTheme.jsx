@@ -1,31 +1,31 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-const STORAGE_KEY = "plixor-theme-v1";
+const STORAGE_KEY = "plixor-theme-v2";
 
 export const DEFAULT_THEME = {
-  presetId: "slate-blue",
-  button: "#1D4ED8",
-  navbar: "#FFFFFF",
-  sidebar: "#FFFFFF",
+  presetId: "royal-indigo",
+  button: "#1C366F",
+  navbar: "#251E59",
+  sidebar: "#251E59",
   card: "#FFFFFF",
-  text: "#0F172A",
-  background: "#F4F6FA",
+  text: "#221F1D",
+  background: "#F5FFFC",
   bgImage: "",
   bgOverlayOpacity: 0.45,
 };
 
 export const PRESET_THEMES = [
   {
-    id: "slate-blue",
-    name: "Slate Blue",
-    description: "Clean daylight workspace",
+    id: "royal-indigo",
+    name: "Royal Indigo",
+    description: "Deep indigo chrome & crisp mint canvas",
     colors: {
-      button: "#1D4ED8",
-      navbar: "#FFFFFF",
-      sidebar: "#FFFFFF",
+      button: "#1C366F",
+      navbar: "#251E59",
+      sidebar: "#251E59",
       card: "#FFFFFF",
-      text: "#0F172A",
-      background: "#F4F6FA",
+      text: "#221F1D",
+      background: "#F5FFFC",
     },
   },
   {
