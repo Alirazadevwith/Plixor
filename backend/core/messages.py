@@ -20,6 +20,13 @@ class Messages:
     INVALID_CREDENTIALS = "The email address or password is incorrect."
     SESSION_EXPIRED = "Your session has ended. Please sign in again."
     ACCOUNT_INACTIVE = "This account has been deactivated. Please contact your administrator."
+    EMAIL_NOT_VERIFIED = "Please verify your email address. Enter the code we sent you."
+    CODE_INVALID = "That code is incorrect or has expired. Request a new one and try again."
+    CODE_RESENT = "If this account needs a code, we have sent one. Check your inbox and spam folder."
+    RESET_SENT = "If an account exists for that email, we have sent a reset code."
+    PASSWORD_RESET_DONE = "Your password has been changed. You can sign in now."
+    EMAIL_SEND_FAILED = "We could not send the email. Please try again shortly."
+    EMAIL_UNAVAILABLE = "Email is not set up yet. Please contact your administrator."
     EMAIL_TAKEN = "An account with that email address already exists."
     CURRENT_PASSWORD_INCORRECT = "The current password is incorrect."
 

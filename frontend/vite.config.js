@@ -17,11 +17,10 @@ export default defineConfig({
     },
   },
   server: {
-    port: 3000,
-    host: "0.0.0.0",
-    allowedHosts: true,
+    port: 5173,
+    host: true,
     proxy: {
-      "/api": "http://127.0.0.1:3000",
+      "/api": "http://127.0.0.1:8000",
     },
   },
 });

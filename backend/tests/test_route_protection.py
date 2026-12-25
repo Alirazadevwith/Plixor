@@ -9,7 +9,16 @@ import pytest
 
 from main import app
 
-PUBLIC_PATHS = {"/", "/health", "/api/auth/login", "/api/auth/register"}
+PUBLIC_PATHS = {
+    "/",
+    "/health",
+    "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/verify-email",
+    "/api/auth/resend-code",
+    "/api/auth/forgot-password",
+    "/api/auth/reset-password",
+}
 
 AUTH_DEPENDENCY_NAMES = {
     "get_current_user",

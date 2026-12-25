@@ -13,8 +13,8 @@ Everyday use
     alembic downgrade -1            # step back one revision
     alembic current                 # what the database is at
 
-Railway applies `alembic upgrade head` automatically via the Procfile's
-release command.
+On Azure App Service the startup command runs the bootstrap script below, so
+deployments apply migrations automatically.
 
 Databases created before migrations existed
 -------------------------------------------
@@ -30,8 +30,8 @@ You do not need to work out which case you are in:
 
 It inspects the database and does the right thing -- stamps the baseline then
 upgrades if the schema predates migrations, otherwise just upgrades. It is
-idempotent, and `--dry-run` reports without changing anything. The Procfile
-release command runs it, so deploys handle this on their own.
+idempotent, and `--dry-run` reports without changing anything. The Azure
+startup command runs it, so deploys handle this on their own.
 
 The decision is keyed on the recorded revision rather than on whether the
 `alembic_version` table exists, because a failed upgrade leaves that table

@@ -22,6 +22,7 @@ import { useTheme } from "../hooks/useTheme";
 import friendlyError from "../lib/errors";
 import ErrorNotice from "../components/ErrorNotice";
 import { BrandLogo, Button, Card, FormField, Input, Navbar, Select } from "../components/ui";
+import AccountRecovery from "../components/AccountRecovery";
 
 const loginSchema = zod.object({
   email: zod.string().email("Enter a valid email address."),
@@ -61,6 +62,7 @@ const Login = () => {
   const [apiError, setApiError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [recovery, setRecovery] = useState(null);
   const { login, register } = useApp();
   const { isNavbarDark } = useTheme();
   const navigate = useNavigate();
@@ -70,6 +72,7 @@ const Login = () => {
     handleSubmit,
     setError,
     setFocus,
+    getValues,
     formState: { errors, isSubmitting },
     reset,
   } = useForm({
@@ -81,11 +84,15 @@ const Login = () => {
     setSuccessMsg("");
     try {
       if (isRegister) {
-        await register(data.email, data.password, data.role, data.fullName);
+        const account = await register(data.email, data.password, data.role, data.fullName);
         setIsRegister(false);
         setSearchParams({}, { replace: true });
         reset();
-        setSuccessMsg("Your account is ready. Please sign in to continue.");
+        if (account.verification_required) {
+          setRecovery({ step: "verify", email: data.email });
+        } else {
+          setSuccessMsg("Your account is ready. Please sign in to continue.");
+        }
       } else {
         await login(data.email, data.password);
         navigate("/dashboard");
@@ -93,7 +100,9 @@ const Login = () => {
     } catch (err) {
       const msg = friendlyError(err, "Could not sign in. Please try again.");
       const status = err?.response?.status;
-      if (isRegister && /email/i.test(msg)) {
+      if (err?.response?.headers?.["x-verification-required"]) {
+        setRecovery({ step: "verify", email: data.email });
+      } else if (isRegister && /email/i.test(msg)) {
         setError("email", { type: "server", message: msg });
         setFocus("email");
       } else if (!isRegister && status === 401) {
@@ -112,6 +121,15 @@ const Login = () => {
     setSuccessMsg("");
     setShowPassword(false);
     reset();
+  };
+
+  const changeStep = (step, email = getValues("email") || "") => {
+    setApiError("");
+    setSuccessMsg("");
+    setShowPassword(false);
+    setIsRegister(false);
+    setSearchParams({}, { replace: true });
+    setRecovery(step ? { step, email } : null);
   };
 
   return (
@@ -202,6 +220,21 @@ const Login = () => {
           <div className="w-full max-w-[430px]">
             <div className="animate-scale-fade-in">
               <Card padding="none" className="p-5 sm:p-6 shadow-[var(--shadow-md)]">
+                {recovery ? (
+                  <AccountRecovery
+                    key={recovery.step}
+                    step={recovery.step}
+                    email={recovery.email}
+                    onStep={changeStep}
+                    onVerified={() => navigate("/dashboard")}
+                    onDone={(message) => {
+                      setRecovery(null);
+                      reset();
+                      setSuccessMsg(message);
+                    }}
+                  />
+                ) : (
+                  <>
                 <div key={isRegister ? "register-header" : "login-header"} className="animate-fade-in mb-3.5">
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-1">
                     <span className="w-1.5 h-1.5 rounded-[var(--radius-full)] bg-[var(--color-primary)]" />
@@ -380,6 +413,18 @@ const Login = () => {
                     </div>
                   </FormField>
 
+                  {!isRegister && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => changeStep("forgot")}
+                        className="text-xs font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        Forgot password?
+                      </button>
+                    </div>
+                  )}
+
                   <Button
                     type="submit"
                     fullWidth
@@ -428,6 +473,8 @@ const Login = () => {
                     </>
                   )}
                 </div>
+                  </>
+                )}
               </Card>
             </div>
 

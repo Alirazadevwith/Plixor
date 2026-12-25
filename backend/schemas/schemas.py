@@ -57,6 +57,26 @@ class UserResponse(SafeResponseModel):
     created_at: datetime
 
 
+class RegisterResponse(UserResponse):
+    verification_required: bool = False
+
+
+class EmailRequest(BaseModel):
+    email: EmailStr
+
+
+class VerifyEmailRequest(EmailRequest):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ResetPasswordRequest(VerifyEmailRequest):
+    password: str = Field(min_length=6)
+
+
+class MessageResponse(BaseModel):
+    message: str
+
+
 class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
     password: Optional[str] = Field(default=None, min_length=6)

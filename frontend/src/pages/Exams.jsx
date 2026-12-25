@@ -74,6 +74,17 @@ const Exams = () => {
     refetchInterval: 15000,
   });
 
+  const { data: mySubmissions = [] } = useQuery({
+    queryKey: ["my-submissions"],
+    queryFn: async () => (await api.get("/submissions/my")).data,
+    enabled: isStudent,
+  });
+  const handedInExamIds = new Set(
+    mySubmissions
+      .filter((submission) => submission.status !== "in_progress")
+      .map((submission) => submission.exam_id)
+  );
+
   const createExamMutation = useMutation({
     mutationFn: async (exam) => {
       const res = await api.post("/exams", exam);
@@ -374,7 +385,7 @@ const Exams = () => {
 
                   {isStudent && (
                     <>
-                      {exam.status === "active" && (
+                      {exam.status === "active" && !handedInExamIds.has(exam.id) && (
                         <Link to={`/exam/${exam.id}`}>
                           <Button fullWidth>
                             {new Date(exam.start_time).getTime() > Date.now()
@@ -384,7 +395,8 @@ const Exams = () => {
                         </Link>
                       )}
                       {(exam.status === "completed" ||
-                        exam.status === "evaluated") && (
+                        exam.status === "evaluated" ||
+                        handedInExamIds.has(exam.id)) && (
                         <Link to={`/results/${exam.id}`}>
                           <Button variant="outline" fullWidth>
                             View results

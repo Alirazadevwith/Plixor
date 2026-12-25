@@ -7,7 +7,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 PLIXOR grades exams and assignments against teacher-authored rubrics using an
 LLM. FastAPI + async SQLAlchemy backend, LangGraph-driven grading engine
 (ChatGroq or Gemini, picked by whichever API key is set), React 19 frontend.
-Deployed as Railway (backend, **ephemeral filesystem**) + Vercel (frontend).
+Deployed on Microsoft Azure: App Service (backend), Static Web Apps (frontend)
+and Azure Database for PostgreSQL. See the Deployment section of `README.md`.
 
 ## Commands
 
@@ -15,13 +16,13 @@ Deployed as Railway (backend, **ephemeral filesystem**) + Vercel (frontend).
 ```bash
 cd backend
 source .venv/bin/activate        # project venv already has deps installed
-python -m pytest -v              # full suite (394 tests, ~90s)
+python -m pytest -v              # full suite
 python -m pytest tests/test_scoring.py -v          # one file
 python -m pytest tests/test_scoring.py::test_keyword_coverage -v   # one test
 python -c "import main"          # fastest way to check the app still imports
 
 python -m scripts.bootstrap_migrations --dry-run   # inspect pending migrations
-python -m scripts.bootstrap_migrations             # apply (idempotent; what the Procfile release step runs)
+python -m scripts.bootstrap_migrations             # apply (idempotent; run by the Azure startup command)
 alembic revision --autogenerate -m "message"        # new migration after a model change
 
 uvicorn main:app --reload        # dev server, http://localhost:8000
@@ -155,8 +156,8 @@ huge uncompressed XML and OOM the parser otherwise. Uploads are read in
 materialized in one `await upload.read()`, so an oversized body is rejected
 without ever being fully buffered.
 
-Railway's filesystem is ephemeral, so attachment bytes live in Postgres
-(`bytea`), not on disk or in object storage. This is a deliberate, documented
+Attachment bytes live in Postgres (`bytea`), independent of the host
+filesystem, not on disk or in object storage. This is a deliberate, documented
 tradeoff for the current scale (see `docs/superpowers/specs/2026-11-16-plixor-cleanup-design.md`)
 — revisit only if upload volume grows past a few hundred MB.
 
@@ -171,6 +172,12 @@ inverted and is load-bearing: grading decides a student's actual marks. With
 no provider key, the app boots fine and serves everything except AI
 generation/grading, which fail with a message naming what's missing
 (`Messages.GRADING_NOT_CONFIGURED`) rather than crashing at import time.
+
+### Email codes
+
+`services/email_codes.py` issues and checks the 6-digit sign-up and password
+reset codes; `services/email_service.py` sends them over SMTP. With no SMTP
+credentials, sign-up skips verification and password reset is unavailable.
 
 ### Authorization is centralized in `core/dependencies.py`
 
@@ -205,7 +212,7 @@ lifespan does **not** call `create_all` — see the comment there and in
 `core/database.py::build_engine_url` (which deliberately does zero URL
 rewriting; an earlier version silently swapped any `neon.tech` URL for a
 throwaway local SQLite file). `scripts/bootstrap_migrations.py` is what the
-Railway `Procfile` release step runs — it detects whether a database
+Azure App Service startup command runs — it detects whether a database
 predates Alembic (has domain tables but no `alembic_version` row) and stamps
 before upgrading, so a pre-migrations production database doesn't break on
 first deploy.
@@ -221,11 +228,10 @@ as-is (they're already written for the reader per `core/messages.py`); only
 network-level failures (offline, timeout) get client-side copy. Reuse it
 rather than writing another error-to-string mapping.
 
-Styling is inline style objects throughout (not Tailwind, despite Tailwind
-v4 being installed) — this is a known, intentionally-deferred cleanup (see
-the spec's non-goals), not an oversight. Match the existing inline-style
-convention of whatever file you're editing rather than introducing Tailwind
-classes piecemeal.
+Styling is Tailwind v4 utility classes over CSS variables defined in
+`styles/theme.css`, with shared components in `components/ui/` and user theme
+choices handled by `hooks/useTheme.jsx`. Use those components and variables
+rather than hardcoded colors.
 
 ## Design history worth knowing before changing the grading path
 

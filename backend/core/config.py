@@ -70,6 +70,16 @@ class Settings(BaseSettings):
     LANGSMITH_PROJECT: str = "plixor"
     LANGSMITH_TRACING: bool = False
 
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_NAME: str = "PLIXOR"
+    OTP_EXPIRE_MINUTES: int = 10
+    OTP_MAX_ATTEMPTS: int = 5
+    OTP_RESEND_SECONDS: int = 60
+    OTP_MAX_SENDS_PER_HOUR: int = 5
+
     # --- deployment ---
     ENVIRONMENT: str = "production"
     ALLOWED_ORIGINS: Union[str, List[str]] = ["http://localhost:5173"]

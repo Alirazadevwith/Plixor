@@ -75,21 +75,30 @@ export const AppProvider = ({ children }) => {
     };
   }, [logout, syncUser]);
 
-  const login = async (email, password) => {
-    const res = await api.post("/auth/login", { email, password });
-    const { access_token, user: userData } = res.data;
+  const startSession = ({ access_token, user: userData }) => {
     localStorage.setItem("token", access_token);
     syncUser(userData);
     return userData;
   };
 
+  const login = async (email, password) => {
+    const res = await api.post("/auth/login", { email, password });
+    return startSession(res.data);
+  };
+
+  const verifyEmail = async (email, code) => {
+    const res = await api.post("/auth/verify-email", { email, code });
+    return startSession(res.data);
+  };
+
   const register = async (email, password, role, fullName) => {
-    await api.post("/auth/register", {
+    const res = await api.post("/auth/register", {
       email,
       password,
       role,
       full_name: fullName,
     });
+    return res.data;
   };
 
   const updateUser = useCallback((userData) => {
@@ -134,6 +143,7 @@ export const AppProvider = ({ children }) => {
         loading,
         avatarUrl,
         login,
+        verifyEmail,
         register,
         logout,
         updateUser,

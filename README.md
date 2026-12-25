@@ -15,15 +15,19 @@ PLIXOR is a full-stack, production-grade platform that transforms how educators 
 | Layer | Technology |
 |---|---|
 | **Backend** | FastAPI, SQLAlchemy (Async), AsyncPG, JWT Auth |
-| **AI Engine** | LangGraph, ChatGroq (Llama 3.x) |
+| **AI Engine** | LangGraph, Gemini or Groq, chosen by API key |
 | **Documents** | pypdf, python-docx |
 | **Frontend** | React 19, Vite, TailwindCSS v4, React Router v6, TanStack Query, Axios, Recharts |
-| **Database** | PostgreSQL via Neon.tech, schema managed by Alembic |
-| **Deployment** | Railway (backend), Vercel (frontend) |
+| **Database** | Azure Database for PostgreSQL, schema managed by Alembic |
+| **Deployment** | Microsoft Azure: App Service (backend), Static Web Apps (frontend) |
 
 ---
 
 ## Features
+
+### Accounts
+- Sign up with an emailed 6-digit code, and reset a forgotten password the same way (needs SMTP settings)
+- Teachers and students can sign up; administrators are created from the command line
 
 ### For Teachers
 - Create and manage classroom **sections** with CSV roster imports
@@ -85,18 +89,23 @@ plixor/
 │   │   └── dependencies.py      # Auth middlewares
 │   ├── models/
 │   │   ├── enums.py             # UserRole, ExamType, QuestionType, etc.
-│   │   └── models.py            # 15 SQLAlchemy domain models
+│   │   └── models.py            # SQLAlchemy domain models
 │   ├── schemas/
 │   │   ├── schemas.py           # Pydantic v2 validation schemas
 │   │   └── ai_schemas.py        # LangGraph I/O schemas
 │   ├── routers/
-│   │   ├── auth.py              # Login, registration, user info
+│   │   ├── auth.py              # Login, registration, email codes, password reset
+│   │   ├── admin.py             # Admin console API
+│   │   ├── assignments.py       # Assignments and their submissions
+│   │   ├── flashcards.py        # Study decks from uploaded material
 │   │   ├── sections.py          # Classroom & student management
 │   │   ├── exams.py             # Exam & question CRUD + AI generation
 │   │   ├── submissions.py       # Exam sessions, answers, cheating logs
 │   │   └── analytics.py        # Results, statistics, exports
 │   ├── services/
-│   │   ├── ai_service.py        # ChatGroq orchestration, grading pipeline
+│   │   ├── ai_service.py        # LLM orchestration, grading pipeline
+│   │   ├── email_service.py     # SMTP delivery
+│   │   ├── email_codes.py       # one-time codes
 │   │   ├── document_service.py  # PDF / DOCX / text extraction
 │   │   ├── answer_resolution.py # what text actually gets graded
 │   │   ├── scoring.py           # keyword coverage
@@ -107,9 +116,8 @@ plixor/
 │   │   └── graph.py             # StateGraph compilation
 │   ├── migrations/              # Alembic revisions (see its README)
 │   ├── tests/                   # pytest suite
-│   ├── requirements.txt
-│   ├── Procfile
-│   └── runtime.txt              # Python 3.12.0
+│   ├── scripts/                 # migrations bootstrap, admin creation
+│   └── requirements.txt
 └── frontend/
     ├── src/
     │   ├── pages/               # Landing, Login, Dashboard, Sections, Exams,
@@ -127,7 +135,7 @@ plixor/
 
 - Python 3.12
 - Node.js 18+
-- A [Neon.tech](https://neon.tech) PostgreSQL database instance
+- A PostgreSQL database (local, or Azure Database for PostgreSQL)
 
 ---
 
@@ -136,7 +144,7 @@ plixor/
 ```bash
 cd backend
 cp .env.example .env
-# Set DATABASE_URL in .env to your Neon.tech asyncpg connection string
+# Set DATABASE_URL in .env to your asyncpg connection string
 # e.g. postgresql+asyncpg://user:password@host/dbname
 
 pip install -r requirements.txt
@@ -195,20 +203,30 @@ The provider is whichever key you fill — no code change, no redeploy:
 | Key set | Grading model | Generation model |
 |---|---|---|
 | `GEMINI_API_KEY` | `gemini-2.5-pro` | `gemini-2.5-flash` |
-| `GROQ_API_KEY` | `llama-3.3-70b-versatile` | `llama-3.3-70b-versatile` |
+| `GROQ_API_KEY` | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
 
 Fill both and Gemini wins; `AI_PROVIDER` overrides that. Set neither and the app
 still runs — login, sections, exam building, exam-taking and document upload all
 work; only AI generation and subjective grading are unavailable, and they say so
 rather than failing silently. The active provider is logged at startup.
 
-Note that grading never runs on a smaller model than generation. Earlier versions
-had this inverted: generation used `llama-3.3-70b` while grading — the call that
-assigns a student's marks — ran on `llama-3.1-8b-instant`.
+Grading never runs on a smaller model than generation.
 
 `DATABASE_URL` is used exactly as given. There is no local-SQLite fallback —
 a missing or wrong URL fails loudly at startup rather than quietly writing to a
 file that disappears on the next deploy.
+
+### Email (sign-up codes and password reset)
+
+| Variable | Default |
+|---|---|
+| `SMTP_HOST` | `smtp.gmail.com` |
+| `SMTP_PORT` | `587` |
+| `SMTP_USERNAME` | empty |
+| `SMTP_PASSWORD` | empty (for Gmail, an app password) |
+| `SMTP_FROM_NAME` | `PLIXOR` |
+
+Without a username and password, sign-up works without a code and password reset is unavailable.
 
 ### Everything else is configuration
 
@@ -232,28 +250,68 @@ Only `DATABASE_URL` and `SECRET_KEY` are required; a test asserts that.
 
 ## Database Models
 
-PLIXOR manages 15 domain models:
-
-`User` · `Student` · `Section` · `Exam` · `Question` · `MCQOption` · `RubricCriterion` · `Submission` · `StudentAnswer` · `AnswerAttachment` · `Evaluation` · `CriterionScore` · `MCQResult` · `CheatingLog` · `AuditLog`
+`User` · `EmailCode` · `Student` · `Section` · `Exam` · `Question` · `MCQOption` · `RubricCriterion` · `Submission` · `StudentAnswer` · `Assignment` · `AssignmentSubmission` · `AnswerAttachment` · `Evaluation` · `CriterionScore` · `MCQResult` · `CheatingLog` · `FlashcardDeck` · `Flashcard`
 
 ---
 
-## Deployment
+## Deployment on Microsoft Azure
 
-### Backend — Railway
+| Part | Azure service |
+|---|---|
+| Database | Azure Database for PostgreSQL, flexible server |
+| Backend | App Service on Linux, Python 3.12 |
+| Frontend | Static Web Apps |
 
-- Set all environment variables in the Railway project dashboard
-- The `Procfile` release command runs `python -m scripts.bootstrap_migrations`,
-  which brings the database to head from any starting state — including one
-  created by the old `create_all`, which a plain `alembic upgrade` cannot
-  migrate. No manual step is needed.
-- Uploaded documents are stored in Postgres, not on disk: Railway's filesystem is
-  ephemeral and would lose them on every deploy.
+### 1. Database
 
-### Frontend — Vercel
+Create the server and a database, and allow the App Service to reach it. Connections need TLS:
 
-- Connect the `frontend/` directory to a Vercel project
-- Add SPA rewrite rule: all routes → `index.html`
+```
+DATABASE_URL=postgresql+asyncpg://<user>:<password>@<server>.postgres.database.azure.com:5432/<dbname>?ssl=require
+```
+
+URL-encode any special characters in the password.
+
+### 2. Backend (App Service)
+
+Deploy the `backend/` directory. Under the app's environment variables set:
+
+- `SCM_DO_BUILD_DURING_DEPLOYMENT=true`
+- `DATABASE_URL`, `SECRET_KEY`
+- `ALLOWED_ORIGINS` set to the frontend URL
+- `GEMINI_API_KEY` or `GROQ_API_KEY`
+- `SMTP_USERNAME`, `SMTP_PASSWORD`
+
+Startup command:
+
+```
+python -m scripts.bootstrap_migrations && python -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+- Turn on **Always On**. Grading and the exam clock run inside the web process.
+- Run one instance, so migrations are not applied twice at the same time.
+- Keep `SECRET_KEY` unchanged between deployments. Stored temporary passwords are encrypted with it.
+- Create the first administrator from the App Service SSH console: `python -m scripts.create_admin`
+- Uploaded documents are stored in Postgres, not on the app's disk.
+- `Procfile` and `runtime.txt` are not needed on Azure.
+
+### 3. Frontend (Static Web Apps)
+
+| Setting | Value |
+|---|---|
+| App location | `frontend` |
+| Output location | `dist` |
+| Build variable | `VITE_API_BASE_URL=https://<backend-app>.azurewebsites.net/api` |
+
+`VITE_API_BASE_URL` is read at build time, so set it in the build workflow, not on the running site.
+
+`frontend/public/staticwebapp.config.json` provides the fallback rule, so refreshing a page such as `/login` works.
+
+### 4. Check after deploying
+
+- `GET /health` on the backend returns healthy
+- Sign up with a real email address and confirm the code arrives
+- Refresh `/login` on the frontend
 
 ---
 ## License

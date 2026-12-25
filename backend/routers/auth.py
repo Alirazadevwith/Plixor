@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from core.database import get_db
@@ -6,36 +6,140 @@ from core.messages import Messages
 from core.security import hash_password, verify_password, create_access_token
 from core.dependencies import get_current_user
 from models.models import Student, User
-from schemas.schemas import UserRegister, UserLogin, UserResponse, UserUpdate, TokenResponse
+from schemas.schemas import (
+    EmailRequest,
+    MessageResponse,
+    RegisterResponse,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserLogin,
+    UserRegister,
+    UserResponse,
+    UserUpdate,
+    VerifyEmailRequest,
+)
+from services import email_codes, email_service
 
 router = APIRouter()
 
 
-@router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
+async def _find_user(db: AsyncSession, email: str) -> User | None:
+    return await db.scalar(select(User).where(User.email == email))
+
+
+async def _send_in_background(
+    db: AsyncSession, tasks: BackgroundTasks, user: User, purpose: str
+) -> None:
+    code = await email_codes.issue(db, user, purpose)
+    await db.commit()
+    if code:
+        tasks.add_task(email_service.send_code, user.email, user.full_name, purpose, code)
+
+
+def _token_for(user: User) -> TokenResponse:
+    return TokenResponse(
+        access_token=create_access_token(data={"sub": str(user.id)}),
+        token_type="bearer",
+        user=UserResponse.model_validate(user),
+    )
+
+
+@router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 async def register(user_in: UserRegister, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == user_in.email))
-    existing_user = result.scalar_one_or_none()
-    if existing_user:
+    verify = email_service.is_configured()
+    user = await _find_user(db, user_in.email)
+    if user and (user.email_verified or not verify):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=Messages.EMAIL_TAKEN,
         )
 
-    new_user = User(
-        email=user_in.email,
-        password_hash=hash_password(user_in.password),
-        role=user_in.role,
-        full_name=user_in.full_name,
-    )
-    db.add(new_user)
+    if user is None:
+        user = User(email=user_in.email)
+        db.add(user)
+    user.password_hash = hash_password(user_in.password)
+    user.role = user_in.role
+    user.full_name = user_in.full_name
+    user.email_verified = not verify
     await db.flush()
-    return new_user
+
+    if verify:
+        code = await email_codes.issue(db, user, email_codes.VERIFY)
+        if code and not await email_service.send_code(
+            user.email, user.full_name, email_codes.VERIFY, code
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=Messages.EMAIL_SEND_FAILED,
+            )
+
+    response = RegisterResponse.model_validate(user)
+    response.verification_required = verify
+    return response
+
+
+@router.post("/verify-email", response_model=TokenResponse)
+async def verify_email(payload: VerifyEmailRequest, db: AsyncSession = Depends(get_db)):
+    user = await _find_user(db, payload.email)
+    if (
+        not user
+        or user.email_verified
+        or not user.is_active
+        or not await email_codes.consume(db, user, email_codes.VERIFY, payload.code)
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.CODE_INVALID)
+    user.email_verified = True
+    await db.flush()
+    return _token_for(user)
+
+
+@router.post("/resend-code", response_model=MessageResponse)
+async def resend_code(
+    payload: EmailRequest, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
+):
+    user = await _find_user(db, payload.email)
+    if user and not user.email_verified and email_service.is_configured():
+        await _send_in_background(db, tasks, user, email_codes.VERIFY)
+    return MessageResponse(message=Messages.CODE_RESENT)
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+async def forgot_password(
+    payload: EmailRequest, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
+):
+    if not email_service.is_configured():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=Messages.EMAIL_UNAVAILABLE
+        )
+    user = await _find_user(db, payload.email)
+    if user and user.is_active:
+        await _send_in_background(db, tasks, user, email_codes.RESET)
+    return MessageResponse(message=Messages.RESET_SENT)
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depends(get_db)):
+    user = await _find_user(db, payload.email)
+    if (
+        not user
+        or not user.is_active
+        or not await email_codes.consume(db, user, email_codes.RESET, payload.code)
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.CODE_INVALID)
+    user.password_hash = hash_password(payload.password)
+    user.email_verified = True
+    student = await db.scalar(select(Student).where(Student.user_id == user.id))
+    if student:
+        student.temporary_password = None
+    await db.flush()
+    return MessageResponse(message=Messages.PASSWORD_RESET_DONE)
 
 
 @router.post("/login", response_model=TokenResponse)
-async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == credentials.email))
-    user = result.scalar_one_or_none()
+async def login(
+    credentials: UserLogin, tasks: BackgroundTasks, db: AsyncSession = Depends(get_db)
+):
+    user = await _find_user(db, credentials.email)
     if not user or not verify_password(credentials.password, user.password_hash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -48,12 +152,18 @@ async def login(credentials: UserLogin, db: AsyncSession = Depends(get_db)):
             detail=Messages.ACCOUNT_INACTIVE,
         )
 
-    access_token = create_access_token(data={"sub": str(user.id)})
-    return TokenResponse(
-        access_token=access_token,
-        token_type="bearer",
-        user=UserResponse.model_validate(user),
-    )
+    if not user.email_verified and email_service.is_configured():
+        code = await email_codes.issue(db, user, email_codes.VERIFY)
+        await db.commit()
+        if code:
+            await email_service.send_code(user.email, user.full_name, email_codes.VERIFY, code)
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Messages.EMAIL_NOT_VERIFIED,
+            headers={"X-Verification-Required": "true"},
+        )
+
+    return _token_for(user)
 
 
 @router.get("/me", response_model=UserResponse)
