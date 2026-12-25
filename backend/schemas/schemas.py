@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from models.enums import (
     AssignmentStatus,
@@ -39,7 +39,7 @@ class SafeResponseModel(BaseModel):
 class UserRegister(BaseModel):
     email: EmailStr
     password: str = Field(min_length=6)
-    role: UserRole
+    role: Literal[UserRole.teacher, UserRole.student]
     full_name: str = Field(min_length=1)
 
 
@@ -94,15 +94,18 @@ class StudentCreate(BaseModel):
     semester: str = Field(min_length=1)
 
 
-class StudentResponse(SafeResponseModel):
+class StudentSummaryResponse(SafeResponseModel):
     id: uuid.UUID
     user_id: uuid.UUID
     roll_number: str
     section_id: uuid.UUID
     department: str
     semester: str
-    temporary_password: Optional[str] = None
     user: Optional[UserResponse] = None
+
+
+class StudentResponse(StudentSummaryResponse):
+    temporary_password: Optional[str] = None
 
 
 class MCQOptionCreate(BaseModel):
@@ -389,7 +392,7 @@ class SubmissionResponse(SafeResponseModel):
     status: SubmissionStatus
     total_score: Optional[float] = None
     warning_count: int = 0
-    student: Optional[StudentResponse] = None
+    student: Optional[StudentSummaryResponse] = None
     answers: List[StudentAnswerResponse] = []
     exam: Optional[ExamResponse] = None
 

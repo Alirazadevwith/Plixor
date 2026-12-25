@@ -175,6 +175,33 @@ async def get_my_submissions(
     return list(subs_result.scalars().all())
 
 
+@router.get("/queue", response_model=List[SubmissionResponse])
+async def get_teacher_evaluation_queue(
+    current_user: User = Depends(require_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    query = (
+        select(Submission)
+        .options(
+            selectinload(Submission.exam),
+            selectinload(Submission.student).selectinload(Student.user),
+            selectinload(Submission.answers),
+        )
+        .join(Exam, Submission.exam_id == Exam.id)
+        .where(
+            Submission.status.in_(
+                [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
+            )
+        )
+        .order_by(Submission.submitted_at.desc().nullslast())
+    )
+    if current_user.role != UserRole.admin:
+        query = query.where(Exam.teacher_id == current_user.id)
+
+    result = await db.execute(query)
+    return list(result.scalars().unique().all())
+
+
 @router.get("/{id}", response_model=SubmissionResponse)
 async def get_submission(
     id: uuid.UUID,
@@ -379,33 +406,6 @@ async def override_evaluation(
     await refresh_exam_evaluation_status(db, exam.id)
     await db.refresh(evaluation)
     return evaluation
-
-
-@router.get("/queue", response_model=List[SubmissionResponse])
-async def get_teacher_evaluation_queue(
-    current_user: User = Depends(require_teacher),
-    db: AsyncSession = Depends(get_db),
-):
-    query = (
-        select(Submission)
-        .options(
-            selectinload(Submission.exam),
-            selectinload(Submission.student).selectinload(Student.user),
-            selectinload(Submission.answers),
-        )
-        .join(Exam, Submission.exam_id == Exam.id)
-        .where(
-            Submission.status.in_(
-                [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
-            )
-        )
-        .order_by(Submission.submitted_at.desc().nullslast())
-    )
-    if current_user.role != UserRole.admin:
-        query = query.where(Exam.teacher_id == current_user.id)
-
-    result = await db.execute(query)
-    return list(result.scalars().unique().all())
 
 
 @router.get("/exam/{exam_id}", response_model=List[SubmissionResponse])

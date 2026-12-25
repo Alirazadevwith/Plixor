@@ -454,6 +454,7 @@ async def list_available_assignments(
         select(Assignment)
         .where(
             Assignment.section_id == student.section_id,
+            Assignment.status != AssignmentStatus.draft,
         )
         .order_by(Assignment.due_at)
     )

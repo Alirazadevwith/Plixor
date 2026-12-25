@@ -19,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
 from core.database import Base
+from core.encryption import EncryptedText
 from models.enums import (
     AssignmentStatus,
     ExtractionStatus,
@@ -73,7 +74,7 @@ class Student(Base):
     )
     department: Mapped[str] = mapped_column(String(255), nullable=False)
     semester: Mapped[str] = mapped_column(String(255), nullable=False)
-    temporary_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    temporary_password: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
 
     user: Mapped["User"] = relationship()
     section: Mapped["Section"] = relationship()

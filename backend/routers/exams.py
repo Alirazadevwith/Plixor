@@ -1,3 +1,4 @@
+import math
 import random
 import uuid
 from datetime import datetime, timezone
@@ -7,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from core.database import get_db
-from core.messages import Messages
+from core.messages import Messages, exam_marks_mismatch
 from core.dependencies import (
     get_accessible_exam,
     get_current_student,
@@ -88,6 +89,10 @@ async def validate_exam_is_publishable(exam: Exam, db: AsyncSession) -> None:
                     f"{label} is a written question with no rubric criteria, so it "
                     f"cannot be graded. Add criteria or generate a rubric."
                 )
+
+    question_total = sum(q.marks for q in questions)
+    if not math.isclose(question_total, exam.total_marks, abs_tol=0.01):
+        problems.append(exam_marks_mismatch(question_total, exam.total_marks))
 
     if problems:
         raise HTTPException(

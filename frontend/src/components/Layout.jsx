@@ -77,7 +77,7 @@ const Layout = () => {
     { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
     { path: "/exams", label: "Exams", Icon: FileText },
     { path: "/assignments", label: "Assignments", Icon: NotebookPen },
-    { path: "/results", label: "Submissions", Icon: ClipboardList },
+    { path: "/submissions", label: "Submissions", Icon: ClipboardList },
     { path: "/sections", label: "Students", Icon: Users },
     { path: "/results", label: "Results", Icon: TrendingUp },
   ];

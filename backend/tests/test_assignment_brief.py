@@ -83,22 +83,6 @@ async def test_student_from_other_section_cannot_download(
     assert res.status_code == 403
 
 
-async def test_student_can_download_from_a_draft(
-    client, make_assignment, make_student
-):
-    assignment = await make_assignment(status=AssignmentStatus.draft)
-    student = await make_student(section=assignment.section)
-    await client.post(
-        f"/api/assignments/{assignment.id}/brief",
-        files={"file": ("worksheet.txt", _brief_bytes())},
-        headers=auth_headers(assignment.teacher),
-    )
-    res = await client.get(
-        f"/api/assignments/{assignment.id}/brief", headers=auth_headers(student.user)
-    )
-    assert res.status_code == 200
-
-
 async def test_scanned_pdf_is_accepted_as_a_handout(client, make_assignment):
     assignment = await make_assignment()
     res = await client.post(
@@ -213,3 +197,19 @@ async def test_attachment_rejects_two_parents(db, make_assignment, make_assignme
     )
     with pytest.raises(IntegrityError):
         await db.flush()
+
+
+async def test_student_cannot_download_from_a_draft(
+    client, make_assignment, make_student
+):
+    assignment = await make_assignment(status=AssignmentStatus.draft)
+    student = await make_student(section=assignment.section)
+    await client.post(
+        f"/api/assignments/{assignment.id}/brief",
+        files={"file": ("worksheet.txt", _brief_bytes())},
+        headers=auth_headers(assignment.teacher),
+    )
+    res = await client.get(
+        f"/api/assignments/{assignment.id}/brief", headers=auth_headers(student.user)
+    )
+    assert res.status_code == 403

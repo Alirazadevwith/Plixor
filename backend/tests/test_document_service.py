@@ -231,7 +231,7 @@ async def test_extraction_that_runs_too_long_times_out_instead_of_holding_a_thre
     # The student is told the file could not be opened, not that a worker
     # thread exceeded a timeout.
     assert "timeout" not in (result.error or "").lower()
-    assert "could not be opened" in (result.error or "").lower()
+    assert "could not open" in (result.error or "").lower()
 
 
 async def test_an_ordinary_docx_is_not_mistaken_for_a_bomb():

@@ -8,6 +8,7 @@ import Login from "./pages/Login";
 // Split per route: a student sitting an exam should not download the
 // teacher's analytics and section-management code to get there.
 const Dashboard = lazy(() => import("./pages/Dashboard"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const Sections = lazy(() => import("./pages/Sections"));
 const Exams = lazy(() => import("./pages/Exams"));
 const TakeExam = lazy(() => import("./pages/TakeExam"));
@@ -92,6 +93,12 @@ const RouteFallback = () => (
   </div>
 );
 
+const DashboardEntry = () => {
+  const { isAdmin } = useApp();
+  if (isAdmin) return <Navigate to="/admin" replace />;
+  return <Dashboard />;
+};
+
 const AppContent = () => {
   return (
     <BrowserRouter>
@@ -115,7 +122,16 @@ const AppContent = () => {
             </ProtectedRoute>
           }
         >
-          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/dashboard" element={<DashboardEntry />} />
+
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute allowedRoles={["admin"]}>
+                <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/sections"
@@ -147,6 +163,14 @@ const AppContent = () => {
           <Route path="/assignments" element={<Assignments />} />
           <Route path="/assignments/:id" element={<AssignmentDetail />} />
 
+          <Route
+            path="/submissions"
+            element={
+              <ProtectedRoute allowedRoles={["teacher", "admin"]}>
+                <Results />
+              </ProtectedRoute>
+            }
+          />
           <Route path="/results" element={<Results />} />
           <Route path="/results/:id" element={<Results />} />
 

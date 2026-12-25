@@ -40,6 +40,9 @@ class Messages:
     QUESTION_NOT_FOUND = "This question is no longer part of the exam."
     SUBMISSION_NOT_FOUND = "This submission is no longer available."
     STUDENT_NOT_IN_SECTION = "This student is not in this section."
+    USER_NOT_FOUND = "This user account is no longer available."
+    CANNOT_MODIFY_SELF = "You cannot deactivate or demote your own admin account."
+    CANNOT_DELETE_SELF = "You cannot delete your own admin account."
     NO_RESULT_YET = "This exam has not been graded yet."
     NO_ATTACHMENT = "No document was attached to this answer."
     FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
@@ -122,6 +125,13 @@ class Messages:
 
     # --- last resort ---
     UNEXPECTED = "Something went wrong. Please try again."
+
+
+def exam_marks_mismatch(question_total: float, exam_total: float) -> str:
+    return (
+        f"The questions add up to {question_total:g} marks but the exam is worth "
+        f"{exam_total:g}. Change the question marks or the exam total so they match."
+    )
 
 
 def upload_message(status_value: str) -> str:

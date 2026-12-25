@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -11,6 +11,7 @@ from core.messages import Messages
 from core.database import engine
 
 logger = logging.getLogger(__name__)
+from core.dependencies import require_admin
 
 
 @asynccontextmanager
@@ -67,9 +68,10 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-from routers import auth, sections, exams, submissions, analytics, assignments, flashcards
+from routers import admin, auth, sections, exams, submissions, analytics, assignments, flashcards
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
+app.include_router(admin.router, prefix="/api/admin", tags=["admin"])
 app.include_router(sections.router, prefix="/api/sections", tags=["sections"])
 app.include_router(exams.router, prefix="/api/exams", tags=["exams"])
 app.include_router(submissions.router, prefix="/api/submissions", tags=["submissions"])
@@ -88,7 +90,7 @@ async def health():
     return {"success": True, "status": "healthy"}
 
 
-@app.get("/health/ai")
+@app.get("/health/ai", dependencies=[Depends(require_admin)])
 async def ai_health():
     from services.ai_service import ai_service
     from services.llm_provider import describe_configuration

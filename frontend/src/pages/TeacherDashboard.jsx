@@ -112,7 +112,7 @@ const TeacherDashboard = () => {
         <div style={{ padding: "24px 28px", borderBottom: "1px solid #E2E8F0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <h3 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", margin: 0 }}>Evaluation queue</h3>
-            <Link to="/results" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#4A90E2", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+            <Link to="/submissions" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#4A90E2", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
               View submissions <ChevronRight size={16} />
             </Link>
           </div>

@@ -227,6 +227,7 @@ async def get_accessible_assignment(
         if (
             not student
             or assignment.section_id != student.section_id
+            or assignment.status == AssignmentStatus.draft
         ):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
         return assignment

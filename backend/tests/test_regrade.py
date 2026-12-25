@@ -72,8 +72,8 @@ async def test_an_already_evaluated_submission_is_not_regraded(
     )
     assert res.status_code == 400
     detail = res.json()["detail"].lower()
-    assert "already been graded" in detail
-    assert "change the score" in detail
+    assert "already graded" in detail
+    assert "edit the score" in detail
 
 
 async def test_an_in_progress_submission_is_not_regraded(db, client, make_submission):
