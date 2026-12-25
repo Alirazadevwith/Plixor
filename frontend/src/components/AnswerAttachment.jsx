@@ -11,7 +11,7 @@ const AnswerAttachment = ({ submissionId, questionId, disabled = false, onAttach
     <DocumentUpload
       endpoint={endpoint}
       disabled={disabled}
-      hint="PDF, Word (.docx) or text, up to 10 MB. Optional — you can also just type above."
+      hint="PDF, Word, text or source code, up to 10 MB. Optional — you can also just type above."
       onResult={(data) => {
         onAttachmentChange?.(GRADEABLE.includes(data.extraction_status));
         queryClient.invalidateQueries({ queryKey: ["exam-questions"] });

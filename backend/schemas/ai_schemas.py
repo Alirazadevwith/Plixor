@@ -46,11 +46,22 @@ class AIGeneratedRubrics(BaseModel):
     )
 
 
+class AIGeneratedFlashcard(BaseModel):
+    question: str = Field(description="A clear conceptual question for a student flashcard.")
+    answer: str = Field(description="A concise, accurate answer grounded in the study material.")
+
+
+class AIGeneratedFlashcardList(BaseModel):
+    cards: List[AIGeneratedFlashcard] = Field(
+        description="Conceptual question-and-answer flashcards grounded in the source material."
+    )
+
+
 class AIEvaluationCriterionScore(BaseModel):
     criterion_id: str = Field(description="The UUID string of the rubric criterion being evaluated.")
     score: float = Field(description="Marks awarded to the student for this criterion.")
     feedback: str = Field(
-        description="Detailed feedback explaining why this score was awarded."
+        description="Keep the criterion-level summary, then add line-by-line mistakes. For each issue cite 'Line X' or 'Section', quote a short relevant fragment, explain lost marks, and give a concrete correction."
     )
     similarity_score: float = Field(
         description="Semantic similarity score between student answer and keywords/rubric."

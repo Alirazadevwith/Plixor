@@ -4,6 +4,8 @@ from sqlalchemy import func, select
 
 from models.enums import AssignmentStatus, SubmissionStatus
 from models.models import Assignment, CriterionScore, Evaluation, RubricCriterion
+from schemas.ai_schemas import AIGeneratedRubricCriterion
+from services import ai_service
 from tests.conftest import auth_headers
 
 
@@ -22,7 +24,7 @@ def _payload(section_id, **kw):
     return body
 
 
-async def test_teacher_creates_assignment_as_draft(client, make_section, make_teacher):
+async def test_teacher_creates_assignment_as_active(client, make_section, make_teacher):
     teacher = await make_teacher()
     section = await make_section(teacher=teacher)
     res = await client.post(
@@ -31,7 +33,7 @@ async def test_teacher_creates_assignment_as_draft(client, make_section, make_te
         headers=auth_headers(teacher),
     )
     assert res.status_code == 201
-    assert res.json()["status"] == "draft"
+    assert res.json()["status"] == "active"
 
 
 async def test_cutoff_before_due_is_rejected(client, make_section, make_teacher):
@@ -83,6 +85,41 @@ async def test_student_does_not_see_keywords_or_model_answer(
     assert body["model_answer"] is None
     assert body["criteria"]
     assert all(c["keywords"] == "" for c in body["criteria"])
+
+
+async def test_generate_rubric_uses_uploaded_brief_without_model_answer(
+    client, make_assignment, monkeypatch
+):
+    assignment = await make_assignment(model_answer=None, criteria=[])
+    captured = {}
+
+    async def fake_generate_rubric(**kwargs):
+        captured.update(kwargs)
+        return [
+            AIGeneratedRubricCriterion(
+                criterion_name="Core explanation",
+                description="Explains the topic clearly.",
+                keywords="topic, explanation",
+                marks=10.0,
+                weight=1.0,
+            )
+        ]
+
+    monkeypatch.setattr(ai_service.ai_service, "generate_rubric", fake_generate_rubric)
+
+    await client.post(
+        f"/api/assignments/{assignment.id}/brief",
+        files={"file": ("worksheet.txt", b"Explain photosynthesis using light and glucose.")},
+        headers=auth_headers(assignment.teacher),
+    )
+    res = await client.post(
+        f"/api/assignments/{assignment.id}/generate-rubric",
+        headers=auth_headers(assignment.teacher),
+    )
+
+    assert res.status_code == 200
+    assert captured["model_answer"] == "Explain photosynthesis using light and glucose."
+    assert len(res.json()["criteria"]) == 1
 
 
 async def test_publish_refused_without_criteria(client, make_assignment):
@@ -143,6 +180,27 @@ async def test_due_date_still_editable_once_active(client, make_assignment):
         headers=auth_headers(assignment.teacher),
     )
     assert res.status_code == 200
+
+
+async def test_extending_closed_assignment_reopens_it(client, make_assignment):
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    assignment = await make_assignment(status=AssignmentStatus.closed, due_at=past)
+    later = datetime.now(timezone.utc) + timedelta(days=7)
+    body = _payload(
+        assignment.section_id,
+        instructions=assignment.instructions,
+        total_marks=assignment.total_marks,
+        due_at=later.isoformat(),
+    )
+
+    res = await client.put(
+        f"/api/assignments/{assignment.id}",
+        json=body,
+        headers=auth_headers(assignment.teacher),
+    )
+
+    assert res.status_code == 200
+    assert res.json()["status"] == "active"
 
 
 async def test_replacing_rubric_refused_after_grading(

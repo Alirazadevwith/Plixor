@@ -4,7 +4,7 @@ import { FileText, Trash2, UploadCloud } from "lucide-react";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
 
-const DEFAULT_ACCEPT = ".pdf,.docx,.txt,.md";
+const DEFAULT_ACCEPT = ".pdf,.docx,.txt,.md,.csv,.json,.ipynb,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.php,.rb,.go,.rs,.swift,.kt,.kts,.scala,.sh,.bat,.ps1,.sql,.yaml,.yml,.toml,.ini,.log";
 const DEFAULT_MAX_BYTES = 10 * 1024 * 1024;
 
 const STATUS_COPY = {
@@ -25,7 +25,7 @@ const STATUS_COPY = {
     tone: "bad",
     text: "This document is password protected. Please remove the password and upload it again.",
   },
-  unsupported: { tone: "bad", text: "That file type can't be read. Use PDF, Word (.docx) or a text file." },
+  unsupported: { tone: "bad", text: "That file type can't be read. Use PDF, Word, text, or a source-code file." },
   too_large: { tone: "bad", text: "That file is larger than the limit." },
   failed: { tone: "bad", text: "We couldn't open that file. It may be damaged — try re-saving it." },
 };
@@ -70,7 +70,7 @@ const DocumentUpload = ({
   disabled = false,
   document = null,
   title = "Attach your work",
-  hint = "PDF, Word (.docx) or text, up to 10 MB.",
+  hint = "PDF, Word, text or source code, up to 10 MB.",
   statusCopyOverrides = {},
   onResult,
   onRemoved,

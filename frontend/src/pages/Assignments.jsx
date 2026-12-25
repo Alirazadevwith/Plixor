@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CalendarClock, Plus } from "lucide-react";
+import { CalendarClock, Plus } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
@@ -29,6 +29,7 @@ const INPUT = {
 const STATE_COPY = {
   not_started: { label: "Not started", bg: "#F7FAFC", color: "#718096", border: "#E2E8F0" },
   draft: { label: "Not turned in", bg: "#FFFAF0", color: "#C05621", border: "#FBD38D" },
+  closed: { label: "Closed", bg: "#FFF5F5", color: "#C53030", border: "#FED7D7" },
   submitted: { label: "Grading…", bg: "#EBF4FF", color: "#2C5F8A", border: "#BEE3F8" },
   evaluated: { label: "Marked", bg: "#F0FFF4", color: "#276749", border: "#C6F6D5" },
   grading_failed: { label: "Grading failed", bg: "#FFF5F5", color: "#C53030", border: "#FED7D7" },
@@ -65,12 +66,10 @@ const formatDate = (value) =>
       })
     : "—";
 
-const isOverdue = (dueAt, state) =>
-  state !== "evaluated" && state !== "submitted" && new Date(dueAt) < new Date();
-
 const TeacherAssignments = () => {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
+  const [briefFile, setBriefFile] = useState(null);
   const [form, setForm] = useState({
     title: "",
     instructions: "",
@@ -105,6 +104,7 @@ const TeacherAssignments = () => {
   const assignments = useQuery({
     queryKey: ["assignments"],
     queryFn: async () => (await api.get("/assignments")).data,
+    refetchInterval: 15000,
   });
 
   const sections = useQuery({
@@ -113,12 +113,23 @@ const TeacherAssignments = () => {
   });
 
   const createMutation = useMutation({
-    mutationFn: async (payload) => (await api.post("/assignments", payload)).data,
+    mutationFn: async ({ payload, file }) => {
+      const assignment = (await api.post("/assignments", payload)).data;
+      if (file) {
+        const formData = new FormData();
+        formData.append("file", file);
+        await api.post(`/assignments/${assignment.id}/brief`, formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+      }
+      return assignment;
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["assignments"] });
       setShowForm(false);
       setFormError("");
       setFieldErrors({});
+      setBriefFile(null);
       setForm({
         title: "",
         instructions: "",
@@ -155,13 +166,16 @@ const TeacherAssignments = () => {
 
     setFieldErrors({});
     createMutation.mutate({
-      title: form.title.trim(),
-      instructions: form.instructions.trim(),
-      model_answer: form.model_answer || null,
-      total_marks: Number(form.total_marks),
-      section_id: form.section_id,
-      due_at: new Date(form.due_at).toISOString(),
-      cutoff_at: form.cutoff_at ? new Date(form.cutoff_at).toISOString() : null,
+      payload: {
+        title: form.title.trim(),
+        instructions: form.instructions.trim(),
+        model_answer: form.model_answer || null,
+        total_marks: Number(form.total_marks),
+        section_id: form.section_id,
+        due_at: new Date(form.due_at).toISOString(),
+        cutoff_at: form.cutoff_at ? new Date(form.cutoff_at).toISOString() : null,
+      },
+      file: briefFile,
     });
   };
 
@@ -277,7 +291,7 @@ const TeacherAssignments = () => {
               />
               <FieldError message={fieldErrors.cutoff_at} />
               <div style={{ fontSize: 11, color: "#A0AEC0", marginTop: 4 }}>
-                After the due date work is accepted and marked late. After this date it is blocked.
+                Practice remains available even after this date.
               </div>
             </div>
           </div>
@@ -292,6 +306,19 @@ const TeacherAssignments = () => {
               onChange={(e) => updateField("instructions", e.target.value)}
             />
             <FieldError message={fieldErrors.instructions} />
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            <label style={LABEL}>Assignment file (optional)</label>
+            <input
+              type="file"
+              accept=".pdf,.docx,.txt,.md,.csv,.json,.ipynb,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.php,.rb,.go,.rs,.swift,.kt,.kts,.scala,.sh,.bat,.ps1,.sql,.yaml,.yml,.toml,.ini,.log"
+              onChange={(event) => setBriefFile(event.target.files?.[0] || null)}
+              style={{ ...INPUT, padding: "7px 11px", background: "#FFFFFF" }}
+            />
+            <div style={{ fontSize: 11, color: "#A0AEC0", marginTop: 4 }}>
+              PDF, Word, text or source code, up to 10 MB. Students can download this file.
+            </div>
           </div>
 
           <div style={{ marginTop: 14 }}>
@@ -392,6 +419,7 @@ const StudentAssignments = () => {
   const available = useQuery({
     queryKey: ["student-assignments"],
     queryFn: async () => (await api.get("/assignments/student/available")).data,
+    refetchInterval: 15000,
   });
 
   return (
@@ -419,7 +447,6 @@ const StudentAssignments = () => {
       <div style={{ display: "grid", gap: 12 }}>
         {(available.data || []).map((a) => {
           const state = STATE_COPY[a.state] || STATE_COPY.not_started;
-          const warn = a.state === "draft" || (a.state === "not_started" && isOverdue(a.due_at, a.state));
           return (
             <Link
               key={a.id}
@@ -436,37 +463,12 @@ const StudentAssignments = () => {
                   {a.state === "evaluated" && a.total_score != null && (
                     <div style={{ fontSize: 13, fontWeight: 600, color: "#276749", marginTop: 6 }}>
                       {a.total_score} / {a.total_marks}
-                      {a.is_late && (
-                        <span style={{ color: "#C05621", fontWeight: 500 }}> · handed in late</span>
-                      )}
-                    </div>
+                        </div>
                   )}
                 </div>
                 <Pill tone={state} />
               </div>
 
-              {warn && (
-                <div
-                  style={{
-                    marginTop: 12,
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 8,
-                    padding: "9px 12px",
-                    borderRadius: 6,
-                    background: "#FFFAF0",
-                    border: "1px solid #FBD38D",
-                    color: "#C05621",
-                    fontSize: 12.5,
-                    fontWeight: 500,
-                  }}
-                >
-                  <AlertTriangle size={14} strokeWidth={2} style={{ flexShrink: 0 }} />
-                  {a.state === "draft"
-                    ? "Your file is uploaded but not turned in. It will not be marked until you turn it in."
-                    : "This is past its due date and has not been handed in."}
-                </div>
-              )}
             </Link>
           );
         })}

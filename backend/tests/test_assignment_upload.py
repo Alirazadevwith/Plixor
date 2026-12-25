@@ -6,8 +6,9 @@ from sqlalchemy import func, select
 
 from graph import nodes
 from models.enums import AssignmentStatus, SubmissionStatus
-from models.models import AnswerAttachment, AssignmentSubmission
+from models.models import AnswerAttachment, AssignmentSubmission, Evaluation
 from services.ai_service import ai_service
+from services.exam_lifecycle import process_due_assignments
 from tests.conftest import auth_headers
 from tests.test_grading_graph import _StubLLM
 
@@ -164,14 +165,38 @@ async def test_turn_in_schedules_grading(client, make_assignment, make_student, 
     assert len(calls) == 1
 
 
-async def test_turn_in_after_due_flags_late(
+async def test_turn_in_after_due_is_rejected_when_no_late_cutoff_is_set(
+    client, make_assignment, make_student
+):
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    assignment = await make_assignment(due_at=past, cutoff_at=None)
+    student = await make_student(section=assignment.section)
+    res = await client.post(
+        f"/api/assignments/{assignment.id}/turn-in", headers=auth_headers(student.user)
+    )
+    assert res.status_code == 400
+
+
+async def test_turn_in_after_cutoff_is_rejected(client, make_assignment, make_student):
+    past = datetime.now(timezone.utc) - timedelta(days=2)
+    assignment = await make_assignment(due_at=past, cutoff_at=past)
+    student = await make_student(section=assignment.section)
+    res = await client.post(
+        f"/api/assignments/{assignment.id}/turn-in", headers=auth_headers(student.user)
+    )
+    assert res.status_code == 400
+
+
+async def test_late_turn_in_is_flagged_before_configured_cutoff(
     client, make_assignment, make_student, monkeypatch
 ):
     monkeypatch.setattr(
         ai_service, "evaluate_assignment_submission", lambda *a, **k: None
     )
-    past = datetime.now(timezone.utc) - timedelta(days=1)
-    assignment = await make_assignment(due_at=past, cutoff_at=None)
+    now = datetime.now(timezone.utc)
+    assignment = await make_assignment(
+        due_at=now - timedelta(hours=1), cutoff_at=now + timedelta(hours=1)
+    )
     student = await make_student(section=assignment.section)
     await client.post(
         f"/api/assignments/{assignment.id}/document",
@@ -185,19 +210,86 @@ async def test_turn_in_after_due_flags_late(
     assert res.json()["is_late"] is True
 
 
-async def test_turn_in_after_cutoff_refused(client, make_assignment, make_student):
-    past = datetime.now(timezone.utc) - timedelta(days=2)
-    assignment = await make_assignment(due_at=past, cutoff_at=past)
+async def test_upload_is_rejected_after_deadline(client, make_assignment, make_student):
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    assignment = await make_assignment(due_at=past)
     student = await make_student(section=assignment.section)
-    await client.post(
+    res = await client.post(
         f"/api/assignments/{assignment.id}/document",
         files={"file": ("essay.txt", _long_text())},
         headers=auth_headers(student.user),
     )
-    res = await client.post(
-        f"/api/assignments/{assignment.id}/turn-in", headers=auth_headers(student.user)
-    )
     assert res.status_code == 400
+
+
+async def test_expired_unsubmitted_assignment_is_reported_closed(
+    client, make_assignment, make_student
+):
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    assignment = await make_assignment(due_at=past)
+    student = await make_student(section=assignment.section)
+
+    res = await client.get(
+        "/api/assignments/student/available", headers=auth_headers(student.user)
+    )
+
+    assert res.status_code == 200
+    row = next(item for item in res.json() if item["id"] == str(assignment.id))
+    assert row["state"] == "closed"
+
+
+async def test_lifecycle_worker_closes_assignment_at_final_deadline(db, make_assignment):
+    past = datetime.now(timezone.utc) - timedelta(minutes=1)
+    assignment = await make_assignment(due_at=past, cutoff_at=None)
+
+    closed_count = await process_due_assignments(db)
+
+    assert closed_count == 1
+    assert assignment.status == AssignmentStatus.closed
+
+
+async def test_lifecycle_worker_zero_grades_absent_and_draft_students(
+    db, client, make_assignment, make_student, make_assignment_submission
+):
+    past = datetime.now(timezone.utc) - timedelta(minutes=1)
+    assignment = await make_assignment(due_at=past, cutoff_at=None)
+    absent_student = await make_student(section=assignment.section)
+    draft_student = await make_student(section=assignment.section)
+    draft = await make_assignment_submission(
+        assignment=assignment,
+        student=draft_student,
+        status=SubmissionStatus.in_progress,
+    )
+
+    await process_due_assignments(db)
+
+    absent = await db.scalar(
+        select(AssignmentSubmission).where(
+            AssignmentSubmission.assignment_id == assignment.id,
+            AssignmentSubmission.student_id == absent_student.id,
+        )
+    )
+    assert absent is not None
+    assert absent.status == SubmissionStatus.evaluated
+    assert absent.raw_score == 0
+    assert absent.total_score == 0
+    assert draft.status == SubmissionStatus.evaluated
+    assert draft.total_score == 0
+
+    evaluations = await db.scalars(
+        select(Evaluation).where(
+            Evaluation.assignment_submission_id.in_([absent.id, draft.id])
+        )
+    )
+    assert {evaluation.total_score for evaluation in evaluations} == {0}
+
+    res = await client.post(
+        f"/api/assignments/submissions/{absent.id}/override",
+        json={"total_score": 6, "override_reason": "Teacher reviewed the work"},
+        headers=auth_headers(assignment.teacher),
+    )
+    assert res.status_code == 200
+    assert res.json()["total_score"] == 6
 
 
 async def test_upload_refused_after_turn_in(
@@ -273,6 +365,47 @@ async def test_available_list_shows_draft_state(client, make_assignment, make_st
     )
     assert res.status_code == 200
     assert res.json()[0]["state"] == "draft"
+
+
+async def test_evaluated_assignment_appears_in_student_results(
+    client, db, make_assignment_submission, make_student
+):
+    submission = await make_assignment_submission(status=SubmissionStatus.evaluated)
+    submission.total_score = 7.5
+    await db.commit()
+
+    res = await client.get(
+        "/api/assignments/student/results",
+        headers=auth_headers(submission.student.user),
+    )
+    assert res.status_code == 200
+    row = next(r for r in res.json() if r["assignment_id"] == str(submission.assignment_id))
+    assert row["status"] == "evaluated"
+    assert row["total_score"] == 7.5
+    assert row["assignment"]["title"]
+
+
+async def test_submitted_assignment_with_evaluation_is_reported_evaluated(
+    client, db, make_assignment_submission
+):
+    submission = await make_assignment_submission(status=SubmissionStatus.submitted)
+    submission.total_score = None
+    from models.models import Evaluation
+    db.add(Evaluation(
+        assignment_submission_id=submission.id,
+        total_score=3.5,
+        needs_review=False,
+    ))
+    await db.commit()
+
+    res = await client.get(
+        "/api/assignments/student/results",
+        headers=auth_headers(submission.student.user),
+    )
+    assert res.status_code == 200
+    row = next(r for r in res.json() if r["assignment_id"] == str(submission.assignment_id))
+    assert row["status"] == "evaluated"
+    assert row["total_score"] == 3.5
 
 
 async def test_other_student_cannot_download_document(

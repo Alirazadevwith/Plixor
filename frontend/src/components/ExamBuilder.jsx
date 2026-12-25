@@ -116,9 +116,15 @@ const ExamBuilder = ({ exam }) => {
     order_index: useRef(null),
   };
 
+  const [questionActionError, setQuestionActionError] = useState("");
+
   const deleteQuestionMutation = useMutation({
     mutationFn: async (qid) => { await api.delete(`/exams/${exam.id}/questions/${qid}`); },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] }),
+    onSuccess: () => {
+      setQuestionActionError("");
+      queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
+    },
+    onError: (err) => setQuestionActionError(friendlyError(err, "Question could not be deleted.")),
   });
 
   const generateAiQuestionsMutation = useMutation({
@@ -140,7 +146,11 @@ const ExamBuilder = ({ exam }) => {
       const res = await api.post(`/exams/${exam.id}/questions/${qid}/generate-rubric`);
       return res.data;
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] }),
+    onSuccess: () => {
+      setQuestionActionError("");
+      queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
+    },
+    onError: (err) => setQuestionActionError(friendlyError(err, "Rubric could not be generated.")),
   });
 
   const handleManualAdd = (e) => {
@@ -346,6 +356,12 @@ const ExamBuilder = ({ exam }) => {
           </div>
         )}
 
+        {questionActionError && (
+          <div style={{ marginBottom: 8 }}>
+            <ErrorNotice message={questionActionError} compact onDismiss={() => setQuestionActionError("")} />
+          </div>
+        )}
+
         {questionsLoading ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             {[1, 2, 3].map((i) => <div key={i} style={{ height: 60, borderRadius: 8 }} className="skeleton" />)}
@@ -428,14 +444,16 @@ const ExamBuilder = ({ exam }) => {
                             color: "#38A169", cursor: "pointer", fontSize: 11, fontWeight: 600,
                           }}
                         >
-                          <Sparkles size={13} /> Rubric
+                          {generateRubricMutation.isPending ? <Loader2 size={13} className="spin" /> : <Sparkles size={13} />}
+                          Rubric
                         </button>
                       )}
                       <button
                         onClick={(e) => { e.stopPropagation(); deleteQuestionMutation.mutate(q.id); }}
+                        disabled={deleteQuestionMutation.isPending}
                         style={{
                           background: "transparent", border: "none", borderRadius: 6, padding: 5,
-                          color: "#A0AEC0", cursor: "pointer", fontSize: 16, transition: "color 0.2s",
+                          color: "#A0AEC0", cursor: deleteQuestionMutation.isPending ? "wait" : "pointer", fontSize: 16, transition: "color 0.2s",
                         }}
                         onMouseEnter={(e) => e.target.style.color = "#E53E3E"}
                         onMouseLeave={(e) => e.target.style.color = "#A0AEC0"}

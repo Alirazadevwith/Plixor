@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from models.enums import ExtractionStatus
@@ -61,6 +62,29 @@ async def test_extracted_text_is_truncated_at_the_limit():
 async def test_empty_file_reports_no_text():
     result = await extract_text("empty.txt", b"")
     assert result.status == ExtractionStatus.no_text
+
+
+async def test_ipynb_notebook_extracts_markdown_code_and_output():
+    notebook = {
+        "cells": [
+            {"cell_type": "markdown", "source": ["# ML Assignment\n", "Explain model training, validation, feature engineering, and the chosen loss function clearly."]},
+            {"cell_type": "code", "source": ["accuracy = model.score(X_test, y_test)"], "outputs": [{"text": ["Accuracy reached 92 percent."]}]},
+        ]
+    }
+    result = await extract_text("assignment.ipynb", json.dumps(notebook).encode("utf-8"))
+    assert result.status == ExtractionStatus.ok
+    assert "Markdown cell" in result.text
+    assert "Code cell" in result.text
+    assert "Accuracy reached 92 percent" in result.text
+    assert result.word_count >= 20
+
+
+async def test_source_code_text_files_are_supported():
+    source = b"def calculate_score(answer):\n    return len(answer)\n"
+    for filename in ("solution.py", "solution.js", "Solution.java", "main.c", "main.cpp"):
+        result = await extract_text(filename, source)
+        assert result.status == ExtractionStatus.ok
+        assert "calculate_score" in result.text
 
 
 async def test_unknown_extension_is_unsupported():

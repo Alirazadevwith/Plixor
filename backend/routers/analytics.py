@@ -5,6 +5,8 @@ from sqlalchemy import case, func, select
 from core.database import get_db
 from core.dependencies import get_owned_exam, get_owned_section, require_teacher
 from models.models import (
+    Assignment,
+    AssignmentSubmission,
     Exam,
     Submission,
     Student,
@@ -71,7 +73,7 @@ async def get_teacher_overview(
 
     rows = (await db.execute(query)).all()
 
-    return [
+    overview = [
         {
             "exam_id": row.id,
             "title": row.title,
@@ -89,9 +91,67 @@ async def get_teacher_overview(
                 if row.evaluated_submissions
                 else 0.0
             ),
+            "assessment_type": "exam",
         }
         for row in rows
     ]
+
+    assignment_query = (
+        select(
+            Assignment.id,
+            Assignment.title,
+            Assignment.status,
+            Assignment.total_marks,
+            Assignment.section_id,
+            Assignment.created_at,
+            func.count(AssignmentSubmission.id).label("total_submissions"),
+            func.count(case((AssignmentSubmission.status == evaluated, 1))).label("evaluated_submissions"),
+            func.avg(case((AssignmentSubmission.status == evaluated, AssignmentSubmission.total_score))).label("average_score"),
+            func.max(case((AssignmentSubmission.status == evaluated, AssignmentSubmission.total_score))).label("highest_score"),
+            func.min(case((AssignmentSubmission.status == evaluated, AssignmentSubmission.total_score))).label("lowest_score"),
+            func.count(
+                case(
+                    (
+                        (AssignmentSubmission.status == evaluated)
+                        & (AssignmentSubmission.total_score >= Assignment.total_marks * 0.5),
+                        1,
+                    )
+                )
+            ).label("passed"),
+        )
+        .outerjoin(AssignmentSubmission, AssignmentSubmission.assignment_id == Assignment.id)
+        .group_by(Assignment.id)
+        .order_by(Assignment.created_at.desc())
+    )
+
+    if current_user.role != UserRole.admin:
+        assignment_query = assignment_query.where(Assignment.teacher_id == current_user.id)
+
+    assignment_rows = (await db.execute(assignment_query)).all()
+    for row in assignment_rows:
+        overview.append(
+            {
+                "exam_id": row.id,
+                "title": row.title,
+                "subject": "Assignment",
+                "status": row.status,
+                "total_marks": row.total_marks,
+                "section_id": row.section_id,
+                "total_submissions": row.total_submissions,
+                "evaluated_submissions": row.evaluated_submissions,
+                "average_score": float(row.average_score) if row.average_score is not None else 0.0,
+                "highest_score": float(row.highest_score) if row.highest_score is not None else 0.0,
+                "lowest_score": float(row.lowest_score) if row.lowest_score is not None else 0.0,
+                "pass_rate": (
+                    row.passed / row.evaluated_submissions * 100.0
+                    if row.evaluated_submissions
+                    else 0.0
+                ),
+                "assessment_type": "assignment",
+            }
+        )
+
+    return overview
 
 
 @router.get("/exam/{id}/summary")

@@ -174,6 +174,7 @@ def get_chat_model(purpose: Purpose, **kwargs):
         return ChatGoogleGenerativeAI(
             model=model,
             google_api_key=settings.GEMINI_API_KEY,
+            timeout=kwargs.pop("timeout", 60),
             **kwargs,
         )
 
@@ -182,6 +183,7 @@ def get_chat_model(purpose: Purpose, **kwargs):
     return ChatGroq(
         model_name=model,
         groq_api_key=settings.GROQ_API_KEY,
+        request_timeout=kwargs.pop("request_timeout", 60),
         **kwargs,
     )
 
@@ -215,7 +217,9 @@ def explain_provider_error(exc: Exception, provider: Provider, purpose: Purpose)
         logger.warning("%s rate limited: %s", provider.value, raw)
         return Messages.GRADING_BUSY
 
-    logger.error("%s grading call failed: %s", provider.value, raw)
+    logger.error("%s AI call failed for %s: %s", provider.value, purpose.value, raw)
+    if purpose == Purpose.generation:
+        return Messages.GENERATION_UNAVAILABLE
     return Messages.GRADING_UNAVAILABLE
 
 

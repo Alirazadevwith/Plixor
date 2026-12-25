@@ -11,3 +11,5 @@ chroma_data/
 .pytest_cache/
 .superpowers/
 dist/
+venv/
+*.pyo

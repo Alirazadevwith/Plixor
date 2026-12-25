@@ -15,10 +15,20 @@ const Results = lazy(() => import("./pages/Results"));
 const Analytics = lazy(() => import("./pages/Analytics"));
 const Assignments = lazy(() => import("./pages/Assignments"));
 const AssignmentDetail = lazy(() => import("./pages/AssignmentDetail"));
+const Flashcards = lazy(() => import("./pages/Flashcards"));
 import Layout from "./components/Layout";
 import ErrorBoundary from "./components/ErrorBoundary";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
+      retry: 1,
+    },
+  },
+});
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { user, loading } = useApp();
@@ -121,6 +131,15 @@ const AppContent = () => {
             element={
               <ProtectedRoute allowedRoles={["teacher", "admin","student"]}>
                 <Exams />
+              </ProtectedRoute>
+            }
+          />
+
+          <Route
+            path="/flashcards"
+            element={
+              <ProtectedRoute allowedRoles={["student"]}>
+                <Flashcards />
               </ProtectedRoute>
             }
           />

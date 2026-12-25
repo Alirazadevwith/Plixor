@@ -4,10 +4,11 @@ import { Link } from "react-router-dom";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
+import { formatDateTime } from "../lib/dates";
 import ErrorNotice from "../components/ErrorNotice";
 import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import ExamBuilder from "../components/ExamBuilder";
-import { Pencil, Rocket, BarChart3, TrendingUp, Trash2, X, Plus, AlertTriangle } from "lucide-react";
+import { Pencil, Rocket, BarChart3, TrendingUp, Archive, X, Plus, AlertTriangle } from "lucide-react";
 
 const inputStyle = {
   width: "100%",
@@ -36,6 +37,7 @@ const statusMap = {
   active: { bg: "#EBF4FF", color: "#4A90E2", label: "Active" },
   completed: { bg: "#F0FFF4", color: "#38A169", label: "Completed" },
   evaluated: { bg: "#F0FFF4", color: "#38A169", label: "Evaluated" },
+  archived: { bg: "#EDF2F7", color: "#4A5568", label: "Archived" },
 };
 
 const Exams = () => {
@@ -71,6 +73,7 @@ const Exams = () => {
       const res = await api.get("/exams");
       return res.data;
     },
+    refetchInterval: 15000,
   });
 
   const createExamMutation = useMutation({
@@ -249,13 +252,14 @@ const Exams = () => {
       ) : exams.length > 0 ? (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))", gap: 20 }}>
           {exams.map((exam) => {
-            const s = statusMap[exam.status] || statusMap.draft;
+            const s = exam.archived_at ? statusMap.archived : statusMap[exam.status] || statusMap.draft;
             return (
               <div
                 key={exam.id}
                 style={{
-                  background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8,
-                  boxShadow: "0 1px 3px rgba(0,0,0,0.08)", padding: 24,
+                  background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 10,
+                  boxShadow: "0 1px 3px rgba(0,0,0,0.08)", padding: "24px",
+                  minHeight: 330,
                   display: "flex", flexDirection: "column", justifyContent: "space-between",
                   transition: "all 0.2s",
                 }}
@@ -274,19 +278,27 @@ const Exams = () => {
                       {exam.exam_type}
                     </span>
                   </div>
-                  <h3 style={{ fontSize: 18, fontWeight: 700, color: "#1A202C", marginBottom: 4 }}>{exam.title}</h3>
+                  <h3 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", margin: "2px 0 6px", letterSpacing: 0 }}>{exam.title}</h3>
                   <p style={{ fontSize: 13, color: "#718096", marginBottom: 16 }}>{exam.subject}</p>
                   <div style={{
                     display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12,
-                    borderTop: "1px solid #E2E8F0", paddingTop: 12, marginBottom: 16,
+                    borderTop: "1px solid #E2E8F0", paddingTop: 16, marginBottom: 16,
                   }}>
                     <div>
                       <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 2 }}>Duration</div>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: "#1A202C" }}>{exam.duration_minutes} min</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: "#1A202C" }}>{exam.duration_minutes} min</div>
                     </div>
                     <div>
                       <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 2 }}>Marks</div>
-                      <div style={{ fontSize: 14, fontWeight: 600, color: "#1A202C" }}>{exam.total_marks}</div>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: "#1A202C" }}>{exam.total_marks}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 2 }}>Starts</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.start_time)}</div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 2 }}>Ends</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.end_time)}</div>
                     </div>
                   </div>
                 </div>
@@ -299,7 +311,7 @@ const Exams = () => {
                           <button
                             onClick={() => setSelectedExamId(exam.id)}
                             style={{
-                              flex: 1, padding: "8px 12px", borderRadius: 6, border: "1px solid #4A90E2",
+                              flex: 1, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "8px 12px", borderRadius: 6, border: "1px solid #4A90E2",
                               background: "transparent", color: "#4A90E2", fontSize: 13, fontWeight: 600, cursor: "pointer",
                               transition: "all 0.2s",
                             }}
@@ -311,7 +323,7 @@ const Exams = () => {
                           <button
                             onClick={() => publishExamMutation.mutate(exam.id)}
                             style={{
-                              flex: 1, padding: "8px 12px", borderRadius: 6, border: "none",
+                              flex: 1, minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "8px 12px", borderRadius: 6, border: "none",
                               background: "#38A169", color: "#FFFFFF", fontSize: 13, fontWeight: 600, cursor: "pointer",
                               transition: "background 0.2s",
                             }}
@@ -352,10 +364,10 @@ const Exams = () => {
                         </div>
                       )}
 
-                      <button
+                      {!exam.archived_at && <button
                         onClick={() => deleteExamMutation.mutate(exam.id)}
                         style={{
-                          width: "100%", padding: "8px 12px", borderRadius: 6,
+                          width: "100%", minHeight: 44, display: "flex", alignItems: "center", justifyContent: "center", gap: 7, padding: "8px 12px", borderRadius: 6,
                           border: "1px solid #E2E8F0", background: "transparent",
                           color: "#718096", fontSize: 13, fontWeight: 500, cursor: "pointer",
                           transition: "all 0.2s",
@@ -363,8 +375,8 @@ const Exams = () => {
                         onMouseEnter={(e) => { e.target.style.borderColor = "#E53E3E"; e.target.style.color = "#E53E3E"; e.target.style.background = "#FFF5F5"; }}
                         onMouseLeave={(e) => { e.target.style.borderColor = "#E2E8F0"; e.target.style.color = "#718096"; e.target.style.background = "transparent"; }}
                       >
-                        <Trash2 size={14} /> Delete
-                      </button>
+                        <Archive size={14} /> Archive
+                      </button>}
                     </>
                   )}
 
@@ -381,7 +393,7 @@ const Exams = () => {
                           onMouseEnter={(e) => e.currentTarget.style.background = "#2C5F8A"}
                           onMouseLeave={(e) => e.currentTarget.style.background = "#4A90E2"}
                         >
-                          Start Exam
+                            {new Date(exam.start_time).getTime() > Date.now() ? "Join Lobby" : "Start Exam"}
                         </Link>
                       )}
                       {(exam.status === "completed" || exam.status === "evaluated") && (
@@ -460,7 +472,6 @@ const Exams = () => {
                     <select value={newExam.exam_type} onChange={(e) => updateExamField("exam_type", e.target.value)}
                       style={{ ...inputStyle, cursor: "pointer" }}>
                       <option value="quiz">Quiz</option>
-                      <option value="cp">CP</option>
                       <option value="mid">Midterm</option>
                       <option value="final">Final Exam</option>
                     </select>

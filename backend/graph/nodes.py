@@ -80,6 +80,13 @@ async def subjective_retrieval_node(state: EvaluationState, config: RunnableConf
     return {"retrieved_chunks": chunks, "criteria": criteria}
 
 
+def _number_submission_lines(text: str) -> str:
+    return "\n".join(
+        f"Line {index}: {line}" if line.strip() else f"Line {index}:"
+        for index, line in enumerate(text.splitlines(), start=1)
+    )
+
+
 async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig):
     question_text = state["question_text"]
     student_answer = state["student_answer"] or ""
@@ -94,6 +101,8 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
     structured_llm = llm.with_structured_output(AIEvaluationCriterionScore)
 
     answer_for_prompt = student_answer
+    if answer_for_prompt:
+        answer_for_prompt = _number_submission_lines(answer_for_prompt)
     if not answer_for_prompt and student_document:
         filename = student_document.get("filename") or "submission"
         answer_for_prompt = f"[See attached document: {filename}]"
@@ -105,7 +114,11 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
         f"Criterion: '{criterion['criterion_name']}' - '{criterion['description']}'. "
         f"Associated Keywords: '{criterion['keywords']}'.\n"
         f"Maximum marks for this criterion: {criterion['marks']}.\n"
-        f"Reference retrieved chunks: {retrieved_chunks}"
+        f"Reference retrieved chunks: {retrieved_chunks}.\n"
+        f"Feedback requirements: Keep the existing criterion-level summary, but add exact line-by-line mistakes. "
+        f"For every missing or incorrect point, cite the relevant student line or section number, quote a short relevant fragment, "
+        f"explain why it loses marks, and give one concrete correction. "
+        f"Use this format: 'Line X: [issue] - [why] - [correction].' If there is no corresponding line, use 'Section: [issue] - [why] - [correction].'"
     )
 
     if not student_answer and student_document:
@@ -125,12 +138,19 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
     else:
         response = await structured_llm.ainvoke(prompt)
 
+    feedback = (response.feedback or "").strip()
+    if not feedback:
+        feedback = (
+            f"No clear evidence was found for this criterion. "
+            f"Review the answer and add the missing point described by: {criterion['description']}"
+        )
+
     return {
         "criterion_scores": [
             {
                 "criterion_id": criterion["id"],
                 "score": response.score,
-                "feedback": response.feedback,
+                "feedback": feedback,
                 "similarity_score": similarity,
             }
         ]

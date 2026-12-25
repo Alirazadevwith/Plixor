@@ -16,7 +16,16 @@ export function friendlyError(error, fallback = GENERIC) {
     if (error.code === "ECONNABORTED") {
       return "Request timed out. Check your connection and try again.";
     }
-    return "You appear to be offline. Check your connection and try again.";
+    const apiBaseUrl = error.config?.baseURL;
+    if (apiBaseUrl) {
+      try {
+        const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
+        return `Could not reach the API server at ${apiOrigin}. Check the backend and CORS settings.`;
+      } catch {
+        return "Could not reach the API server. Check the backend URL and CORS settings.";
+      }
+    }
+    return "Could not reach the server. Check your connection and try again.";
   }
 
   const { status, data } = error.response;

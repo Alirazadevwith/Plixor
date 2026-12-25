@@ -83,7 +83,7 @@ async def test_student_from_other_section_cannot_download(
     assert res.status_code == 403
 
 
-async def test_student_cannot_download_from_a_draft(
+async def test_student_can_download_from_a_draft(
     client, make_assignment, make_student
 ):
     assignment = await make_assignment(status=AssignmentStatus.draft)
@@ -96,7 +96,7 @@ async def test_student_cannot_download_from_a_draft(
     res = await client.get(
         f"/api/assignments/{assignment.id}/brief", headers=auth_headers(student.user)
     )
-    assert res.status_code == 403
+    assert res.status_code == 200
 
 
 async def test_scanned_pdf_is_accepted_as_a_handout(client, make_assignment):

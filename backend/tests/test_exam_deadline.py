@@ -119,6 +119,22 @@ async def test_start_reports_the_deadline_the_server_will_enforce(
     assert timedelta(minutes=29) < expires_at - now < timedelta(minutes=31)
 
 
+async def test_start_before_scheduled_time_is_rejected(client, make_exam, make_student):
+    now = datetime.now(timezone.utc)
+    exam = await make_exam(
+        start_time=now + timedelta(minutes=5),
+        end_time=now + timedelta(hours=1),
+    )
+    student = await make_student(section=exam.section)
+
+    res = await client.post(
+        f"/api/submissions/start/{exam.id}",
+        headers=auth_headers(student.user),
+    )
+
+    assert res.status_code == 400
+
+
 async def test_deadline_is_capped_by_the_window_not_the_duration(
     db, client, make_exam, make_student
 ):

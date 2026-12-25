@@ -3,7 +3,7 @@ from sqlalchemy import func, select
 
 from graph import nodes
 from models.enums import SubmissionStatus
-from models.models import AssignmentSubmission, Evaluation
+from models.models import AssignmentSubmission, CriterionScore, Evaluation, RubricCriterion
 from services.ai_service import ai_service
 from tests.conftest import auth_headers
 from tests.test_grading_graph import _StubLLM
@@ -53,6 +53,46 @@ async def test_roster_distinguishes_draft_from_submitted(
     assert sorted(row["state"] for row in res.json()) == ["draft", "submitted"]
 
 
+async def test_assignment_evaluation_returns_line_level_feedback(
+    client, db, make_assignment_submission, make_student
+):
+    submission = await make_assignment_submission(
+        status=SubmissionStatus.evaluated, with_document=True
+    )
+    criterion = RubricCriterion(
+        assignment_id=submission.assignment_id,
+        criterion_name="Core point",
+        description="Covers the core point.",
+        keywords="core",
+        marks=5.0,
+        weight=1.0,
+    )
+    db.add(criterion)
+    await db.flush()
+    evaluation = Evaluation(
+        assignment_submission_id=submission.id,
+        total_score=3.0,
+        needs_review=False,
+    )
+    db.add(evaluation)
+    await db.flush()
+    db.add(CriterionScore(
+        evaluation_id=evaluation.id,
+        criterion_id=criterion.id,
+        score=3.0,
+        feedback="Line 2 is missing the core point; add a short definition.",
+        similarity_score=0.7,
+    ))
+    await db.commit()
+
+    res = await client.get(
+        f"/api/assignments/submissions/{submission.id}/evaluation",
+        headers=auth_headers(submission.assignment.teacher),
+    )
+    assert res.status_code == 200
+    assert res.json()["criterion_scores"][0]["feedback"].startswith("Line 2")
+
+
 async def test_roster_hidden_from_other_teacher(client, make_assignment, make_teacher):
     assignment = await make_assignment()
     other = await make_teacher()
@@ -99,7 +139,7 @@ async def test_student_cannot_override(client, db, make_assignment_submission):
     assert res.status_code == 403
 
 
-async def test_regrade_refuses_evaluated_submission(
+async def test_regrade_allows_evaluated_submission(
     client, db, make_assignment_submission
 ):
     submission = await make_assignment_submission(
@@ -110,7 +150,7 @@ async def test_regrade_refuses_evaluated_submission(
         f"/api/assignments/submissions/{submission.id}/regrade",
         headers=auth_headers(submission.assignment.teacher),
     )
-    assert res.status_code == 400
+    assert res.status_code == 200
 
 
 async def test_regrade_refuses_draft(client, make_assignment_submission):

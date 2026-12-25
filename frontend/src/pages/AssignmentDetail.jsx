@@ -57,6 +57,7 @@ const BTN_SECONDARY = {
 const STATE_LABEL = {
   not_started: "Not started",
   draft: "Not turned in",
+  closed: "Closed",
   submitted: "Grading…",
   evaluated: "Marked",
   grading_failed: "Grading failed",
@@ -64,6 +65,13 @@ const STATE_LABEL = {
 
 const formatDate = (value) =>
   value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+const toDateTimeInput = (value) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 const downloadFile = async (url, fallbackName, onError) => {
   try {
@@ -167,6 +175,8 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
   const [overrideScore, setOverrideScore] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [criteria, setCriteria] = useState(assignment.criteria);
+  const [dueAt, setDueAt] = useState(() => toDateTimeInput(assignment.due_at));
+  const [cutoffAt, setCutoffAt] = useState(() => toDateTimeInput(assignment.cutoff_at));
 
   const roster = useQuery({
     queryKey: ["assignment-roster", assignment.id],
@@ -199,6 +209,30 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       queryClient.invalidateQueries({ queryKey: ["assignment-roster", assignment.id] });
     },
     onError: (err) => setError(friendlyError(err, "This assignment could not be closed.")),
+  });
+
+  const scheduleMutation = useMutation({
+    mutationFn: async () => {
+      return (await api.put(`/assignments/${assignment.id}`, {
+        title: assignment.title,
+        instructions: assignment.instructions,
+        model_answer: assignment.model_answer,
+        total_marks: assignment.total_marks,
+        section_id: assignment.section_id,
+        due_at: new Date(dueAt).toISOString(),
+        cutoff_at: cutoffAt ? new Date(cutoffAt).toISOString() : null,
+      })).data;
+    },
+    onSuccess: (updated) => {
+      setDueAt(toDateTimeInput(updated.due_at));
+      setCutoffAt(toDateTimeInput(updated.cutoff_at));
+      setNotice(updated.status === "active" ? "Deadline updated. Assignment is open." : "Deadline updated.");
+      setError("");
+      refetchAssignment();
+      queryClient.invalidateQueries({ queryKey: ["assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+    },
+    onError: (err) => setError(friendlyError(err, "The deadline could not be updated.")),
   });
 
   const rubricMutation = useMutation({
@@ -320,6 +354,37 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
         </p>
       </div>
 
+      <div style={{ ...CARD, marginBottom: 16 }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, color: "#1A202C", margin: "0 0 12px" }}>Submission schedule</h2>
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (cutoffAt && new Date(cutoffAt) < new Date(dueAt)) {
+              setError("The final cutoff must be after the due date.");
+              return;
+            }
+            setError("");
+            scheduleMutation.mutate();
+          }}
+          style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, alignItems: "end" }}
+        >
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#4A5568" }}>
+            Due date
+            <input type="datetime-local" required value={dueAt} onChange={(event) => setDueAt(event.target.value)} style={{ ...INPUT, display: "block", marginTop: 6 }} />
+          </label>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "#4A5568" }}>
+            Final cutoff (optional)
+            <input type="datetime-local" value={cutoffAt} onChange={(event) => setCutoffAt(event.target.value)} style={{ ...INPUT, display: "block", marginTop: 6 }} />
+          </label>
+          <button type="submit" style={BTN_PRIMARY} disabled={scheduleMutation.isPending}>
+            {scheduleMutation.isPending ? "Saving…" : "Save deadline"}
+          </button>
+        </form>
+        <p style={{ fontSize: 12, color: "#718096", margin: "10px 0 0" }}>
+          The assignment closes at the final cutoff, or at the due date when no cutoff is set. Extending the date reopens it.
+        </p>
+      </div>
+
       {notice && (
         <div style={{ marginBottom: 16 }}>
           <ErrorNotice message={notice} tone="warning" compact onDismiss={() => setNotice("")} />
@@ -363,7 +428,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
               : null
           }
           title="Upload the file students will download"
-          hint="PDF, Word (.docx) or text, up to 10 MB. You can replace it at any time."
+          hint="PDF, Word, text or source code, up to 10 MB. You can replace it at any time."
           onResult={() => {
             setNotice("Assignment file uploaded. Students can download it.");
             setError("");
@@ -418,8 +483,8 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
             }}
           >
             <AlertTriangle size={14} strokeWidth={2} style={{ flexShrink: 0, marginTop: 2 }} />
-            Work has already been marked against this rubric, so its criteria and marks are
-            locked. Change an individual result instead.
+            The marked rubric is preserved to keep all student results consistent. The
+            marks and criteria are locked; use Change mark for an individual result.
           </div>
         )}
 
@@ -599,7 +664,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
                               Change mark
                             </button>
                           )}
-                          {(row.state === "grading_failed" || row.state === "submitted") && (
+                          {(row.state === "evaluated" || row.state === "grading_failed" || row.state === "submitted") && (
                             <button
                               type="button"
                               onClick={() => regradeOneMutation.mutate(row.submission_id)}
@@ -690,7 +755,7 @@ const StudentView = ({ assignment }) => {
     queryKey: ["my-assignment-evaluation", submission.data?.id],
     enabled: submission.data?.status === "evaluated",
     queryFn: async () =>
-      (await api.get(`/assignments/submissions/${submission.data.id}`)).data,
+      (await api.get(`/assignments/submissions/${submission.data.id}/evaluation`)).data,
   });
 
   const turnInMutation = useMutation({
@@ -699,12 +764,16 @@ const StudentView = ({ assignment }) => {
       setError("");
       queryClient.invalidateQueries({ queryKey: ["my-assignment-submission", assignment.id] });
       queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["my-submissions"] });
     },
     onError: (err) => setError(friendlyError(err, "This could not be turned in.")),
   });
 
   const current = submission.data;
   const isDraft = !current || current.status === "in_progress";
+  const submissionDeadline = assignment.cutoff_at || assignment.due_at;
+  const submissionWindowClosed =
+    assignment.status !== "active" || new Date(submissionDeadline).getTime() < Date.now();
   const document = current?.document || null;
   const gradeable = document && ["ok", "low_quality"].includes(document.extraction_status);
 
@@ -778,9 +847,58 @@ const StudentView = ({ assignment }) => {
               Rubric score {current.raw_score}, scaled to the assignment total.
             </div>
           )}
-          {current.is_late && (
-            <div style={{ fontSize: 12.5, color: "#C05621", marginTop: 6 }}>
-              This was handed in after the due date.
+
+          {evaluation.data?.criterion_scores?.length > 0 && (
+            <div style={{ marginTop: 16, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: 16 }}>
+              <div style={{ border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden", background: "#FFFFFF" }}>
+                <div style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0", background: "#F7FAFC", fontSize: 12, fontWeight: 700, color: "#2D3748" }}>
+                  Submitted file
+                </div>
+                <div style={{ maxHeight: 520, overflowY: "auto", padding: 14 }}>
+                  {document?.extracted_text ? (
+                    <div style={{ fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12.5, lineHeight: 1.7, whiteSpace: "pre-wrap", color: "#2D3748" }}>
+                      {document.extracted_text.split("\n").map((line, index) => {
+                        const highlighted = evaluation.data.criterion_scores.some((score) =>
+                          score.feedback?.includes(`Line ${index + 1}`)
+                        );
+                        return (
+                          <div key={`${index}-${line}`} style={{ display: "flex", minHeight: 20, background: highlighted ? "#FFF3CD" : "transparent", borderLeft: highlighted ? "3px solid #D69E2E" : "3px solid transparent", padding: "1px 6px" }}>
+                            <span style={{ width: 46, flexShrink: 0, color: "#A0AEC0", userSelect: "none" }}>{index + 1}</span>
+                            <span>{line || " "}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div style={{ fontSize: 12.5, color: "#718096" }}>
+                      The submitted file text is not available for preview.
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gap: 10 }}>
+              {evaluation.data.criterion_scores.map((score) => {
+                const criterion = assignment.criteria?.find((item) => item.id === score.criterion_id);
+                return (
+                  <div key={score.id} style={{ padding: "12px", border: "1px solid #E2E8F0", borderRadius: 6, background: "#F7FAFC" }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", gap: 10, marginBottom: 5 }}>
+                      <strong style={{ fontSize: 13, color: "#1A202C" }}>
+                        {criterion?.criterion_name || "Rubric criterion"}
+                      </strong>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "#276749", whiteSpace: "nowrap" }}>
+                        {score.score} / {criterion?.marks ?? "—"}
+                      </span>
+                    </div>
+                    {score.feedback && (
+                      <p style={{ margin: 0, fontSize: 12.5, color: "#4A5568", lineHeight: 1.55, whiteSpace: "pre-wrap" }}>
+                        {score.feedback}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+              </div>
             </div>
           )}
         </div>
@@ -805,18 +923,18 @@ const StudentView = ({ assignment }) => {
         </div>
       )}
 
-      {isDraft && (
+      {isDraft && submissionWindowClosed && (
+        <div style={{ ...CARD, marginBottom: 16, borderColor: "#FED7D7", color: "#9B2C2C", fontSize: 13, lineHeight: 1.55 }}>
+          The submission deadline has passed. Draft work was not turned in and can no longer be submitted.
+        </div>
+      )}
+
+      {isDraft && !submissionWindowClosed && (
         <div style={CARD}>
           <DocumentUpload
             endpoint={`/assignments/${assignment.id}/document`}
             document={document}
-            hint="PDF, Word (.docx) or text, up to 10 MB. You can replace it until you turn it in."
-            statusCopyOverrides={{
-              no_text: {
-                tone: "warn",
-                text: "No selectable text was found in this file, so it will be sent directly to the AI model for grading and flagged for your teacher to review.",
-              },
-            }}
+            hint="PDF, Word, text or source code, up to 10 MB. You can replace it until you turn it in."
             onResult={() =>
               queryClient.invalidateQueries({
                 queryKey: ["my-assignment-submission", assignment.id],
@@ -828,27 +946,6 @@ const StudentView = ({ assignment }) => {
               })
             }
           />
-
-          {document && (
-            <div
-              style={{
-                marginTop: 16,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                padding: "11px 14px",
-                borderRadius: 6,
-                background: "#FFFAF0",
-                border: "1px solid #FBD38D",
-                color: "#C05621",
-                fontSize: 13,
-                fontWeight: 500,
-              }}
-            >
-              <AlertTriangle size={15} strokeWidth={2} style={{ flexShrink: 0 }} />
-              Not turned in yet. Your work is only marked once you turn it in.
-            </div>
-          )}
 
           <button
             type="button"
@@ -872,6 +969,7 @@ const AssignmentDetail = () => {
   const assignment = useQuery({
     queryKey: ["assignment", id],
     queryFn: async () => (await api.get(`/assignments/${id}`)).data,
+    refetchInterval: 15000,
   });
 
   if (assignment.isLoading) {

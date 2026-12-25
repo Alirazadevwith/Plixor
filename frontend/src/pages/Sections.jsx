@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../api/api";
-import { Building2, Calendar, X, FolderOpen, Trash2 } from "lucide-react";
+import { Building2, Calendar, X, FolderOpen, Trash2, Eye, EyeOff, RotateCcw } from "lucide-react";
 import ErrorNotice from "../components/ErrorNotice";
 import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
@@ -46,6 +46,7 @@ const Sections = () => {
   const [csvFile, setCsvFile] = useState(null);
   const [importStatus, setImportStatus] = useState("");
   const [showAddStudent, setShowAddStudent] = useState(false);
+  const [revealedPasswords, setRevealedPasswords] = useState({});
 
   const { data: sections = [], isLoading: sectionsLoading } = useQuery({
     queryKey: ["sections"],
@@ -157,6 +158,17 @@ const Sections = () => {
     },
   });
 
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (studentId) => {
+      const response = await api.post(`/sections/${showStudentsModal}/students/${studentId}/reset-password`);
+      return response.data;
+    },
+    onSuccess: (_, studentId) => {
+      setRevealedPasswords((current) => ({ ...current, [studentId]: true }));
+      queryClient.invalidateQueries({ queryKey: ["students", showStudentsModal] });
+    },
+  });
+
   const deleteStudentMutation = useMutation({
     mutationFn: async (studentId) => {
       await api.delete(`/sections/${showStudentsModal}/students/${studentId}`);
@@ -171,13 +183,19 @@ const Sections = () => {
       const formData = new FormData();
       formData.append("file", file);
       const res = await api.post(`/sections/${showStudentsModal}/import-csv`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        skipAuthRedirect: true,
       });
       return res.data;
     },
+    onError: (error) => {
+      setImportStatus(friendlyError(error, "The CSV could not be imported."));
+    },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["students", showStudentsModal] });
-      setImportStatus(`Imported ${data.imported} students. Errors: ${data.errors.length}`);
+      const firstError = data.errors?.[0];
+      setImportStatus(
+        `Imported ${data.imported} students. Errors: ${data.errors.length}${firstError ? ` — ${firstError}` : ""}`
+      );
       setCsvFile(null);
     },
   });
@@ -657,7 +675,7 @@ const Sections = () => {
                 <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 4 }}>
                   <thead>
                     <tr>
-                      {["Roll No", "Name", "Email", "Department", ""].map((h) => (
+                      {["Roll No", "Name", "Email", "Password", "Department", "Semester", ""].map((h) => (
                         <th key={h} style={{
                           textAlign: "left",
                           padding: "10px 12px",
@@ -693,8 +711,39 @@ const Sections = () => {
                         <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
                           {student.user?.email}
                         </td>
+                        <td style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0" }}>
+                          {student.temporary_password ? (
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 118 }}>
+                              <span style={{ minWidth: 72, maxWidth: 118, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#1A202C", fontFamily: "monospace" }}>
+                                {revealedPasswords[student.id] ? student.temporary_password : "••••••••"}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={revealedPasswords[student.id] ? "Hide temporary password" : "Show temporary password"}
+                                onClick={() => setRevealedPasswords((current) => ({ ...current, [student.id]: !current[student.id] }))}
+                                style={{ width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px solid #E2E8F0", borderRadius: 6, background: "#FFFFFF", color: "#4A5568", cursor: "pointer", flexShrink: 0 }}
+                              >
+                                {revealedPasswords[student.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="Generate temporary password"
+                              title="Generate temporary password"
+                              onClick={() => resetPasswordMutation.mutate(student.id)}
+                              disabled={resetPasswordMutation.isPending}
+                              style={{ width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px solid #E2E8F0", borderRadius: 6, background: "#FFFFFF", color: "#4A5568", cursor: resetPasswordMutation.isPending ? "wait" : "pointer", flexShrink: 0 }}
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          )}
+                        </td>
                         <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
                           {student.department}
+                        </td>
+                        <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
+                          {student.semester}
                         </td>
                         <td style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
                           <button

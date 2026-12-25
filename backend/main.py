@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,12 +19,21 @@ async def lifespan(app: FastAPI):
     create_all -- create_all cannot alter an existing table, so it would
     silently skip every change after the first deploy."""
     from services.llm_provider import describe_configuration
+    from services.exam_lifecycle import exam_lifecycle_worker
 
     # Say which provider is live. Without this, a deployment with no key looks
     # healthy until the first student submits and grading quietly does nothing.
     print(describe_configuration(), flush=True)
-    yield
-    await engine.dispose()
+    lifecycle_task = asyncio.create_task(exam_lifecycle_worker())
+    try:
+        yield
+    finally:
+        lifecycle_task.cancel()
+        try:
+            await lifecycle_task
+        except asyncio.CancelledError:
+            pass
+        await engine.dispose()
 
 
 app = FastAPI(
@@ -57,7 +67,7 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-from routers import auth, sections, exams, submissions, analytics, assignments
+from routers import auth, sections, exams, submissions, analytics, assignments, flashcards
 
 app.include_router(auth.router, prefix="/api/auth", tags=["auth"])
 app.include_router(sections.router, prefix="/api/sections", tags=["sections"])
@@ -65,6 +75,7 @@ app.include_router(exams.router, prefix="/api/exams", tags=["exams"])
 app.include_router(submissions.router, prefix="/api/submissions", tags=["submissions"])
 app.include_router(analytics.router, prefix="/api/analytics", tags=["analytics"])
 app.include_router(assignments.router, prefix="/api/assignments", tags=["assignments"])
+app.include_router(flashcards.router, prefix="/api", tags=["flashcards"])
 
 
 @app.get("/")
@@ -75,3 +86,40 @@ async def root():
 @app.get("/health")
 async def health():
     return {"success": True, "status": "healthy"}
+
+
+@app.get("/health/ai")
+async def ai_health():
+    from services.ai_service import ai_service
+    from services.llm_provider import describe_configuration
+
+    configuration = describe_configuration()
+    if "none configured" in configuration.lower():
+        return {
+            "success": True,
+            "status": "not_configured",
+            "configuration": configuration,
+        }
+
+    try:
+        questions = await ai_service.generate_questions(
+            topic="Databases",
+            difficulty="easy",
+            bloom_level="remember",
+            num_questions=1,
+            marks=5,
+        )
+        return {
+            "success": True,
+            "status": "working",
+            "configuration": configuration,
+            "probe_questions_generated": len(questions),
+        }
+    except Exception:
+        logger.exception("AI health generation probe failed")
+        return {
+            "success": False,
+            "status": "provider_error",
+            "configuration": configuration,
+            "detail": "The AI provider did not complete a generation probe.",
+        }

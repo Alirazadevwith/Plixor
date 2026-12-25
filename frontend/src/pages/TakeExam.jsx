@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
+import { formatDateTime } from "../lib/dates";
 import AnswerAttachment from "../components/AnswerAttachment";
 import { AlertTriangle, ShieldCheck, CheckCircle2, PartyPopper, X } from "lucide-react";
 
@@ -17,13 +18,16 @@ const TakeExam = () => {
   const [warnings, setWarnings] = useState(0);
   const [warningMsg, setWarningMsg] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const [expiresAt, setExpiresAt] = useState(null);
+  const [startError, setStartError] = useState("");
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [autoSubmitReason, setAutoSubmitReason] = useState("");
   const [isViolationSubmit, setIsViolationSubmit] = useState(false);
   const timerRef = useRef(null);
+  const startRequestedRef = useRef(false);
 
   const { data: exam } = useQuery({
     queryKey: ["exam", examId],
@@ -32,6 +36,12 @@ const TakeExam = () => {
       return res.data;
     },
   });
+  const scheduledStartAt = exam?.start_time ? new Date(exam.start_time).getTime() : NaN;
+  const scheduledEndAt = exam?.end_time ? new Date(exam.end_time).getTime() : NaN;
+  const secondsUntilStart = Number.isFinite(scheduledStartAt)
+    ? Math.max(0, Math.ceil((scheduledStartAt - clockNow) / 1000))
+    : 0;
+  const examWindowExpired = Number.isFinite(scheduledEndAt) && clockNow > scheduledEndAt;
 
   const { data: questions = [], isLoading: questionsLoading } = useQuery({
     queryKey: ["exam-questions", examId],
@@ -54,7 +64,9 @@ const TakeExam = () => {
       const deadline = new Date(data.expires_at).getTime();
       setExpiresAt(deadline);
       setTimeLeft(Math.max(0, Math.round((deadline - Date.now()) / 1000)));
+      setStartError("");
     },
+    onError: (error) => setStartError(friendlyError(error, "The exam could not be started. Please retry.")),
   });
 
   const saveAnswerMutation = useMutation({
@@ -123,6 +135,8 @@ const TakeExam = () => {
   });
 
   const handleStartExam = () => {
+    if (startMutation.isPending || examStarted) return;
+    startRequestedRef.current = true;
     startMutation.mutate();
     enterFullscreen();
   };
@@ -133,6 +147,30 @@ const TakeExam = () => {
       el.requestFullscreen().catch(() => {});
     }
   };
+
+  useEffect(() => {
+    if (examStarted) return;
+    const clockInterval = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => clearInterval(clockInterval);
+  }, [examStarted]);
+
+  useEffect(() => {
+    if (
+      !exam ||
+      exam.status !== "active" ||
+      examStarted ||
+      startMutation.isPending ||
+      startRequestedRef.current ||
+      !Number.isFinite(scheduledStartAt) ||
+      !Number.isFinite(scheduledEndAt) ||
+      clockNow < scheduledStartAt ||
+      clockNow > scheduledEndAt
+    ) return;
+
+    startRequestedRef.current = true;
+    enterFullscreen();
+    startMutation.mutate();
+  }, [clockNow, exam, examStarted, startMutation.isPending]);
 
   const handleAutoSubmit = (reason, isViolation = false) => {
     if (isViolation) {
@@ -256,6 +294,15 @@ const TakeExam = () => {
     return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
+  const formatCountdown = (secs) => {
+    const hours = Math.floor(secs / 3600);
+    const mins = Math.floor((secs % 3600) / 60);
+    const seconds = secs % 60;
+    return hours > 0
+      ? `${String(hours).padStart(2, "0")}:${String(mins).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`
+      : `${String(mins).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  };
+
   const isTimeLow = timeLeft > 0 && timeLeft <= 300;
 
   if (autoSubmitReason) {
@@ -360,6 +407,36 @@ const TakeExam = () => {
           </div>
 
           <div style={{
+            display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12,
+            textAlign: "left", marginBottom: 20,
+          }}>
+            <div>
+              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Starts</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam?.start_time)}</div>
+            </div>
+            <div>
+              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Ends</div>
+              <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam?.end_time)}</div>
+            </div>
+          </div>
+
+          {secondsUntilStart > 0 && !examWindowExpired && (
+            <div style={{ background: "#EBF4FF", border: "1px solid #BBD7F5", borderRadius: 8, padding: "16px 20px", marginBottom: 20 }}>
+              <div style={{ fontSize: 12, color: "#2C5F8A", fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>Exam starts in</div>
+              <div role="timer" aria-live="off" style={{ fontSize: 32, lineHeight: 1.2, fontWeight: 700, color: "#1A202C", fontVariantNumeric: "tabular-nums" }}>
+                {formatCountdown(secondsUntilStart)}
+              </div>
+              <div style={{ fontSize: 12, color: "#4A5568", marginTop: 6 }}>The exam will begin automatically. Your duration starts at the scheduled time.</div>
+            </div>
+          )}
+          {examWindowExpired && (
+            <div role="alert" style={{ background: "#FFF5F5", border: "1px solid #FED7D7", borderRadius: 8, padding: 14, marginBottom: 20, color: "#9B2C2C", fontSize: 13 }}>
+              This exam window has ended.
+            </div>
+          )}
+          {startError && <p role="alert" style={{ color: "#C53030", fontSize: 13, marginBottom: 16 }}>{startError}</p>}
+
+          <div style={{
             background: "#FFF5F5",
             border: "1px solid #FED7D7",
             borderRadius: 8,
@@ -385,22 +462,31 @@ const TakeExam = () => {
 
           <button
             onClick={handleStartExam}
+            disabled={secondsUntilStart > 0 || examWindowExpired || startMutation.isPending}
             style={{
               width: "100%",
               padding: "14px 16px",
               borderRadius: 8,
               border: "none",
-              background: "#4A90E2",
+              background: secondsUntilStart > 0 || examWindowExpired || startMutation.isPending ? "#A0AEC0" : "#4A90E2",
               color: "#FFFFFF",
               fontSize: 16,
               fontWeight: 700,
-              cursor: "pointer",
+              cursor: secondsUntilStart > 0 || examWindowExpired || startMutation.isPending ? "not-allowed" : "pointer",
               transition: "background 0.2s",
             }}
             onMouseEnter={(e) => e.target.style.background = "#2C5F8A"}
             onMouseLeave={(e) => e.target.style.background = "#4A90E2"}
           >
-            I Understand — Begin Exam
+            {examWindowExpired
+              ? "Exam window ended"
+              : startMutation.isPending
+                ? "Starting exam…"
+                : startError
+                  ? "Retry start"
+                  : secondsUntilStart > 0
+                    ? "Waiting for start time"
+                    : "I Understand — Begin Exam"}
           </button>
         </div>
       </div>

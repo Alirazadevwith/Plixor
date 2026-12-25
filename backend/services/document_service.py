@@ -11,6 +11,7 @@ Content-Type header -- both are attacker-controlled.
 
 import asyncio
 import io
+import json
 import logging
 import re
 import unicodedata
@@ -150,6 +151,49 @@ def _extract_sync(data: bytes, media_type: str) -> str:
     return data.decode("utf-8", errors="replace")
 
 
+def extract_notebook_text(data: bytes) -> str:
+    notebook = json.loads(data.decode("utf-8"))
+    if not isinstance(notebook, dict):
+        raise ValueError("Invalid notebook document")
+
+    blocks = []
+    for cell in notebook.get("cells", []):
+        if not isinstance(cell, dict):
+            continue
+        cell_type = cell.get("cell_type")
+        source = cell.get("source", [])
+        if isinstance(source, list):
+            source_text = "".join(source)
+        else:
+            source_text = str(source)
+
+        if source_text.strip():
+            label = "Markdown" if cell_type == "markdown" else "Code" if cell_type == "code" else "Notebook"
+            blocks.append(f"[{label} cell]\n{source_text.strip()}")
+
+        if cell_type == "code":
+            for output in cell.get("outputs", []) or []:
+                if not isinstance(output, dict):
+                    continue
+                text = output.get("text")
+                if isinstance(text, list):
+                    text = "".join(text)
+                if isinstance(text, str) and text.strip():
+                    blocks.append(f"[Output]\n{text.strip()}")
+                if isinstance(output.get("data"), dict):
+                    data_outputs = output["data"]
+                    for mime_type in ("text/plain", "text/markdown"):
+                        value = data_outputs.get(mime_type)
+                        if isinstance(value, list):
+                            value = "".join(value)
+                        if isinstance(value, str) and value.strip():
+                            blocks.append(f"[Output]\n{value.strip()}")
+
+    if not blocks:
+        raise ValueError("Notebook contains no readable cells")
+    return "\n\n".join(blocks)
+
+
 def normalize_text(text: str) -> str:
     text = unicodedata.normalize("NFKC", text)
     text = HYPHEN_LINEBREAK_RE.sub(r"\1\2", text)
@@ -203,6 +247,36 @@ async def extract_text(filename: str, data: bytes) -> ExtractionResult:
         )
 
     media_type = _detect_type(data)
+    if filename.lower().endswith(".ipynb"):
+        try:
+            text = extract_notebook_text(data)
+            if text:
+                text = normalize_text(text)[: settings.MAX_EXTRACTED_CHARS]
+                word_count = count_words(text)
+                quality_flag = assess_quality(text)
+                if quality_flag == "junk":
+                    return ExtractionResult(
+                        status=ExtractionStatus.low_quality,
+                        text=text,
+                        detected_type=TYPE_TEXT,
+                        word_count=word_count,
+                        quality_flag=quality_flag,
+                    )
+                return ExtractionResult(
+                    status=ExtractionStatus.ok,
+                    text=text,
+                    detected_type=TYPE_TEXT,
+                    word_count=word_count,
+                    quality_flag=quality_flag,
+                )
+        except Exception:
+            logger.exception("Could not extract notebook text from %s", filename)
+            return ExtractionResult(
+                status=ExtractionStatus.failed,
+                error=upload_message(ExtractionStatus.failed.value),
+                detected_type=TYPE_TEXT,
+            )
+
     if media_type not in ALLOWED_TYPES:
         return ExtractionResult(
             status=ExtractionStatus.unsupported,

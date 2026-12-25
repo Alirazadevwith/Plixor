@@ -15,6 +15,14 @@ def stub_llm(monkeypatch):
     monkeypatch.setattr(nodes, "get_chat_model", lambda *a, **k: _StubLLM())
 
 
+def test_submission_text_is_numbered_for_line_feedback():
+    from graph.nodes import _number_submission_lines
+
+    numbered = _number_submission_lines("First point\nSecond wrong point")
+    assert "Line 1: First point" in numbered
+    assert "Line 2: Second wrong point" in numbered
+
+
 def test_normalise_mark_scales_to_total():
     assert normalise_mark(48.0, 60.0, 100.0) == 80.0
 

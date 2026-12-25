@@ -21,6 +21,7 @@ class Messages:
     SESSION_EXPIRED = "Your session has ended. Please sign in again."
     ACCOUNT_INACTIVE = "This account has been deactivated. Please contact your administrator."
     EMAIL_TAKEN = "An account with that email address already exists."
+    CURRENT_PASSWORD_INCORRECT = "The current password is incorrect."
 
     # --- permissions ---
     NO_ACCESS = "You do not have permission to view this."
@@ -41,6 +42,7 @@ class Messages:
     STUDENT_NOT_IN_SECTION = "This student is not in this section."
     NO_RESULT_YET = "This exam has not been graded yet."
     NO_ATTACHMENT = "No document was attached to this answer."
+    FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
 
     # --- sitting an exam ---
     EXAM_NOT_ACTIVE = "This exam is not open."
@@ -78,6 +80,7 @@ class Messages:
     ALREADY_GRADED = (
         "This submission is already graded. Edit the score directly instead."
     )
+    SCORE_EXCEEDS_EXAM_TOTAL = "The score cannot exceed the total marks for this exam."
 
     # --- uploads ---
     UPLOAD_EMPTY = "This file is empty. Please check it and try again."
@@ -102,6 +105,9 @@ class Messages:
     # --- grading ---
     GRADING_UNAVAILABLE = (
         "Automatic grading is unavailable right now. Try again shortly or grade manually."
+    )
+    GENERATION_UNAVAILABLE = (
+        "AI question generation is unavailable right now. Try again shortly or add questions manually."
     )
     GRADING_NOT_CONFIGURED = (
         "Automatic grading is not configured. Contact your administrator."

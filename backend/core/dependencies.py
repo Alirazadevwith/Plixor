@@ -175,7 +175,12 @@ async def get_accessible_exam(
     if current_user.role == UserRole.student:
         result = await db.execute(select(Student).where(Student.user_id == current_user.id))
         student = result.scalar_one_or_none()
-        if not student or exam.section_id != student.section_id or exam.status == ExamStatus.draft:
+        if (
+            not student
+            or exam.section_id != student.section_id
+            or exam.status == ExamStatus.draft
+            or exam.archived_at is not None
+        ):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
         return exam
 
@@ -222,7 +227,6 @@ async def get_accessible_assignment(
         if (
             not student
             or assignment.section_id != student.section_id
-            or assignment.status == AssignmentStatus.draft
         ):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
         return assignment

@@ -1,780 +1,759 @@
-import { useState, useEffect } from "react";
-import { GraduationCap, Zap, Target, FileText } from "lucide-react";
-import { useNavigate, useLocation } from "react-router-dom";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpenCheck,
+  ChartNoAxesCombined,
+  Check,
+  CircleCheck,
+  Download,
+  FilePlus,
+  Globe,
+  GraduationCap,
+  ListChecks,
+  Microscope,
+  PenLine,
+  BookOpen, 
+  Atom,
+  FlaskConical,
+  Pencil,
+  ShieldCheck,
+} from "lucide-react";
+import plixorLogo from "./plixor-logo.png";
 
-const Landing = () => {
-  const navigate = useNavigate();
-  const location = useLocation();
-  const [scrolled, setScrolled] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState("");
 
-  const currentTab = (location.hash === "#for-teachers" || activeSection === "for-teachers")
-    ? "teachers"
-    : (location.hash === "#for-students" || activeSection === "for-students")
-      ? "students"
-      : "teachers";
+//import { Badge, Separator } from "@/components/flowcn";
+//import { Badge, Separator } from "../components/flowcn/index";
 
-  useEffect(() => {
-    const handleScroll = () => setScrolled(window.scrollY > 10);
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+import "./c6423af4-c52f-420f-b9b2-7f554a04cda0.css";
+//import "./PLIXOR-Homepage.screen.css";
 
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setActiveSection(entry.target.id);
-          }
-        });
-      },
-      { threshold: 0.5 }
-    );
-
-    const sections = document.querySelectorAll("section[id], div#for-teachers, div#for-students");
-    sections.forEach((section) => observer.observe(section));
-
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    if (location.hash) {
-      const id = location.hash.replace("#", "");
-      const el = document.getElementById(id);
-      if (el) el.scrollIntoView({ behavior: "smooth" });
-    }
-  }, [location.hash]);
-
-  const scrollToSection = (id) => {
-    setMobileMenuOpen(false);
-    navigate(`/#${id}`);
-    const el = document.getElementById(id);
-    if (el) el.scrollIntoView({ behavior: "smooth" });
-  };
-
+export default function PLIXORHomepage() {
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif", color: "#1A202C", background: "#FFFFFF" }}>
-
-      <nav style={{
-        position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        zIndex: 1000,
-        background: scrolled ? "rgba(255,255,255,0.97)" : "#FFFFFF",
-        borderBottom: scrolled ? "1px solid #E2E8F0" : "1px solid transparent",
-        backdropFilter: scrolled ? "blur(8px)" : "none",
-        transition: "all 0.3s ease",
-      }}>
-        <div style={{
-          maxWidth: 1200,
-          margin: "0 auto",
-          padding: "0 24px",
-          height: 72,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-            <span style={{ fontSize: 24, fontWeight: 700, color: "#4A90E2", letterSpacing: "-0.5px" }}>PLIXOR</span>
-            <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#4A90E2", marginTop: 2 }} />
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 32 }} className="landing-nav-links">
-            {[
-              { label: "Features", id: "features" },
-              { label: "How it Works", id: "how-it-works" },
-              { label: "For Teachers", id: "for-teachers" },
-              { label: "For Students", id: "for-students" },
-            ].map((item) => {
-              const isActive = location.hash === `#${item.id}` || (!location.hash && activeSection === item.id);
-              return (
-                <span
-                  key={item.label}
-                  onClick={() => scrollToSection(item.id)}
-                  style={{
-                    fontSize: 14,
-                    fontWeight: isActive ? 600 : 500,
-                    color: isActive ? "#4A90E2" : "#4A5568",
-                    cursor: "pointer",
-                    transition: "color 0.2s",
-                    borderBottom: isActive ? "2px solid #4A90E2" : "2px solid transparent",
-                    paddingBottom: 4,
-                  }}
-                  onMouseEnter={(e) => {
-                    if (!isActive) e.target.style.color = "#4A90E2";
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isActive) e.target.style.color = "#4A5568";
-                  }}
-                >
-                  {item.label}
-                </span>
-              );
-            })}
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 12 }} className="landing-nav-buttons">
-            <button
-              onClick={() => navigate("/login")}
-              style={{
-                padding: "8px 20px",
-                borderRadius: 6,
-                border: "1px solid #4A90E2",
-                background: "transparent",
-                color: "#4A90E2",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all 0.2s",
-              }}
-              onMouseEnter={(e) => { e.target.style.background = "#EBF4FF"; }}
-              onMouseLeave={(e) => { e.target.style.background = "transparent"; }}
+    <div data-appearance="light" className="landing-page">
+      <div className="bg-background text-foreground w-full min-h-screen overflow-x-hidden">
+        <header className="landing-header">
+          <div className="landing-header-inner">
+            <a
+              aria-label="PLIXOR home"
+              href="#top"
+              className="landing-logo-link"
             >
-              Sign In
-            </button>
-            <button
-              onClick={() => navigate("/login")}
-              style={{
-                padding: "8px 20px",
-                borderRadius: 6,
-                border: "none",
-                background: "#4A90E2",
-                color: "#FFFFFF",
-                fontSize: 14,
-                fontWeight: 600,
-                cursor: "pointer",
-                transition: "all 0.2s",
-              }}
-              onMouseEnter={(e) => { e.target.style.background = "#2C5F8A"; }}
-              onMouseLeave={(e) => { e.target.style.background = "#4A90E2"; }}
+              <img className="landing-logo" src={plixorLogo} alt="PLIXOR" />
+            </a>
+            <nav
+              aria-label="Main navigation"
+              className="landing-header-nav font-serif font-normal text-secondary-foreground text-base leading-6 tracking-[0px]"
             >
-              Get Started
-            </button>
+              <a
+                href="#product"
+                className="landing-nav-link"
+              >
+                Product
+              </a>
+              <a
+                href="#workflow"
+                className="landing-nav-link"
+              >
+                How it works
+              </a>
+              <a
+                href="#educators"
+                className="landing-nav-link"
+              >
+                For educators
+              </a>
+              <a
+                href="#students"
+                className="landing-nav-link"
+              >
+                For students
+              </a>
+            </nav>
+            <div className="landing-header-actions">
+              <a
+                href="#get-started"
+                className="landing-header-cta font-medium rounded-md bg-primary text-primary-foreground text-sm inline-flex px-5 py-3 items-center focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              >
+                Get started
+              </a>
+              <a
+                href="#get-started"
+                className="landing-sign-in font-serif text-secondary-foreground text-sm leading-6 tracking-[0px]"
+              >
+                Sign in
+              </a>
+            </div>
           </div>
-
-          <button
-            className="landing-mobile-toggle"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            style={{
-              display: "none",
-              background: "none",
-              border: "none",
-              cursor: "pointer",
-              padding: 8,
-            }}
+        </header>
+        <main id="top">
+          <section
+            aria-label="PLIXOR overview"
+            className="bg-background border-t-border border-r-border border-b border-b-border border-l-border relative overflow-hidden"
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#1A202C" strokeWidth="2" strokeLinecap="round">
-              {mobileMenuOpen ? (
-                <><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></>
-              ) : (
-                <><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></>
-              )}
-            </svg>
-          </button>
-        </div>
-
-        {mobileMenuOpen && (
-          <div style={{
-            background: "#FFFFFF",
-            borderTop: "1px solid #E2E8F0",
-            padding: "16px 24px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 16,
-          }}>
-            {["Features", "How it Works", "For Teachers", "For Students"].map((label) => {
-              const id = label === "For Teachers" ? "for-teachers" : label === "For Students" ? "for-students" : label.toLowerCase().replace(/ /g, "-");
-              const isActive = location.hash === `#${id}` || (!location.hash && activeSection === id);
-              return (
-                <span
-                  key={label}
-                  onClick={() => scrollToSection(id)}
-                  style={{
-                    fontSize: 15,
-                    fontWeight: isActive ? 600 : 500,
-                    color: isActive ? "#4A90E2" : "#4A5568",
-                    cursor: "pointer",
-                    borderLeft: isActive ? "3px solid #4A90E2" : "3px solid transparent",
-                    paddingLeft: isActive ? 8 : 0,
-                    transition: "all 0.2s",
-                  }}
-                >
-                  {label}
-                </span>
-              );
-            })}
-            <div style={{ display: "flex", gap: 12, paddingTop: 8 }}>
-              <button
-                onClick={() => navigate("/login")}
-                style={{ padding: "10px 20px", borderRadius: 6, border: "1px solid #4A90E2", background: "transparent", color: "#4A90E2", fontSize: 14, fontWeight: 600, cursor: "pointer", flex: 1 }}
-              >
-                Sign In
-              </button>
-              <button
-                onClick={() => navigate("/login")}
-                style={{ padding: "10px 20px", borderRadius: 6, border: "none", background: "#4A90E2", color: "#FFFFFF", fontSize: 14, fontWeight: 600, cursor: "pointer", flex: 1 }}
-              >
-                Get Started
-              </button>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none hidden absolute z-0 inset-0 lg:block"
+            >
+              <Pencil className="text-primary/70 absolute top-32 left-[34%] size-7 motion-safe:animate-bounce motion-reduce:animate-none" />
+              <GraduationCap className="text-primary/60 absolute top-20 right-[5%] size-9 motion-safe:animate-bounce motion-reduce:animate-none" />
+              <Globe className="landing-hero-icon landing-hero-icon-globe motion-safe:animate-bounce motion-reduce:animate-none" style={{ left: "15%", top: "330px", width: "36px", height: "36px", zIndex: 5 }} />
+              <Microscope className="text-primary/60 absolute right-[4%] bottom-28 size-8 motion-safe:animate-bounce motion-reduce:animate-none" />
+              <BookOpen className="landing-hero-icon landing-hero-icon-book motion-safe:animate-bounce motion-reduce:animate-none" style={{ left: "6%", top: "64px" }} />
+              <Atom className="landing-hero-icon landing-hero-icon-atom motion-safe:animate-bounce motion-reduce:animate-none" style={{ left: "31%", top: "680px" }} />
+              <FlaskConical className="landing-hero-icon landing-hero-icon-flask motion-safe:animate-bounce motion-reduce:animate-none" style={{ left: "18%", bottom: "150px" }} />
             </div>
-          </div>
-        )}
-      </nav>
-
-      <section style={{
-        paddingTop: 140,
-        paddingBottom: 80,
-        background: "#F7F8FC",
-        backgroundImage: "radial-gradient(circle, #E2E8F0 1px, transparent 1px)",
-        backgroundSize: "24px 24px",
-        position: "relative",
-      }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "0 24px", display: "flex", alignItems: "center", gap: 60, flexWrap: "wrap" }}>
-          <div style={{ flex: "1 1 480px", minWidth: 300 }}>
-            <div style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 7,
-              padding: "6px 16px",
-              background: "#EBF4FF",
-              borderRadius: 20,
-              fontSize: 13,
-              fontWeight: 600,
-              color: "#4A90E2",
-              marginBottom: 24,
-              whiteSpace: "nowrap",
-            }}>
-              <GraduationCap size={15} strokeWidth={2} />
-              <span>Trusted by Universities</span>
-            </div>
-            <h1 style={{
-              fontSize: "clamp(32px, 5vw, 52px)",
-              fontWeight: 700,
-              lineHeight: 1.15,
-              color: "#1A202C",
-              marginBottom: 20,
-            }}>
-              AI-Powered Grading for{" "}
-              <span style={{ color: "#4A90E2" }}>Modern Classrooms</span>
-            </h1>
-            <p style={{
-              fontSize: 18,
-              lineHeight: 1.7,
-              color: "#4A5568",
-              marginBottom: 32,
-              maxWidth: 520,
-            }}>
-              Automate exam creation, evaluation, and analytics. Built for universities that demand accuracy.
-            </p>
-            <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-              <button
-                onClick={() => navigate("/login")}
-                style={{
-                  padding: "14px 32px",
-                  borderRadius: 8,
-                  border: "none",
-                  background: "#4A90E2",
-                  color: "#FFFFFF",
-                  fontSize: 16,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  transition: "all 0.2s",
-                  boxShadow: "0 4px 14px rgba(74, 144, 226, 0.35)",
-                }}
-                onMouseEnter={(e) => { e.target.style.background = "#2C5F8A"; e.target.style.transform = "translateY(-2px)"; }}
-                onMouseLeave={(e) => { e.target.style.background = "#4A90E2"; e.target.style.transform = "translateY(0)"; }}
-              >
-                Start for Free
-              </button>
-              <button
-                onClick={() => scrollToSection("how-it-works")}
-                style={{
-                  padding: "14px 32px",
-                  borderRadius: 8,
-                  border: "1px solid #4A90E2",
-                  background: "transparent",
-                  color: "#4A90E2",
-                  fontSize: 16,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                  transition: "all 0.2s",
-                }}
-                onMouseEnter={(e) => { e.target.style.background = "#EBF4FF"; }}
-                onMouseLeave={(e) => { e.target.style.background = "transparent"; }}
-              >
-                See How It Works
-              </button>
-            </div>
-          </div>
-
-          <div style={{ flex: "1 1 400px", minWidth: 300 }}>
-            <div style={{
-              background: "#FFFFFF",
-              borderRadius: 16,
-              border: "1px solid #E2E8F0",
-              boxShadow: "0 20px 60px rgba(0,0,0,0.08)",
-              padding: 24,
-              position: "relative",
-            }}>
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 20 }}>
-                <div>
-                  <div style={{ fontSize: 16, fontWeight: 600, color: "#1A202C" }}>Data Structures — Final Exam</div>
-                  <div style={{ fontSize: 13, color: "#718096", marginTop: 4 }}>BSCS-5A • 60 minutes • 50 marks</div>
+            <div className="grid relative z-10 mx-auto px-8 py-14 items-center gap-12 max-w-7xl lg:py-20 lg:gap-16 lg:grid-cols-[0.78fr_1.22fr]">
+              <div className="max-w-lg">
+                <div className="flex mb-6 items-center gap-3">
+                  <span className="bg-primary w-8 h-px" />
+                  <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                    Rubric-led assessment
+                  </p>
                 </div>
-                <span style={{ padding: "4px 12px", borderRadius: 12, background: "#F0FFF4", color: "#38A169", fontSize: 12, fontWeight: 600 }}>Active</span>
+               <h1
+  style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}
+  className="text-[#003C46] text-[40px] leading-[48px] tracking-[0px] mt-2"
+>
+  Clear criteria.
+  <br />
+  Feedback students can use.
+</h1>
+                <p className="text-[#636363] text-base leading-6 mt-6 max-w-md">
+                  PLIXOR supports rubric-guided AI grading with criterion-wise
+                  marks and meaningful feedback—while teachers stay in control.
+                </p>
+                <div className="flex mt-8 flex-wrap items-center gap-4">
+                  <a
+                    href="#get-started"
+                    className="font-medium rounded-md bg-primary text-primary-foreground text-sm inline-flex px-5 py-3.5 items-center gap-3 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                  >
+                    Get started <ArrowRight className="size-4" />
+                  </a>
+                  <a
+                    href="#workflow"
+                    className="font-medium rounded-md text-secondary-foreground text-sm inline-flex p-3 items-center gap-2 motion-reduce:transition-none hover:bg-secondary"
+                  >
+                    Explore how it works{" "}
+                    <ArrowRight className="text-primary size-4" />
+                  </a>
+                </div>
+                <div className="text-muted-foreground text-xs border-t-border border-r-border border-b border-b-border border-l-border flex mt-14 pt-6 items-center gap-3">
+                  <Check className="text-primary size-4" />
+                  <span>
+                    Criterion-wise feedback, ready for educator review
+                  </span>
+                </div>
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                {[
-                  { q: "Q1. Explain B-Tree insertion with example", type: "Subjective", marks: "10" },
-                  { q: "Q2. What is the time complexity of merge sort?", type: "MCQ", marks: "5" },
-                  { q: "Q3. Describe AVL tree rotations", type: "Subjective", marks: "15" },
-                ].map((item, i) => (
-                  <div key={i} style={{
-                    padding: "12px 16px",
-                    background: "#F7F8FC",
-                    borderRadius: 8,
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                  }}>
-                    <div>
-                      <div style={{ fontSize: 13, fontWeight: 500, color: "#1A202C" }}>{item.q}</div>
-                      <div style={{ fontSize: 11, color: "#718096", marginTop: 2 }}>{item.type} • {item.marks} marks</div>
-                    </div>
-                    <div style={{ width: 8, height: 8, borderRadius: "50%", background: i === 0 ? "#38A169" : "#E2E8F0" }} />
-                  </div>
-                ))}
-              </div>
-              <div style={{
-                marginTop: 16,
-                padding: "10px 16px",
-                background: "#EBF4FF",
-                borderRadius: 8,
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-              }}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2">
-                  <path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z" /><path d="M12 6v6l4 2" />
-                </svg>
-                <span style={{ fontSize: 13, fontWeight: 500, color: "#4A90E2" }}>AI Evaluation in progress...</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section style={{
-        padding: "40px 24px",
-        background: "#FFFFFF",
-        borderTop: "1px solid #E2E8F0",
-        borderBottom: "1px solid #E2E8F0",
-      }}>
-        <div style={{
-          maxWidth: 1200,
-          margin: "0 auto",
-          display: "flex",
-          justifyContent: "center",
-          gap: 60,
-          flexWrap: "wrap",
-        }}>
-          {[
-            { value: "10x", label: "Faster Grading", Icon: Zap },
-            { value: "95%", label: "Evaluation Accuracy", Icon: Target },
-            { value: "500+", label: "Exams Evaluated", Icon: FileText },
-          ].map((stat) => (
-            <div key={stat.label} style={{ textAlign: "center", minWidth: 180 }}>
-              <div style={{ marginBottom: 8, display: "flex", justifyContent: "center" }}><stat.Icon size={18} strokeWidth={2} color="#4A90E2" /></div>
-              <div style={{ fontSize: 32, fontWeight: 700, color: "#1A202C" }}>{stat.value}</div>
-              <div style={{ fontSize: 14, color: "#718096", marginTop: 4 }}>{stat.label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="features" style={{ padding: "80px 24px", background: "#FFFFFF", scrollMarginTop: "72px" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          <div style={{ textAlign: "center", marginBottom: 56 }}>
-            <h2 style={{ fontSize: 32, fontWeight: 700, color: "#1A202C", marginBottom: 12 }}>
-              Everything your institution needs
-            </h2>
-            <p style={{ fontSize: 16, color: "#4A5568", maxWidth: 560, margin: "0 auto" }}>
-              A complete examination platform powered by AI for creating, proctoring, evaluating, and analyzing exams.
-            </p>
-          </div>
-
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))",
-            gap: 24,
-          }}>
-            {[
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 2a7 7 0 0 1 7 7c0 3-2 5.5-4 7.5L12 22l-3-5.5C7 14.5 5 12 5 9a7 7 0 0 1 7-7z" />
-                    <circle cx="12" cy="9" r="2" />
-                  </svg>
-                ),
-                title: "AI Answer Evaluation",
-                desc: "Subjective answers evaluated by LangGraph AI with rubric-based criterion scoring",
-              },
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" /><polyline points="22 4 12 14.01 9 11.01" />
-                  </svg>
-                ),
-                title: "Smart MCQ Grading",
-                desc: "Instant MCQ evaluation with detailed explanations for wrong answers",
-              },
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-                  </svg>
-                ),
-                title: "Exam Proctoring",
-                desc: "Fullscreen lock, tab monitoring, and auto-submit on violations",
-              },
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M15 4V2" /><path d="M15 16v-2" /><path d="M8 9h2" /><path d="M20 9h2" /><path d="M17.8 11.8L19 13" /><path d="M15 9h0" /><path d="M17.8 6.2L19 5" /><path d="M3 21l9-9" /><path d="M12.2 6.2L11 5" />
-                  </svg>
-                ),
-                title: "Question Generator",
-                desc: "AI generates questions with model answers and rubrics from any topic",
-              },
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <line x1="18" y1="20" x2="18" y2="10" /><line x1="12" y1="20" x2="12" y2="4" /><line x1="6" y1="20" x2="6" y2="14" />
-                  </svg>
-                ),
-                title: "Analytics Dashboard",
-                desc: "Section-wise performance, pass rates, and criterion analysis",
-              },
-              {
-                icon: (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
-                  </svg>
-                ),
-                title: "CSV Export",
-                desc: "Export complete results with scores, percentages and warnings",
-              },
-            ].map((feature) => (
               <div
-                key={feature.title}
-                style={{
-                  padding: 28,
-                  background: "#FFFFFF",
-                  border: "1px solid #E2E8F0",
-                  borderRadius: 8,
-                  transition: "all 0.25s ease",
-                  cursor: "default",
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.boxShadow = "0 8px 30px rgba(0,0,0,0.08)";
-                  e.currentTarget.style.transform = "translateY(-4px)";
-                  e.currentTarget.style.borderColor = "#4A90E2";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.boxShadow = "none";
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.borderColor = "#E2E8F0";
-                }}
+                aria-label="PLIXOR student answer sheet with rubric scoring and teacher feedback"
+                id="product"
+                className="bg-secondary/50 p-4 motion-reduce:transition-none sm:p-6 lg:p-8 hover:shadow-md"
               >
-                <div style={{
-                  width: 48,
-                  height: 48,
-                  borderRadius: 10,
-                  background: "#EBF4FF",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  marginBottom: 16,
-                }}>
-                  {feature.icon}
+                <div className="shadow-sm bg-card border border-border p-6 sm:p-8">
+                  <div className="border-t-border border-r-border border-b border-b-border border-l-border flex pb-5 justify-between items-start gap-4">
+                    <div>
+                      <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                        Biology · Cell transport
+                      </p>
+                      <h2
+                        className="font-normal text-[#636363] text-lg leading-7 mt-3 max-w-sm"
+                        style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}
+                      >
+                        Explain how osmosis moves water across a cell membrane.
+                      </h2>
+                    </div>
+                    <span className="text-right text-muted-foreground text-xs leading-5 border-l border-l-border pl-4 shrink-0">
+                      QUESTION
+                      <br />
+                      03 · 8 pts
+                    </span>
+                  </div>
+                  <div className="pt-5">
+                    <div className="flex justify-between items-center gap-4">
+                      <p className="font-medium uppercase text-muted-foreground text-xs tracking-wide">
+                        Student answer
+                      </p>
+                      <span className="text-muted-foreground text-xs">
+                        Submitted response
+                      </span>
+                    </div>
+                    <p className="text-foreground text-sm leading-7 mt-4 max-w-xl">
+                      “Water moves through the cell membrane{" "}
+                      <span className="bg-secondary/60 border-b-2 border-b-primary px-1">
+                        toward the side with more dissolved particles
+                      </span>
+                      , helping balance the concentration on both sides.”
+                    </p>
+                  </div>
+                  <div className="border-x-border border-t border-t-border border-b-border flex mt-6 pt-5 items-start gap-3">
+                    <PenLine className="text-primary mt-0.5 shrink-0 size-4" />
+                    <div>
+                      <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                        Teacher note
+                      </p>
+                      <p className="text-muted-foreground text-sm leading-6 mt-1">
+                        Prompt the student to name the concentration gradient.
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <h3 style={{ fontSize: 17, fontWeight: 600, color: "#1A202C", marginBottom: 8 }}>
-                  {feature.title}
-                </h3>
-                <p style={{ fontSize: 14, color: "#4A5568", lineHeight: 1.6 }}>
-                  {feature.desc}
+                <div className="shadow-lg bg-background border border-border relative z-10 -mt-8 ml-auto p-5 w-5/6 sm:p-6">
+                  <div className="border-t-border border-r-border border-b border-b-border border-l-border flex pb-4 justify-between items-end gap-3">
+                    <div>
+                      <p className="font-medium uppercase text-muted-foreground text-xs tracking-wide">
+                        Rubric score
+                      </p>
+                      <p className="font-serif font-normal text-secondary-foreground text-3xl mt-2">
+                        6.5{" "}
+                        <span className="font-sans text-muted-foreground text-sm">
+                          / 8
+                        </span>
+                      </p>
+                    </div>
+                    <span className="inline-flex items-center border border-border rounded-sm text-xs px-2 py-1">
+  Partial credit
+</span>
+                  </div>
+                  <div className="mt-1">
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-3 justify-between items-center gap-3">
+                      <span className="text-foreground text-sm">
+                        Water movement
+                      </span>
+                      <span className="font-medium text-secondary-foreground text-sm">
+                        2 / 2
+                      </span>
+                    </div>
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-3 justify-between items-center gap-3">
+                      <span className="text-foreground text-sm">
+                        Membrane role
+                      </span>
+                      <span className="font-medium text-secondary-foreground text-sm">
+                        2 / 2
+                      </span>
+                    </div>
+                    <div className="flex py-3 justify-between items-center gap-3">
+                      <span className="text-foreground text-sm">
+                        Concentration gradient
+                      </span>
+                      <span className="font-medium text-primary text-sm">
+                        1.5 / 2
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-muted-foreground text-xs border-x-border border-t border-t-border border-b-border flex mt-1 pt-4 items-center gap-2">
+                    <CircleCheck className="text-primary size-4" /> AI-assisted
+                    · educator review
+                  </div>
+                </div>
+                <div className="text-muted-foreground text-xs flex mt-4 px-1 justify-between gap-3">
+                  <span>Illustrative assessment</span>
+                  <span>Scores follow question criteria</span>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section
+            aria-label="Core PLIXOR principles"
+            className="bg-foreground text-background"
+          >
+            <div className="grid mx-auto p-8 gap-0 max-w-7xl md:grid-cols-3">
+              <div className="border-t-background/20 border-r-background/20 border-b border-b-background/20 border-l-background/20 py-5 md:border-b-0 md:pr-8">
+                <p className="font-medium text-background/60 text-xs">
+                  01 <span className="ml-3">ASSESS</span>
+                </p>
+                <p className="font-serif font-normal text-background text-lg mt-3">
+                  Questions with clear criteria.
                 </p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="how-it-works" style={{ padding: "80px 24px", background: "#F7F8FC", scrollMarginTop: "72px" }}>
-        <div style={{ maxWidth: 1200, margin: "0 auto" }}>
-          <div style={{ textAlign: "center", marginBottom: 56 }}>
-            <h2 style={{ fontSize: 32, fontWeight: 700, color: "#1A202C", marginBottom: 12 }}>
-              Simple 4-step workflow
-            </h2>
-            <p style={{ fontSize: 16, color: "#4A5568" }}>
-              From exam creation to result analysis — fully automated.
-            </p>
-          </div>
-
-          <div style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            gap: 20,
-            flexWrap: "wrap",
-            position: "relative",
-          }}>
-            <div style={{
-              position: "absolute",
-              top: 32,
-              left: "12%",
-              right: "12%",
-              height: 2,
-              background: "repeating-linear-gradient(90deg, #4A90E2 0, #4A90E2 8px, transparent 8px, transparent 16px)",
-              zIndex: 0,
-            }} className="landing-step-line" />
-
-            {[
-              { step: "1", title: "Create Exam", desc: "Set up questions, rubrics, and assign to sections with AI assistance" },
-              { step: "2", title: "Students Attempt", desc: "Proctored exam with fullscreen lock, timer, and auto-save" },
-              { step: "3", title: "AI Evaluates", desc: "LangGraph evaluates answers using rubric criteria and RAG retrieval" },
-              { step: "4", title: "Review Results", desc: "View analytics, override scores, and export reports" },
-            ].map((item) => (
-              <div key={item.step} style={{
-                flex: "1 1 220px",
-                textAlign: "center",
-                position: "relative",
-                zIndex: 1,
-                minWidth: 200,
-              }}>
-                <div style={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: "50%",
-                  background: "#4A90E2",
-                  color: "#FFFFFF",
-                  fontSize: 24,
-                  fontWeight: 700,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  margin: "0 auto 16px",
-                  boxShadow: "0 4px 14px rgba(74, 144, 226, 0.3)",
-                }}>
-                  {item.step}
-                </div>
-                <h3 style={{ fontSize: 17, fontWeight: 600, color: "#1A202C", marginBottom: 8 }}>{item.title}</h3>
-                <p style={{ fontSize: 14, color: "#4A5568", lineHeight: 1.6, maxWidth: 220, margin: "0 auto" }}>{item.desc}</p>
+              <div className="border-t-background/20 border-r-background/20 border-b border-b-background/20 border-l-background/20 py-5 md:border-t-background/20 md:border-r-background/20 md:border-b-0 md:border-b-background/20 md:border-l md:border-l-background/20 md:px-8">
+                <p className="font-medium text-background/60 text-xs">
+                  02 <span className="ml-3">EVALUATE</span>
+                </p>
+                <p className="font-serif font-normal text-background text-lg mt-3">
+                  Marks tied to the rubric.
+                </p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section style={{ padding: "80px 24px", background: "linear-gradient(180deg, #F8FAFC 0%, #EBF4FF 100%)" }}>
-        <div style={{
-          maxWidth: 1200,
-          margin: "0 auto",
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(400px, 1fr))",
-          gap: 40,
-          alignItems: "stretch",
-        }}>
-          <div
-            id="for-teachers"
-            style={{
-              background: "#FFFFFF",
-              borderRadius: 16,
-              padding: 40,
-              border: currentTab === "teachers" ? "2px solid #38A169" : "1px solid #E2E8F0",
-              boxShadow: currentTab === "teachers"
-                ? "0 20px 40px rgba(56, 161, 105, 0.15)"
-                : "0 4px 12px rgba(0,0,0,0.03)",
-              transform: currentTab === "teachers" ? "scale(1.03) translateY(-8px)" : "scale(0.97) translateY(0)",
-              opacity: currentTab === "students" ? 0.6 : 1,
-              transition: "all 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-              cursor: "pointer",
-              scrollMarginTop: "110px",
-            }}
-            onClick={() => scrollToSection("for-teachers")}
+              <div className="py-5 md:border-y-background/20 md:border-r-background/20 md:border-l md:border-l-background/20 md:pl-8">
+                <p className="font-medium text-background/60 text-xs">
+                  03 <span className="ml-3">REVIEW</span>
+                </p>
+                <p className="font-serif font-normal text-background text-lg mt-3">
+                  Educators decide the final result.
+                </p>
+              </div>
+            </div>
+          </section>
+          <section
+            aria-label="PLIXOR assessment capabilities"
+            className="bg-background py-16 lg:py-20"
           >
-            <h3 style={{ fontSize: 24, fontWeight: 700, color: "#1A202C", marginBottom: 24 }}>
-              Built for Educators
-            </h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {[
-                "Create exams with AI-generated questions and rubrics",
-                "Automated grading saves 10x manual evaluation time",
-                "Per-criterion scoring with detailed feedback",
-                "Override AI scores with custom reasoning",
-                "Export results to CSV with full analytics",
-                "Monitor student performance across sections",
-                "Detect and log suspicious activity during exams",
-              ].map((item) => (
-                <div key={item} style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                  <div style={{
-                    minWidth: 22,
-                    height: 22,
-                    borderRadius: "50%",
-                    background: "#F0FFF4",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginTop: 1,
-                  }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38A169" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <span style={{ fontSize: 15, color: "#4A5568", lineHeight: 1.5 }}>{item}</span>
+            <div className="mx-auto px-8 max-w-7xl">
+              <div className="text-center mx-auto mb-10 max-w-2xl">
+                <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                  PLIXOR assessment platform
+                </p>
+                <h2          style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}className="text-[#003C46] text-[40px] leading-[48px] tracking-[0px] mt-2">
+
+                   Everything your institution needs </h2>
+                <p className="text-[#636363] text-base leading-6 mt-4">
+                  A connected workspace for creating exams, evaluating answers,
+                  and understanding results.
+                </p>
+              </div>
+              <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <ListChecks className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">Rubric-based evaluation</h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Subjective answers receive criterion-wise scoring, partial
+                    marks, and feedback tied to the rubric.
+                  </p>
+                </div> 
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <CircleCheck className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">
+                    MCQ grading
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Objective questions are graded alongside written responses
+                    in the same assessment flow.
+                  </p>
                 </div>
-              ))}
-            </div>
-          </div>
-
-          <div
-            id="for-students"
-            style={{
-              background: "#FFFFFF",
-              borderRadius: 16,
-              padding: 40,
-              border: currentTab === "students" ? "2px solid #4A90E2" : "1px solid #E2E8F0",
-              boxShadow: currentTab === "students"
-                ? "0 20px 40px rgba(74, 144, 226, 0.15)"
-                : "0 4px 12px rgba(0,0,0,0.03)",
-              transform: currentTab === "students" ? "scale(1.03) translateY(-8px)" : "scale(0.97) translateY(0)",
-              opacity: currentTab === "teachers" ? 0.6 : 1,
-              transition: "all 0.4s cubic-bezier(0.16, 1, 0.3, 1)",
-              cursor: "pointer",
-              scrollMarginTop: "110px",
-            }}
-            onClick={() => scrollToSection("for-students")}
-          >
-            <h3 style={{ fontSize: 24, fontWeight: 700, color: "#1A202C", marginBottom: 24 }}>
-              Designed for Students
-            </h3>
-            <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-              {[
-                "Clean, distraction-free exam interface",
-                "Auto-save answers every 30 seconds",
-                "Real-time countdown timer with warnings",
-                "Instant results with detailed AI feedback",
-                "Per-question criterion scores and explanations",
-                "See exactly where marks were lost and why",
-                "View performance history across all exams",
-              ].map((item) => (
-                <div key={item} style={{ display: "flex", alignItems: "flex-start", gap: 12 }}>
-                  <div style={{
-                    minWidth: 22,
-                    height: 22,
-                    borderRadius: "50%",
-                    background: "#EBF4FF",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    marginTop: 1,
-                  }}>
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A90E2" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                      <polyline points="20 6 9 17 4 12" />
-                    </svg>
-                  </div>
-                  <span style={{ fontSize: 15, color: "#4A5568", lineHeight: 1.5 }}>{item}</span>
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <ShieldCheck className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">
+                    Exam integrity controls
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Fullscreen, tab visibility, and clipboard controls support
+                    focused exam attempts.
+                  </p>
                 </div>
-              ))}
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <FilePlus className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">
+                    Exam and rubric setup
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Teachers create questions, define assessment criteria, and
+                    publish exams for students.
+                  </p>
+                </div>
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <ChartNoAxesCombined className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">
+                    Assessment analytics
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Review performance across exams and see outcomes through
+                    assessment analytics.
+                  </p>
+                </div>
+                <div className="bg-card border border-border p-6 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-sm">
+                  <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                    <Download className="size-5" />
+                  </span>
+                  <h3 className="plixor-heading text-lg mt-4">
+                    CSV and Excel reports
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mt-2">
+                    Export assessment results for review and record keeping.
+                  </p>
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      <section style={{
-        padding: "80px 24px",
-        background: "#1E2A3A",
-        textAlign: "center",
-      }}>
-        <div style={{ maxWidth: 640, margin: "0 auto" }}>
-          <h2 style={{ fontSize: 32, fontWeight: 700, color: "#FFFFFF", marginBottom: 16 }}>
-            Ready to transform your classroom?
-          </h2>
-          <p style={{ fontSize: 17, color: "#A8B8C8", marginBottom: 32, lineHeight: 1.6 }}>
-            Start using PLIXOR today — free for educators
-          </p>
-          <button
-            onClick={() => navigate("/login")}
-            style={{
-              padding: "16px 40px",
-              borderRadius: 8,
-              border: "none",
-              background: "#4A90E2",
-              color: "#FFFFFF",
-              fontSize: 17,
-              fontWeight: 600,
-              cursor: "pointer",
-              transition: "all 0.2s",
-              boxShadow: "0 4px 14px rgba(74, 144, 226, 0.35)",
-            }}
-            onMouseEnter={(e) => { e.target.style.background = "#5DA0F0"; e.target.style.transform = "translateY(-2px)"; }}
-            onMouseLeave={(e) => { e.target.style.background = "#4A90E2"; e.target.style.transform = "translateY(0)"; }}
+          </section>
+          <section id="workflow" className="bg-secondary/40 py-16 lg:py-20">
+            <div className="mx-auto px-8 max-w-7xl">
+              <div className="text-center mx-auto max-w-2xl">
+                <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                  The assessment flow
+                </p>
+                <h2                   style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}className="text-[#003C46] text-[40px] leading-[48px] tracking-[0px] mt-2">
+                  A clear four-step workflow
+                </h2>
+                <p className="text-[#636363] text-base leading-6 mt-4">
+                  From exam creation to reviewed results, with rubric criteria
+                  guiding evaluation.
+                </p>
+              </div>
+              <div className="grid relative mt-12 gap-8 md:gap-5 md:grid-cols-4">
+                <div className="pointer-events-none border-x-primary/50 border-t-2 border-t-primary/50 border-b-primary/50 border-dashed hidden absolute inset-x-[12%] top-6 md:block" />
+                <div className="text-center relative">
+                  <div className="font-medium shadow-sm rounded-full bg-primary text-primary-foreground text-lg flex mx-auto justify-center items-center size-12 motion-reduce:transition-none hover:scale-105">
+                    1
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-lg mt-5">
+                    Create exam
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mx-auto mt-2 max-w-xs">
+                    Set up questions and rubric criteria for the assessment.
+                  </p>
+                </div>
+                <div className="text-center relative">
+                  <div className="font-medium shadow-sm rounded-full bg-primary text-primary-foreground text-lg flex mx-auto justify-center items-center size-12 motion-reduce:transition-none hover:scale-105">
+                    2
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-lg mt-5">
+                    Students attempt
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mx-auto mt-2 max-w-xs">
+                    Students access the exam and submit written answers or
+                    supported files.
+                  </p>
+                </div>
+                <div className="text-center relative">
+                  <div className="font-medium shadow-sm rounded-full bg-primary text-primary-foreground text-lg flex mx-auto justify-center items-center size-12 motion-reduce:transition-none hover:scale-105">
+                    3
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-lg mt-5">
+                    AI evaluates
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mx-auto mt-2 max-w-xs">
+                    Subjective answers are assessed against criteria; MCQs are
+                    graded too.
+                  </p>
+                </div>
+                <div className="text-center relative">
+                  <div className="font-medium shadow-sm rounded-full bg-primary text-primary-foreground text-lg flex mx-auto justify-center items-center size-12 motion-reduce:transition-none hover:scale-105">
+                    4
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-lg mt-5">
+                    Review results
+                  </h3>
+                  <p className="text-[#636363] text-sm leading-6 mx-auto mt-2 max-w-xs">
+                    Teachers review evaluations and students receive marks with
+                    feedback.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section
+            aria-label="For educators and students"
+            className="bg-background py-16 lg:py-20"
           >
-            Get Started Free
-          </button>
-        </div>
-      </section>
-
-      <footer style={{
-        padding: "40px 24px",
-        background: "#16202D",
-        borderTop: "1px solid rgba(255,255,255,0.05)",
-      }}>
-        <div style={{
-          maxWidth: 1200,
-          margin: "0 auto",
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          flexWrap: "wrap",
-          gap: 24,
-        }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-              <span style={{ fontSize: 20, fontWeight: 700, color: "#FFFFFF" }}>PLIXOR</span>
-              <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#4A90E2" }} />
+            <div className="mx-auto px-8 max-w-7xl">
+              <div className="mb-10 max-w-2xl">
+                <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                  Built around the people who teach and learn
+                </p>
+                <h2                   style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}className="text-[#003C46] text-[40px] leading-[48px] tracking-[0px] mt-2">
+                  One assessment. Two clear perspectives.
+                </h2>
+                <p className="text-[#636363] text-base leading-6 mt-4">
+                  Purposeful tools for educators and a clearer experience for
+                  students.
+                </p>
+              </div>
+              <div className="landing-perspective-grid grid gap-6 lg:grid-cols-2">
+                <div
+                  id="educators"
+                  className="landing-perspective-card shadow-sm bg-card border border-border p-7 motion-reduce:transition-none lg:p-9 hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="border-t-border border-r-border border-b border-b-border border-l-border flex pb-5 justify-between items-center">
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-md bg-secondary text-primary flex justify-center items-center size-10">
+                        <GraduationCap className="size-5" />
+                      </span>
+                      <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                        For educators
+                      </p>
+                    </div>
+                    <ArrowUpRight className="text-muted-foreground size-4" />
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-2xl leading-8 mt-6">
+                    Build the assessment. Guide the final judgment.
+                  </h3>
+                  <p className="text-[#636363] text-base leading-6 mt-3">
+                    Create exams with clear criteria, then review AI-assisted
+                    results and decide what is ready to return.
+                  </p>
+                  <div className="border-x-border border-y border-y-border mt-7">
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Create exams and rubrics
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          Write questions, set criteria, and publish for
+                          students.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Review and adjust marks
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          Inspect criterion-level scores and override when
+                          appropriate.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Understand and export results
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          Review assessment analytics and export reports to CSV
+                          or Excel.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <div
+                  id="students"
+                  className="landing-perspective-card bg-secondary/50 border border-border p-7 motion-reduce:transition-none lg:p-9 hover:-translate-y-0.5 hover:shadow-md"
+                >
+                  <div className="border-t-border border-r-border border-b border-b-border border-l-border flex pb-5 justify-between items-center">
+                    <div className="flex items-center gap-3">
+                      <span className="rounded-md bg-background text-primary flex justify-center items-center size-10">
+                        <BookOpenCheck className="size-5" />
+                      </span>
+                      <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                        For students
+                      </p>
+                    </div>
+                    <ArrowUpRight className="text-muted-foreground size-4" />
+                  </div>
+                  <h3 className="font-serif font-normal text-muted-foreground text-2xl leading-8 mt-6">
+                    Know what counted—and what to work on next.
+                  </h3>
+                  <p className="text-[#636363] text-base leading-6 mt-3">
+                    Access shared exams, submit your work, and see results
+                    linked to the criteria behind them.
+                  </p>
+                  <div className="border-x-border border-y border-y-border mt-7">
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Join and attempt an exam
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          Find assessments shared by your teacher.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="border-t-border border-r-border border-b border-b-border border-l-border flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Submit your answers
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          Type responses or attach supported PDF, DOCX, and TXT
+                          files.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex py-4 items-start gap-3">
+                      <Check className="text-primary mt-0.5 shrink-0 size-4" />
+                      <div>
+                        <p className="font-medium text-muted-foreground text-sm">
+                          Review scores and feedback
+                        </p>
+                        <p className="text-[#636363] text-sm leading-5 mt-1">
+                          See criterion-linked marks and comments after review.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
-            <p style={{ fontSize: 13, color: "#718096" }}>AI-Powered Examination & Evaluation</p>
+          </section>
+          <section
+            aria-label="Responsible AI and educator oversight"
+            id="oversight"
+            className="bg-foreground text-background"
+          >
+            <div className="grid mx-auto px-8 py-16 gap-12 max-w-7xl lg:py-20 lg:gap-20 lg:grid-cols-[1fr_1fr]">
+              <div>
+                <p className="font-medium uppercase text-background/60 text-xs tracking-wide">
+                  Responsible by design
+                </p>
+                <h2 className="font-serif font-normal text-background text-[40px] leading-[48px] tracking-[0px] mt-4 max-w-xl">
+                  AI assists the work.
+                  <br />
+                  The educator owns the judgment.
+                </h2>
+                <p className="text-background/75 text-base leading-6 mt-5 max-w-lg">
+                  Subjective evaluation is grounded in teacher-defined criteria.
+                  Marks and feedback remain reviewable, and teachers can make
+                  changes before results are finalized.
+                </p>
+              </div>
+              <div className="border-x-background/25 border-y border-y-background/25 grid self-center gap-0">
+                <div className="border-t-background/25 border-r-background/25 border-b border-b-background/25 border-l-background/25 flex py-5 gap-5">
+                  <span className="font-serif text-primary text-sm">01</span>
+                  <div>
+                    <p className="font-medium text-background text-base">
+                      Rubric-grounded
+                    </p>
+                    <p className="text-background/70 text-sm leading-6 mt-1">
+                      The criteria are established with the exam.
+                    </p>
+                  </div>
+                </div>
+                <div className="border-t-background/25 border-r-background/25 border-b border-b-background/25 border-l-background/25 flex py-5 gap-5">
+                  <span className="font-serif text-primary text-sm">02</span>
+                  <div>
+                    <p className="font-medium text-background text-base">
+                      Visible by criterion
+                    </p>
+                    <p className="text-background/70 text-sm leading-6 mt-1">
+                      Partial marks and comments make the evaluation easier to
+                      inspect.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex py-5 gap-5">
+                  <span className="font-serif text-primary text-sm">03</span>
+                  <div>
+                    <p className="font-medium text-background text-base">
+                      Teacher-reviewed
+                    </p>
+                    <p className="text-background/70 text-sm leading-6 mt-1">
+                      Educators retain the ability to review and override marks.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+          <section
+            id="get-started"
+            className="bg-background px-8 py-16 lg:py-20"
+          >
+            <div className="border-x-border border-y border-y-border grid mx-auto py-10 gap-8 max-w-7xl md:py-14 md:items-center md:grid-cols-[1fr_auto]">
+              <div className="max-w-2xl">
+                <p className="font-medium uppercase text-primary text-xs tracking-wide">
+                  PLIXOR assessment workspace
+                </p>
+                <h2                   style={{ fontFamily: '"Lexend Deca", sans-serif', fontWeight: 400 }}className="text-[#003C46] text-[40px] leading-[48px] tracking-[0px] mt-2">
+                  Make the reasoning part of the result.
+                </h2>
+                <p className="text-muted-foreground text-base leading-6 mt-4 max-w-xl">
+                  Create rubric-based exams, review AI-assisted evaluation, and
+                  return feedback students can use.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-3">
+                <a
+                  href="/login?mode=register"
+                  className="font-medium rounded-md bg-primary text-primary-foreground text-sm inline-flex px-5 py-3.5 items-center gap-3 motion-reduce:transition-none hover:-translate-y-0.5 hover:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  Get started <ArrowRight className="size-4" />
+                </a>
+                <a
+                  href="/login"
+                  className="font-medium rounded-md text-secondary-foreground text-sm border border-border inline-flex px-5 py-3.5 items-center motion-reduce:transition-none hover:bg-secondary"
+                >
+                  Sign in
+                </a>
+              </div>
+            </div>
+          </section>
+        </main>
+        <footer
+          id="signin"
+          className="bg-background border-x-border border-t border-t-border border-b-border"
+        >
+          <div className="mx-auto px-8 py-10 max-w-7xl">
+            <div className="grid gap-10 md:grid-cols-[1fr_auto]">
+              <div className="max-w-sm">
+                <a
+                  aria-label="PLIXOR home"
+                  href="#top"
+                  className="landing-logo-link"
+                >
+                  <img className="landing-logo landing-logo-footer" src={plixorLogo} alt="PLIXOR" />
+                </a>
+                <p className="text-muted-foreground text-sm leading-6 mt-4">
+                  Rubric-grounded assessment, transparent feedback, and teacher
+                  oversight.
+                </p>
+              </div>
+              <div className="text-sm grid gap-x-14 gap-y-6 grid-cols-2 sm:grid-cols-3">
+                <div>
+                  <p className="font-medium text-secondary-foreground mb-3">
+                    Explore
+                  </p>
+                  <a
+                    href="#product"
+                    className="text-muted-foreground block mb-3 motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    Product
+                  </a>
+                  <a
+                    href="#workflow"
+                    className="text-muted-foreground block motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    How it works
+                  </a>
+                </div>
+                <div>
+                  <p className="font-medium text-secondary-foreground mb-3">
+                    For you
+                  </p>
+                  <a
+                    href="#educators"
+                    className="text-muted-foreground block mb-3 motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    Educators
+                  </a>
+                  <a
+                    href="#students"
+                    className="text-muted-foreground block motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    Students
+                  </a>
+                </div>
+                <div>
+                  <p className="font-medium text-secondary-foreground mb-3">
+                    Account
+                  </p>
+                  <a
+                    href="#signin"
+                    className="text-muted-foreground block mb-3 motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    Sign in
+                  </a>
+                  <a
+                    href="#get-started"
+                    className="text-muted-foreground block motion-reduce:transition-none hover:text-secondary-foreground"
+                  >
+                    Get started
+                  </a>
+                </div>
+              </div>
+            </div>
+            <div className="my-8 h-px w-full bg-border" />
+            <div className="text-muted-foreground text-xs flex flex-col justify-between gap-3 sm:flex-row">
+              <span>© 2025 PLIXOR. Assessment with clarity.</span>
+              <span>Built for educators and learners.</span>
+            </div>
           </div>
-          <div style={{ display: "flex", gap: 28, flexWrap: "wrap" }}>
-            {["Features", "Docs", "Privacy", "Terms"].map((link) => (
-              <span
-                key={link}
-                style={{ fontSize: 13, color: "#A8B8C8", cursor: "pointer", transition: "color 0.2s" }}
-                onMouseEnter={(e) => e.target.style.color = "#FFFFFF"}
-                onMouseLeave={(e) => e.target.style.color = "#A8B8C8"}
-              >
-                {link}
-              </span>
-            ))}
-          </div>
-          <p style={{ fontSize: 13, color: "#718096" }}>© 2025 PLIXOR. All rights reserved.</p>
-        </div>
-      </footer>
-
-      <style>{`
-        @media (max-width: 768px) {
-          .landing-nav-links { display: none !important; }
-          .landing-nav-buttons { display: none !important; }
-          .landing-mobile-toggle { display: block !important; }
-          .landing-step-line { display: none !important; }
-        }
-      `}</style>
+        </footer>
+      </div>
     </div>
   );
-};
-
-export default Landing;
+}

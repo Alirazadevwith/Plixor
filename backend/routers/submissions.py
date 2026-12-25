@@ -97,6 +97,11 @@ async def start_submission(
     if not exam:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND)
 
+    if exam.archived_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.EXAM_NOT_ACTIVE
+        )
+
     if exam.section_id != student.section_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -313,10 +318,17 @@ async def override_evaluation(
     current_user: User = Depends(require_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    sub_result = await db.execute(select(Submission).where(Submission.id == id))
+    sub_result = await db.execute(
+        select(Submission).where(Submission.id == id).with_for_update()
+    )
     submission = sub_result.scalar_one_or_none()
     if not submission:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.SUBMISSION_NOT_FOUND)
+
+    if submission.status == SubmissionStatus.in_progress:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.NOT_SUBMITTED_YET
+        )
 
     exam_result = await db.execute(select(Exam).where(Exam.id == submission.exam_id))
     exam = exam_result.scalar_one_or_none()
@@ -325,22 +337,36 @@ async def override_evaluation(
             status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS_EXAM
         )
 
+    if req.total_score > exam.total_marks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=Messages.SCORE_EXCEEDS_EXAM_TOTAL,
+        )
+
     eval_result = await db.execute(
         select(Evaluation)
         .where(Evaluation.submission_id == id)
         .options(selectinload(Evaluation.criterion_scores), selectinload(Evaluation.mcq_results))
         .order_by(Evaluation.evaluated_at.desc())
+        .with_for_update()
     )
     evaluation = eval_result.scalars().first()
     if not evaluation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
+        evaluation = Evaluation(
+            submission_id=id,
+            total_score=req.total_score,
+            is_overridden=True,
+            override_by=current_user.id,
+            override_reason=req.override_reason,
         )
-
-    evaluation.total_score = req.total_score
-    evaluation.is_overridden = True
-    evaluation.override_by = current_user.id
-    evaluation.override_reason = req.override_reason
+        db.add(evaluation)
+    else:
+        evaluation.total_score = req.total_score
+        evaluation.is_overridden = True
+        evaluation.override_by = current_user.id
+        evaluation.override_reason = req.override_reason
+        evaluation.needs_review = False
+        evaluation.review_reason = None
 
     submission.total_score = req.total_score
     submission.status = SubmissionStatus.evaluated
@@ -348,8 +374,38 @@ async def override_evaluation(
     db.add(evaluation)
     db.add(submission)
     await db.flush()
+    from services.exam_lifecycle import refresh_exam_evaluation_status
+
+    await refresh_exam_evaluation_status(db, exam.id)
     await db.refresh(evaluation)
     return evaluation
+
+
+@router.get("/queue", response_model=List[SubmissionResponse])
+async def get_teacher_evaluation_queue(
+    current_user: User = Depends(require_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    query = (
+        select(Submission)
+        .options(
+            selectinload(Submission.exam),
+            selectinload(Submission.student).selectinload(Student.user),
+            selectinload(Submission.answers),
+        )
+        .join(Exam, Submission.exam_id == Exam.id)
+        .where(
+            Submission.status.in_(
+                [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
+            )
+        )
+        .order_by(Submission.submitted_at.desc().nullslast())
+    )
+    if current_user.role != UserRole.admin:
+        query = query.where(Exam.teacher_id == current_user.id)
+
+    result = await db.execute(query)
+    return list(result.scalars().unique().all())
 
 
 @router.get("/exam/{exam_id}", response_model=List[SubmissionResponse])

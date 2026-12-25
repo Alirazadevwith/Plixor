@@ -32,12 +32,11 @@ async def test_missing_assignment_is_404(db, make_teacher):
     assert exc.value.status_code == 404
 
 
-async def test_accessible_assignment_rejects_draft_for_student(db, make_student, make_assignment):
+async def test_accessible_assignment_allows_draft_for_student(db, make_student, make_assignment):
     assignment = await make_assignment(status=AssignmentStatus.draft)
     student = await make_student(section=assignment.section)
-    with pytest.raises(HTTPException) as exc:
-        await get_accessible_assignment(assignment.id, student.user, db)
-    assert exc.value.status_code == 403
+    result = await get_accessible_assignment(assignment.id, student.user, db)
+    assert result.id == assignment.id
 
 
 async def test_accessible_assignment_rejects_other_section(db, make_student, make_assignment):

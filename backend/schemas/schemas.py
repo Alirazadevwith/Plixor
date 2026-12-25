@@ -59,7 +59,8 @@ class UserResponse(SafeResponseModel):
 
 class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
-    password: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=6)
+    current_password: Optional[str] = None
     full_name: Optional[str] = None
 
 
@@ -100,6 +101,7 @@ class StudentResponse(SafeResponseModel):
     section_id: uuid.UUID
     department: str
     semester: str
+    temporary_password: Optional[str] = None
     user: Optional[UserResponse] = None
 
 
@@ -186,6 +188,7 @@ class ExamResponse(SafeResponseModel):
     end_time: datetime
     status: ExamStatus
     is_randomized: bool
+    archived_at: Optional[datetime] = None
     created_at: datetime
 
 
@@ -268,6 +271,7 @@ class AssignmentDocumentResponse(BaseModel):
     extraction_error: Optional[str] = None
     word_count: int
     quality_flag: Optional[str] = None
+    extracted_text: Optional[str] = None
     uploaded_at: datetime
 
 
@@ -299,6 +303,15 @@ class AssignmentRosterRow(BaseModel):
 
 class AssignmentRegradeAllResponse(BaseModel):
     scheduled: int
+
+
+class StudentAssignmentResultRow(BaseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    status: SubmissionStatus
+    submitted_at: Optional[datetime] = None
+    total_score: Optional[float] = None
+    assignment: dict
 
 
 class StudentAssignmentListRow(BaseModel):
@@ -419,6 +432,19 @@ class CriterionScoreResponse(SafeResponseModel):
     score: float
     feedback: str
     similarity_score: float
+
+
+class AssignmentEvaluationResponse(SafeResponseModel):
+    id: uuid.UUID
+    assignment_submission_id: uuid.UUID
+    evaluated_at: datetime
+    total_score: float
+    needs_review: bool = False
+    review_reason: Optional[str] = None
+    is_overridden: bool
+    override_by: Optional[uuid.UUID] = None
+    override_reason: Optional[str] = None
+    criterion_scores: List[CriterionScoreResponse] = []
 
 
 class MCQResultResponse(SafeResponseModel):

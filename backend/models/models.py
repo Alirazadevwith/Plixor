@@ -15,6 +15,7 @@ from sqlalchemy import (
     Uuid,
     CheckConstraint,
     UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
 from core.database import Base
@@ -72,9 +73,48 @@ class Student(Base):
     )
     department: Mapped[str] = mapped_column(String(255), nullable=False)
     semester: Mapped[str] = mapped_column(String(255), nullable=False)
+    temporary_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     user: Mapped["User"] = relationship()
     section: Mapped["Section"] = relationship()
+
+
+class FlashcardDeck(Base):
+    __tablename__ = "flashcard_decks"
+    __table_args__ = (Index("ix_flashcard_decks_student_created", "student_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    student: Mapped["Student"] = relationship()
+    cards: Mapped[List["Flashcard"]] = relationship(
+        "Flashcard",
+        back_populates="deck",
+        cascade="all, delete-orphan",
+        order_by="Flashcard.order_index",
+    )
+
+
+class Flashcard(Base):
+    __tablename__ = "flashcards"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    deck_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("flashcard_decks.id", ondelete="CASCADE"), nullable=False
+    )
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    deck: Mapped["FlashcardDeck"] = relationship("FlashcardDeck", back_populates="cards")
 
 
 class Assignment(Base):
@@ -171,6 +211,7 @@ class Exam(Base):
         SQLEnum(ExamStatus), default=ExamStatus.draft, nullable=False
     )
     is_randomized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

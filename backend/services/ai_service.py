@@ -25,6 +25,7 @@ from schemas.ai_schemas import (
     AIGeneratedQuestionList,
     AIGeneratedRubricCriterion,
     AIGeneratedRubrics,
+    AIGeneratedFlashcardList,
 )
 from services.llm_provider import (
     NoProviderConfigured,
@@ -46,6 +47,27 @@ def normalise_mark(raw: float, criteria_total: float, total_marks: float) -> flo
 
 
 class AIService:
+    async def generate_flashcards(self, source_text: str, num_cards: int = 12):
+        try:
+            llm = get_chat_model(Purpose.generation)
+        except NoProviderConfigured as e:
+            raise HTTPException(status_code=503, detail=str(e))
+
+        structured_llm = llm.with_structured_output(AIGeneratedFlashcardList)
+        prompt = (
+            f"Create exactly {num_cards} conceptual flashcards from the study material below. "
+            "Focus on key definitions, relationships, processes, causes, effects, and examples. "
+            "Do not invent facts outside the material. Keep each question focused and each answer concise.\n\n"
+            f"STUDY MATERIAL:\n{source_text[:20000]}"
+        )
+        try:
+            response = await structured_llm.ainvoke(prompt)
+            return response.cards
+        except NoProviderConfigured as e:
+            raise HTTPException(status_code=503, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=503, detail=self._explain(e, Purpose.generation))
+
     async def generate_questions(
         self,
         topic: str,
@@ -130,6 +152,13 @@ class AIService:
         """
         try:
             await self._do_evaluate(submission_id, db)
+            from services.exam_lifecycle import refresh_exam_evaluation_status
+
+            submission = await db.scalar(
+                select(Submission).where(Submission.id == submission_id)
+            )
+            if submission:
+                await refresh_exam_evaluation_status(db, submission.exam_id)
             await db.commit()
         except Exception as exc:
             logger.exception("Grading failed for submission %s", submission_id)
@@ -169,7 +198,11 @@ class AIService:
             )
 
     async def _do_evaluate(self, submission_id: uuid.UUID, db: AsyncSession):
-        sub_result = await db.execute(select(Submission).where(Submission.id == submission_id))
+        sub_result = await db.execute(
+            select(Submission)
+            .where(Submission.id == submission_id)
+            .with_for_update()
+        )
         submission = sub_result.scalar_one_or_none()
         if not submission:
             return

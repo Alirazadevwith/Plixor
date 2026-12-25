@@ -1,6 +1,6 @@
 import io
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from fastapi import (
@@ -28,12 +28,21 @@ from core.dependencies import (
 )
 from core.config import settings
 from core.messages import Messages, upload_insufficient_text, upload_message, upload_too_large
-from models.enums import AssignmentStatus, ExtractionStatus, SubmissionStatus, UserRole
+from models.enums import (
+    AssignmentStatus,
+    ExamStatus,
+    ExamType,
+    ExtractionStatus,
+    SubmissionStatus,
+    UserRole,
+)
 from models.models import (
     AnswerAttachment,
     Assignment,
     AssignmentSubmission,
+    CriterionScore,
     Evaluation,
+    Exam,
     RubricCriterion,
     Section,
     Student,
@@ -50,8 +59,10 @@ from schemas.schemas import (
     AssignmentResponse,
     AssignmentRosterRow,
     AssignmentSubmissionResponse,
+    AssignmentEvaluationResponse,
     OverrideRequest,
     StudentAssignmentListRow,
+    StudentAssignmentResultRow,
 )
 from routers.uploads import content_disposition, read_within_limit
 from services.ai_service import ai_service
@@ -154,8 +165,10 @@ async def create_assignment(
         teacher_id=current_user.id,
         due_at=payload.due_at,
         cutoff_at=payload.cutoff_at,
-        status=AssignmentStatus.draft,
+        status=AssignmentStatus.active,
     )
+    if _submission_window_closed(assignment):
+        assignment.status = AssignmentStatus.closed
     db.add(assignment)
     await db.flush()
     return await _load_with_criteria(assignment.id, db)
@@ -194,8 +207,19 @@ async def update_assignment(
 
     assignment.title = payload.title
     assignment.model_answer = payload.model_answer
+    old_deadline = _as_utc(assignment.cutoff_at or assignment.due_at)
+    new_deadline = _as_utc(payload.cutoff_at or payload.due_at)
+    now = datetime.now(timezone.utc)
     assignment.due_at = payload.due_at
     assignment.cutoff_at = payload.cutoff_at
+    if assignment.status == AssignmentStatus.active and new_deadline <= now:
+        assignment.status = AssignmentStatus.closed
+    elif (
+        assignment.status == AssignmentStatus.closed
+        and new_deadline > old_deadline
+        and new_deadline > now
+    ):
+        assignment.status = AssignmentStatus.active
     if not locked:
         assignment.instructions = payload.instructions
         assignment.total_marks = payload.total_marks
@@ -281,11 +305,13 @@ async def generate_rubric(
     assignment: Assignment = Depends(get_owned_assignment),
     db: AsyncSession = Depends(get_db),
 ):
-    if not assignment.model_answer:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=Messages.RUBRIC_NEEDS_MODEL_ANSWER,
+    rubric_source = assignment.model_answer
+    if not rubric_source:
+        brief = await db.scalar(
+            select(AnswerAttachment).where(AnswerAttachment.assignment_id == assignment.id)
         )
+        rubric_source = (brief.extracted_text if brief else None) or assignment.instructions
+
     if await _has_graded_submission(assignment.id, db):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -294,7 +320,7 @@ async def generate_rubric(
 
     generated = await ai_service.generate_rubric(
         question_text=assignment.instructions,
-        model_answer=assignment.model_answer,
+        model_answer=rubric_source,
         marks=assignment.total_marks,
     )
 
@@ -327,6 +353,8 @@ async def publish_assignment(
 ):
     warnings = await validate_assignment_is_publishable(assignment, db)
     assignment.status = AssignmentStatus.active
+    if _submission_window_closed(assignment):
+        assignment.status = AssignmentStatus.closed
     db.add(assignment)
     await db.flush()
     return AssignmentPublishResponse(
@@ -346,7 +374,9 @@ async def close_assignment(
 
 
 def _document_response(attachment) -> AssignmentDocumentResponse:
-    return AssignmentDocumentResponse.model_validate(attachment)
+    response = AssignmentDocumentResponse.model_validate(attachment)
+    response.extracted_text = attachment.extracted_text
+    return response
 
 
 def _submission_response(submission: AssignmentSubmission) -> AssignmentSubmissionResponse:
@@ -378,16 +408,52 @@ def _state_of(submission: Optional[AssignmentSubmission]) -> str:
     return submission.status.value
 
 
+def _as_utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def _submission_window_closed(assignment: Assignment, now: Optional[datetime] = None) -> bool:
+    if assignment.status != AssignmentStatus.active:
+        return True
+    deadline = assignment.cutoff_at or assignment.due_at
+    return _as_utc(now or datetime.now(timezone.utc)) > _as_utc(deadline)
+
+
 @router.get("/student/available", response_model=List[StudentAssignmentListRow])
 async def list_available_assignments(
     student: Student = Depends(get_current_student),
     db: AsyncSession = Depends(get_db),
 ):
+    legacy_exams = await db.execute(
+        select(Exam).where(
+            Exam.section_id == student.section_id,
+            Exam.exam_type.in_([ExamType.cp, ExamType.assignment]),
+        )
+    )
+    for exam in legacy_exams.scalars().all():
+        existing = await db.scalar(select(Assignment).where(Assignment.id == exam.id))
+        if existing is None:
+            db.add(
+                Assignment(
+                    id=exam.id,
+                    title=exam.title,
+                    instructions=exam.subject or "Practice assignment",
+                    model_answer=None,
+                    total_marks=exam.total_marks,
+                    section_id=exam.section_id,
+                    teacher_id=exam.teacher_id,
+                    due_at=exam.end_time,
+                    cutoff_at=None,
+                    status=AssignmentStatus.active,
+                    created_at=exam.created_at,
+                )
+            )
+    await db.flush()
+
     result = await db.execute(
         select(Assignment)
         .where(
             Assignment.section_id == student.section_id,
-            Assignment.status != AssignmentStatus.draft,
         )
         .order_by(Assignment.due_at)
     )
@@ -396,6 +462,9 @@ async def list_available_assignments(
     rows = []
     for assignment in assignments:
         submission = await _load_submission(assignment.id, student.id, db)
+        state = _state_of(submission)
+        if state in ("not_started", "draft") and _submission_window_closed(assignment):
+            state = "closed"
         rows.append(
             StudentAssignmentListRow(
                 id=assignment.id,
@@ -404,9 +473,54 @@ async def list_available_assignments(
                 due_at=assignment.due_at,
                 cutoff_at=assignment.cutoff_at,
                 status=assignment.status,
-                state=_state_of(submission),
+                state=state,
                 is_late=bool(submission.is_late) if submission else False,
                 total_score=submission.total_score if submission else None,
+            )
+        )
+    return rows
+
+
+@router.get("/student/results", response_model=List[StudentAssignmentResultRow])
+async def list_student_assignment_results(
+    student: Student = Depends(get_current_student),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(AssignmentSubmission, Evaluation)
+        .join(Assignment, AssignmentSubmission.assignment_id == Assignment.id)
+        .outerjoin(
+            Evaluation,
+            Evaluation.assignment_submission_id == AssignmentSubmission.id,
+        )
+        .options(selectinload(AssignmentSubmission.assignment))
+        .where(
+            AssignmentSubmission.student_id == student.id,
+        )
+        .order_by(AssignmentSubmission.submitted_at.desc())
+    )
+    rows = []
+    for submission, evaluation in result.all():
+        if submission.status == SubmissionStatus.in_progress and evaluation is None:
+            continue
+        assignment = submission.assignment
+        display_status = submission.status
+        display_score = submission.total_score
+        if evaluation is not None:
+            display_status = SubmissionStatus.evaluated
+            display_score = (
+                submission.total_score
+                if submission.total_score is not None
+                else evaluation.total_score
+            )
+        rows.append(
+            StudentAssignmentResultRow(
+                id=submission.id,
+                assignment_id=assignment.id,
+                status=display_status,
+                submitted_at=submission.submitted_at,
+                total_score=display_score,
+                assignment={"title": assignment.title, "total_marks": assignment.total_marks},
             )
         )
     return rows
@@ -426,6 +540,11 @@ async def upload_assignment_document(
     if assignment.status != AssignmentStatus.active:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.ASSIGNMENT_NOT_OPEN
+        )
+    if _submission_window_closed(assignment):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=Messages.ASSIGNMENT_CLOSED_FOR_SUBMISSIONS,
         )
 
     submission = await _load_submission(assignment.id, student.id, db)
@@ -534,6 +653,11 @@ async def turn_in_assignment(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=Messages.ASSIGNMENT_CLOSED_FOR_SUBMISSIONS,
         )
+    if _submission_window_closed(assignment):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=Messages.ASSIGNMENT_CLOSED_FOR_SUBMISSIONS,
+        )
 
     submission = await _load_submission(assignment.id, student.id, db)
     if submission is None or submission.attachment is None:
@@ -548,23 +672,10 @@ async def turn_in_assignment(
         )
 
     now = datetime.now(timezone.utc)
-    cutoff = assignment.cutoff_at
-    if cutoff is not None:
-        if cutoff.tzinfo is None:
-            cutoff = cutoff.replace(tzinfo=timezone.utc)
-        if now > cutoff:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=Messages.ASSIGNMENT_CLOSED_FOR_SUBMISSIONS,
-            )
-
-    due = assignment.due_at
-    if due.tzinfo is None:
-        due = due.replace(tzinfo=timezone.utc)
 
     submission.status = SubmissionStatus.submitted
     submission.submitted_at = now
-    submission.is_late = now > due
+    submission.is_late = now > _as_utc(assignment.due_at)
     db.add(submission)
     await db.flush()
 
@@ -575,6 +686,7 @@ async def turn_in_assignment(
 
 @router.get("/{id}/my-submission", response_model=AssignmentSubmissionResponse)
 async def get_my_submission(
+    background_tasks: BackgroundTasks,
     assignment: Assignment = Depends(get_accessible_assignment),
     student: Student = Depends(get_current_student),
     db: AsyncSession = Depends(get_db),
@@ -584,6 +696,25 @@ async def get_my_submission(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
         )
+
+    if submission.status == SubmissionStatus.submitted:
+        evaluation = await db.scalar(
+            select(Evaluation).where(Evaluation.assignment_submission_id == submission.id)
+        )
+        submitted_at = submission.submitted_at
+        if evaluation is None:
+            now = datetime.now(timezone.utc)
+            if submitted_at is not None and submitted_at.tzinfo is None:
+                submitted_at = submitted_at.replace(tzinfo=timezone.utc)
+            if submitted_at is None or now - submitted_at > timedelta(seconds=60):
+                submission.submitted_at = now
+                db.add(submission)
+                await db.flush()
+                background_tasks.add_task(
+                    ai_service.evaluate_assignment_submission,
+                    submission.id,
+                )
+
     return _submission_response(submission)
 
 
@@ -650,6 +781,51 @@ async def get_assignment_submission(
         .execution_options(populate_existing=True)
     )
     return _submission_response(loaded)
+
+
+@router.get("/submissions/{sid}/evaluation", response_model=AssignmentEvaluationResponse)
+async def get_assignment_submission_evaluation(
+    background_tasks: BackgroundTasks,
+    submission: AssignmentSubmission = Depends(get_accessible_assignment_submission),
+    db: AsyncSession = Depends(get_db),
+):
+    evaluation = await db.scalar(
+        select(Evaluation)
+        .where(Evaluation.assignment_submission_id == submission.id)
+        .options(selectinload(Evaluation.criterion_scores))
+        .order_by(Evaluation.evaluated_at.desc())
+    )
+    if evaluation is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET)
+
+    if not evaluation.is_overridden:
+        scores = await db.execute(
+            select(CriterionScore.feedback).where(CriterionScore.evaluation_id == evaluation.id)
+        )
+        feedbacks = [feedback or "" for feedback in scores.scalars().all()]
+        lacks_line_feedback = bool(feedbacks) and not any(
+            "Line " in feedback or "Section" in feedback
+            for feedback in feedbacks
+        )
+        if lacks_line_feedback:
+            stale_scores = await db.execute(
+                select(CriterionScore).where(CriterionScore.evaluation_id == evaluation.id)
+            )
+            for score in stale_scores.scalars().all():
+                await db.delete(score)
+            await db.delete(evaluation)
+            submission.status = SubmissionStatus.submitted
+            submission.raw_score = None
+            submission.total_score = None
+            submission.submitted_at = datetime.now(timezone.utc)
+            db.add(submission)
+            await db.flush()
+            background_tasks.add_task(
+                ai_service.evaluate_assignment_submission,
+                submission.id,
+            )
+
+    return evaluation
 
 
 @router.get("/submissions/{sid}/document")
@@ -752,10 +928,6 @@ async def regrade_assignment_submission(
         )
     await _assert_owns_submission(submission, current_user, db)
 
-    if submission.status == SubmissionStatus.evaluated:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.ALREADY_GRADED
-        )
     if submission.status == SubmissionStatus.in_progress:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.NOT_SUBMITTED_YET
