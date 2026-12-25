@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
 @import "tailwindcss";
-
+@import url('https://fonts.googleapis.com/css2?family=Lexend+Deca:wght@400;500;600&family=Noto+Sans:wght@400;500;600&display=swap');
 
 @theme {
   --color-primary: #4A90E2;
@@ -22,6 +22,12 @@
   --color-danger-bg: #FFF5F5;
   --color-warning: #D69E2E;
   --color-warning-bg: #FFFFF0;
+  --color-background: #f6f7fb;
+--color-foreground: #1e2a3a;
+--color-card: #ffffff;
+--color-secondary: #e8eef8;
+--color-secondary-foreground: #243044;
+--color-muted-foreground: #6b7280;
 }
 
 :root {
@@ -46,12 +52,18 @@
   --warning-bg: #FFFFF0;
 }
 
-* {
+/* {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
 }
+**/
 
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+}
 body {
   font-family: 'Inter', sans-serif;
   background: var(--bg-main);
@@ -59,6 +71,16 @@ body {
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 input, select, textarea, button {
@@ -146,4 +168,20 @@ a {
 /* Continuous rotation for lucide Loader2 icons. */
 .spin {
   animation: spin 0.9s linear infinite;
+}
+
+@layer components {
+  .plixor-heading {
+    font-family: "Lexend Deca", sans-serif;
+    font-weight: 400;
+    color: #636363;
+    font-synthesis-weight: none;
+  }
+
+  .plixor-heading-inverse {
+    font-family: "Lexend Deca", sans-serif;
+    font-weight: 400;
+    color: #ffffff;
+    font-synthesis-weight: none;
+  }
 }

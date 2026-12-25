@@ -16,7 +16,7 @@ from core.dependencies import (
     require_teacher,
 )
 from models.models import Exam, Question, MCQOption, RubricCriterion, Student, Submission, User
-from models.enums import UserRole, ExamStatus, QuestionType, SubmissionStatus
+from models.enums import UserRole, ExamType, ExamStatus, QuestionType, SubmissionStatus
 from schemas.schemas import (
     ExamCreate,
     ExamResponse,
@@ -99,15 +99,23 @@ async def validate_exam_is_publishable(exam: Exam, db: AsyncSession) -> None:
 @router.get("", response_model=List[ExamResponse])
 async def get_exams(current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     if current_user.role == UserRole.admin:
-        query = select(Exam)
+        query = select(Exam).where(Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]))
     elif current_user.role == UserRole.teacher:
-        query = select(Exam).where(Exam.teacher_id == current_user.id)
+        query = select(Exam).where(
+            Exam.teacher_id == current_user.id,
+            Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
+        )
     else:
         student_result = await db.execute(select(Student).where(Student.user_id == current_user.id))
         student = student_result.scalar_one_or_none()
         if not student:
             return []
-        query = select(Exam).where(Exam.section_id == student.section_id, Exam.status != ExamStatus.draft)
+        query = select(Exam).where(
+            Exam.section_id == student.section_id,
+            Exam.status != ExamStatus.draft,
+            Exam.archived_at.is_(None),
+            Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
+        )
 
     result = await db.execute(query)
     return list(result.scalars().all())
@@ -134,6 +142,8 @@ async def create_exam(
     )
     db.add(exam)
     await db.flush()
+    await db.commit()
+    await db.refresh(exam)
     return exam
 
 
@@ -144,11 +154,18 @@ async def get_available_exams(
 ):
     now = datetime.now(timezone.utc)
     result = await db.execute(
-        select(Exam).where(
+        select(Exam)
+        .outerjoin(
+            Submission,
+            (Submission.exam_id == Exam.id) & (Submission.student_id == student.id),
+        )
+        .where(
             Exam.section_id == student.section_id,
             Exam.status == ExamStatus.active,
-            Exam.start_time <= now,
+            Exam.archived_at.is_(None),
+            Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
             Exam.end_time >= now,
+            Submission.id.is_(None),
         )
     )
     return list(result.scalars().all())
@@ -176,6 +193,8 @@ async def update_exam(
     exam.is_randomized = exam_in.is_randomized
     db.add(exam)
     await db.flush()
+    await db.commit()
+    await db.refresh(exam)
     return exam
 
 
@@ -184,8 +203,13 @@ async def delete_exam(
     exam: Exam = Depends(get_owned_exam),
     db: AsyncSession = Depends(get_db),
 ):
-    await db.delete(exam)
+    if exam.archived_at is None:
+        exam.archived_at = datetime.now(timezone.utc)
+        if exam.status == ExamStatus.active:
+            exam.end_time = exam.archived_at
+        db.add(exam)
     await db.flush()
+    await db.commit()
 
 
 @router.get("/{id}/questions", response_model=List[QuestionResponse])
@@ -283,6 +307,7 @@ async def add_question(
             db.add(rubric)
 
     await db.flush()
+    await db.commit()
     q_res = await db.execute(
         select(Question)
         .where(Question.id == question.id)
@@ -334,6 +359,7 @@ async def generate_questions_ai(
         saved_questions.append(question)
 
     await db.flush()
+    await db.commit()
     ids = [sq.id for sq in saved_questions]
     if not ids:
         return []
@@ -401,6 +427,7 @@ async def update_question(
 
     db.add(question)
     await db.flush()
+    await db.commit()
     q_res = await db.execute(
         select(Question)
         .where(Question.id == question.id)
@@ -423,6 +450,7 @@ async def delete_question(
 
     await db.delete(question)
     await db.flush()
+    await db.commit()
 
 
 @router.post("/{id}/questions/{qid}/generate-rubric", response_model=List[RubricCriterionResponse])
@@ -469,6 +497,7 @@ async def generate_rubric_ai(
         saved_rubrics.append(rubric)
 
     await db.flush()
+    await db.commit()
     return saved_rubrics
 
 
@@ -481,4 +510,6 @@ async def publish_exam(
     exam.status = ExamStatus.active
     db.add(exam)
     await db.flush()
+    await db.commit()
+    await db.refresh(exam)
     return exam

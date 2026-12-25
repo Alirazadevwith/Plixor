@@ -1,48 +1,30 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import api from "../api/api";
-import { FileText, Users, ClipboardList, CheckCircle2, TrendingUp } from "lucide-react";
-import { useApp } from "../hooks/useApp";
+import { formatDateTime } from "../lib/dates";
+import { FileText, Users, ChevronRight, Pencil, BarChart3, TrendingUp, ArrowRight } from "lucide-react";
+import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 
-const StatCard = ({ label, value, loading, color, Icon }) => (
+const examStatusStyles = {
+  draft: { background: "#FFFFF0", color: "#D69E2E", label: "Draft" },
+  active: { background: "#EBF4FF", color: "#4A90E2", label: "Active" },
+  completed: { background: "#F0FFF4", color: "#38A169", label: "Completed" },
+  evaluated: { background: "#F0FFF4", color: "#38A169", label: "Evaluated" },
+};
+
+const StatValue = ({ label, value, loading, first = false, centered = false }) => (
   <div style={{
-    background: "#FFFFFF",
-    border: "1px solid #E2E8F0",
-    borderRadius: 8,
-    boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-    padding: "20px 24px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
+    flex: 1,
+    minWidth: 0,
+    paddingLeft: first ? 0 : 16,
+    borderLeft: first ? "none" : "1px solid #E2E8F0",
+    textAlign: centered ? "center" : "left",
   }}>
-    <div>
-      <div style={{
-        fontSize: 12,
-        fontWeight: 600,
-        textTransform: "uppercase",
-        letterSpacing: "0.05em",
-        color: "#718096",
-        marginBottom: 8,
-      }}>
-        {label}
-      </div>
-      <div style={{ fontSize: 28, fontWeight: 700, color: "#1A202C" }}>
-        {loading ? (
-          <div style={{ width: 48, height: 28, borderRadius: 4 }} className="skeleton" />
-        ) : value}
-      </div>
+    <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#718096", lineHeight: 1.4, marginBottom: 5 }}>
+      {label}
     </div>
-    <div style={{
-      width: 48,
-      height: 48,
-      borderRadius: 10,
-      background: color + "15",
-      display: "flex",
-      alignItems: "center",
-      justifyContent: "center",
-      fontSize: 22,
-    }}>
-      <Icon size={22} strokeWidth={2} color={color} />
+    <div style={{ fontSize: 26, lineHeight: 1, fontWeight: 700, color: "#1A202C" }}>
+      {loading ? <div style={{ width: 34, height: 22, borderRadius: 4, margin: centered ? "0 auto" : 0 }} className="skeleton" /> : value}
     </div>
   </div>
 );
@@ -64,173 +46,189 @@ const TeacherDashboard = () => {
       const res = await api.get("/exams");
       return res.data;
     },
+    refetchInterval: 15000,
   });
 
+  const activeCount = exams.filter((e) => e.status === "active").length;
   const pendingCount = exams.filter((e) => e.status === "draft").length;
   const evaluatedCount = exams.filter((e) => e.status === "evaluated").length;
+
+  const { data: evaluationQueue = [], isLoading: queueLoading } = useQuery({
+    queryKey: ["teacher-evaluation-queue", exams.map((exam) => exam.id).join(",")],
+    queryFn: async () => {
+      const response = await api.get("/submissions/queue");
+      return response.data;
+    },
+    enabled: exams.length > 0,
+  });
 
   const recentExams = [...exams]
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
     .slice(0, 5);
 
-  const statusBadge = (status) => {
-    const map = {
-      draft: { bg: "#FFFFF0", color: "#D69E2E", label: "Draft" },
-      active: { bg: "#EBF4FF", color: "#4A90E2", label: "Active" },
-      completed: { bg: "#F0FFF4", color: "#38A169", label: "Completed" },
-      evaluated: { bg: "#F0FFF4", color: "#38A169", label: "Evaluated" },
-    };
-    const s = map[status] || map.draft;
-    return (
-      <span style={{
-        padding: "3px 10px",
-        borderRadius: 12,
-        fontSize: 11,
-        fontWeight: 600,
-        background: s.bg,
-        color: s.color,
-      }}>
-        {s.label}
-      </span>
-    );
-  };
-
   return (
     <>
       <div style={{
         display: "grid",
-        gridTemplateColumns: "repeat(auto-fill, minmax(220px, 1fr))",
-        gap: 20,
+        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
+        gap: 1,
+        background: "#E2E8F0",
+        border: "1px solid #E2E8F0",
+        borderRadius: 8,
+        overflow: "hidden",
+        boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
         marginBottom: 28,
       }}>
-        <StatCard label="Total Exams" value={exams.length} loading={examsLoading} color="#4A90E2" Icon={FileText} />
-        <StatCard label="Active Sections" value={sections.length} loading={sectionsLoading} color="#8B5CF6" Icon={Users} />
-        <StatCard label="Pending Drafts" value={pendingCount} loading={examsLoading} color="#D69E2E" Icon={ClipboardList} />
-        <StatCard label="Evaluated" value={evaluatedCount} loading={examsLoading} color="#38A169" Icon={CheckCircle2} />
+        <section style={{ padding: "17px 20px", background: "#FFFFFF" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, color: "#2F67D8" }}>
+            <FileText size={17} />
+            <h3 style={{ margin: 0, color: "#1A202C", fontSize: 12, fontWeight: 700 }}>Exams</h3>
+          </div>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            <StatValue label="Active" value={activeCount} loading={examsLoading} first />
+            <StatValue label="Drafts" value={pendingCount} loading={examsLoading} />
+            <StatValue label="Evaluated" value={evaluatedCount} loading={examsLoading} />
+          </div>
+        </section>
+        <section style={{ padding: "17px 20px", background: "#FFFFFF" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, color: "#8B5CF6" }}>
+            <Users size={17} />
+            <h3 style={{ margin: 0, color: "#1A202C", fontSize: 12, fontWeight: 700 }}>Sections</h3>
+          </div>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "0 12px 6px" }}>
+            <StatValue label="Active sections" value={sections.length} loading={sectionsLoading} first centered />
+          </div>
+        </section>
       </div>
 
       <div style={{
-        display: "grid",
-        gridTemplateColumns: "2fr 1fr",
-        gap: 24,
+        background: "#FFFFFF",
+        border: "1px solid #E2E8F0",
+        borderRadius: 10,
+        boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
+        overflow: "hidden",
+        marginBottom: 28,
       }}>
-        <div style={{
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-          padding: "20px 24px",
-        }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, color: "#1A202C", marginBottom: 16 }}>
-            Recent Exams
-          </h3>
-          {examsLoading ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              {[1, 2, 3].map((i) => (
-                <div key={i} style={{ height: 44, borderRadius: 6 }} className="skeleton" />
-              ))}
-            </div>
-          ) : recentExams.length > 0 ? (
+        <div style={{ padding: "24px 28px", borderBottom: "1px solid #E2E8F0" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <h3 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", margin: 0 }}>Evaluation queue</h3>
+            <Link to="/results" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#4A90E2", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
+              View submissions <ChevronRight size={16} />
+            </Link>
+          </div>
+          <p style={{ margin: "8px 0 0", color: "#718096", fontSize: 14 }}>Answer sheets waiting for your review</p>
+        </div>
+
+        {queueLoading ? (
+          <div style={{ padding: 28 }}><div className="skeleton" style={{ height: 120, borderRadius: 8 }} /></div>
+        ) : evaluationQueue.length > 0 ? (
+          <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
-                  {["Title", "Subject", "Type", "Status"].map((h) => (
-                    <th key={h} style={{
-                      textAlign: "left",
-                      padding: "8px 12px",
-                      fontSize: 11,
-                      fontWeight: 600,
-                      textTransform: "uppercase",
-                      letterSpacing: "0.05em",
-                      color: "#718096",
-                      background: "#F7F8FC",
-                      borderBottom: "1px solid #E2E8F0",
-                    }}>
-                      {h}
-                    </th>
+                  {["Student", "Assessment", "Submitted", "Status", ""].map((heading) => (
+                    <th key={heading} style={{ textAlign: "left", padding: "14px 28px", fontSize: 12, fontWeight: 700, color: "#1A202C", borderBottom: "1px solid #E2E8F0", background: "#FFFFFF" }}>{heading}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {recentExams.map((exam) => (
-                  <tr
-                    key={exam.id}
-                    style={{ cursor: "pointer", transition: "background 0.15s" }}
-                    onMouseEnter={(e) => e.currentTarget.style.background = "#F7F8FC"}
-                    onMouseLeave={(e) => e.currentTarget.style.background = "transparent"}
-                    onClick={() => navigate("/exams")}
-                  >
-                    <td style={{ padding: "10px 12px", fontSize: 14, fontWeight: 500, color: "#1A202C", borderBottom: "1px solid #E2E8F0" }}>
-                      {exam.title}
+                {evaluationQueue.slice(0, 5).map((submission) => (
+                  <tr key={submission.id}>
+                    <td style={{ padding: "14px 28px", fontSize: 14, fontWeight: 600, color: "#1A202C", borderBottom: "1px solid #E2E8F0" }}>{submission.student?.user?.full_name || "Student"}</td>
+                    <td style={{ padding: "14px 28px", fontSize: 13, color: "#718096", borderBottom: "1px solid #E2E8F0" }}>{submission.exam?.title}</td>
+                    <td style={{ padding: "14px 28px", fontSize: 13, color: "#1A202C", borderBottom: "1px solid #E2E8F0" }}>{submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString() : "—"}</td>
+                    <td style={{ padding: "14px 28px", borderBottom: "1px solid #E2E8F0" }}>
+                      <SubmissionStatusBadge status={submission.status} />
                     </td>
-                    <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
-                      {exam.subject}
-                    </td>
-                    <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0", textTransform: "capitalize" }}>
-                      {exam.exam_type}
-                    </td>
-                    <td style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0" }}>
-                      {statusBadge(exam.status)}
+                    <td style={{ padding: "14px 28px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
+                      <button type="button" onClick={() => navigate(`/results/${submission.exam_id}?submission=${submission.id}`)} style={{ border: 0, borderRadius: 6, background: "#EBF4FF", color: "#4A90E2", padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Review</button>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          ) : (
-            <div style={{ textAlign: "center", padding: "32px 0", color: "#718096", fontSize: 14 }}>
-              No exams created yet. Get started by creating your first exam.
-            </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div style={{ minHeight: 150, display: "flex", alignItems: "center", justifyContent: "center", color: "#718096", fontSize: 14 }}>No submissions waiting for review.</div>
+        )}
+      </div>
 
-        <div style={{
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-          padding: "20px 24px",
-          display: "flex",
-          flexDirection: "column",
-          gap: 12,
-        }}>
-          <h3 style={{ fontSize: 16, fontWeight: 600, color: "#1A202C", marginBottom: 4 }}>
-            Quick Actions
-          </h3>
-          {[
-            { label: "Create New Exam", Icon: FileText, path: "/exams" },
-            { label: "Add Section", Icon: Users, path: "/sections" },
-            { label: "View Results", Icon: TrendingUp, path: "/results" },
-          ].map((action) => (
-            <Link
-              key={action.label}
-              to={action.path}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 12,
-                padding: "12px 14px",
-                borderRadius: 6,
-                border: "1px solid #E2E8F0",
-                textDecoration: "none",
-                fontSize: 14,
-                fontWeight: 500,
-                color: "#1A202C",
-                transition: "all 0.2s",
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = "#4A90E2";
-                e.currentTarget.style.background = "#EBF4FF";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = "#E2E8F0";
-                e.currentTarget.style.background = "transparent";
-              }}
-            >
-              <action.Icon size={18} strokeWidth={2} />
-              {action.label}
-            </Link>
-          ))}
+      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "16px 20px", borderBottom: "1px solid #E2E8F0" }}>
+          <div>
+            <h3 style={{ fontSize: 16, fontWeight: 700, color: "#1A202C", margin: 0 }}>Exams</h3>
+            <p style={{ margin: "4px 0 0", color: "#718096", fontSize: 12 }}>Recently created assessments</p>
+          </div>
+          <Link to="/exams" style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#2F67D8", fontSize: 12, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>All exams <ChevronRight size={15} /></Link>
         </div>
+        {examsLoading ? (
+          <div style={{ padding: "12px 20px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
+                {[0, 1].map((item) => <div key={item} className="skeleton" style={{ height: 238, borderRadius: 8 }} />)}
+              </div>
+          </div>
+        ) : recentExams.length > 0 ? (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12, padding: "16px 20px" }}>
+              {recentExams.slice(0, 2).map((exam) => {
+                const statusStyle = examStatusStyles[exam.status] || examStatusStyles.draft;
+                return (
+                  <article
+                    key={exam.id}
+                    style={{ minWidth: 0, minHeight: 238, padding: 16, border: "1px solid #E2E8F0", borderRadius: 8, background: "#FFFFFF", display: "flex", flexDirection: "column", justifyContent: "space-between", transition: "box-shadow 0.2s, border-color 0.2s" }}
+                    onMouseEnter={(event) => { event.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.07)"; event.currentTarget.style.borderColor = "#CBD5E1"; }}
+                    onMouseLeave={(event) => { event.currentTarget.style.boxShadow = "none"; event.currentTarget.style.borderColor = "#E2E8F0"; }}
+                  >
+                    <div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+                        <span style={{ padding: "3px 9px", borderRadius: 12, fontSize: 10, fontWeight: 600, background: statusStyle.background, color: statusStyle.color }}>{statusStyle.label}</span>
+                        <span style={{ fontSize: 10, fontWeight: 600, color: "#718096", textTransform: "uppercase" }}>{exam.exam_type}</span>
+                      </div>
+                      <Link to="/exams" style={{ display: "block", color: "#1A202C", fontSize: 16, fontWeight: 700, textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{exam.title}</Link>
+                      <p style={{ margin: "4px 0 14px", color: "#718096", fontSize: 12 }}>{exam.subject}</p>
+                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, borderTop: "1px solid #E2E8F0", paddingTop: 12 }}>
+                        <div>
+                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Duration</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1A202C" }}>{exam.duration_minutes} min</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Marks</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1A202C" }}>{exam.total_marks}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Starts</div>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.start_time)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Ends</div>
+                          <div style={{ fontSize: 12, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.end_time)}</div>
+                        </div>
+                      </div>
+                    </div>
+                    {exam.status === "draft" ? (
+                      <Link to="/exams" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginTop: 14, padding: "9px 10px", border: "1px solid #D5E4F7", borderRadius: 6, color: "#2F67D8", fontSize: 11, fontWeight: 600, textDecoration: "none" }}>
+                        <Pencil size={13} /> Build Questions <ArrowRight size={13} />
+                      </Link>
+                    ) : (
+                      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+                        <Link to={`/results/${exam.id}`} style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "9px 6px", border: "1px solid #D5E4F7", borderRadius: 6, color: "#2F67D8", fontSize: 10, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
+                          <BarChart3 size={13} /> Submissions
+                        </Link>
+                        <Link to={`/analytics/${exam.id}`} style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "9px 6px", border: "1px solid #E7DDF8", borderRadius: 6, color: "#7650B5", fontSize: 10, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
+                          <TrendingUp size={13} /> Analytics
+                        </Link>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+          </div>
+        ) : (
+          <div style={{ minHeight: 112, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: "#718096", fontSize: 13 }}>
+            <FileText size={18} color="#8A9AB0" />
+            <span>No exams created yet.</span>
+            <Link to="/exams" style={{ color: "#2F67D8", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>Create exam</Link>
+          </div>
+        )}
       </div>
     </>
   );

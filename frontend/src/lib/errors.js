@@ -14,9 +14,18 @@ export function friendlyError(error, fallback = GENERIC) {
   // No response at all: the request never reached the server.
   if (!error.response) {
     if (error.code === "ECONNABORTED") {
-      return "That took too long to respond. Please check your connection and try again.";
+      return "Request timed out. Check your connection and try again.";
     }
-    return "You appear to be offline. Check your connection and try again.";
+    const apiBaseUrl = error.config?.baseURL;
+    if (apiBaseUrl) {
+      try {
+        const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
+        return `Could not reach the API server at ${apiOrigin}. Check the backend and CORS settings.`;
+      } catch {
+        return "Could not reach the API server. Check the backend URL and CORS settings.";
+      }
+    }
+    return "Could not reach the server. Check your connection and try again.";
   }
 
   const { status, data } = error.response;
@@ -26,20 +35,27 @@ export function friendlyError(error, fallback = GENERIC) {
     return data.detail;
   }
 
+  if (Array.isArray(data?.detail) && data.detail.length > 0) {
+    const first = data.detail[0];
+    if (typeof first?.msg === "string" && first.msg.trim()) {
+      return first.msg.replace(/^Value error,\s*/i, "");
+    }
+  }
+
   switch (status) {
     case 401:
       return "Your session has ended. Please sign in again.";
     case 403:
       return "You do not have permission to do this.";
     case 404:
-      return "That is no longer available.";
+      return "This item is no longer available.";
     case 413:
-      return "That file is too large.";
+      return "File is too large.";
     case 429:
       return "Too many requests. Please wait a moment and try again.";
     default:
       return status >= 500
-        ? "Something went wrong at our end. Please try again shortly."
+        ? "Something went wrong. Please try again shortly."
         : fallback;
   }
 }

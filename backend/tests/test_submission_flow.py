@@ -39,6 +39,38 @@ async def test_submitting_marks_only_that_submission(db, client, make_submission
     assert sub.submitted_at is not None
 
 
+async def test_submitted_exam_is_removed_from_available_exams(
+    client, make_exam, make_student, make_submission
+):
+    student = await make_student()
+    exam = await make_exam(section=student.section, status=ExamStatus.active)
+    await make_submission(exam=exam, student=student, status=SubmissionStatus.submitted)
+
+    res = await client.get("/api/exams/student/available", headers=auth_headers(student.user))
+    assert res.status_code == 200
+    assert not any(row["id"] == str(exam.id) for row in res.json())
+
+
+async def test_upcoming_exam_is_available_for_the_lobby(
+    client, make_exam, make_student
+):
+    from datetime import datetime, timedelta, timezone
+
+    student = await make_student()
+    now = datetime.now(timezone.utc)
+    exam = await make_exam(
+        section=student.section,
+        status=ExamStatus.active,
+        start_time=now + timedelta(minutes=5),
+        end_time=now + timedelta(hours=1),
+    )
+
+    res = await client.get("/api/exams/student/available", headers=auth_headers(student.user))
+
+    assert res.status_code == 200
+    assert any(row["id"] == str(exam.id) for row in res.json())
+
+
 async def test_evaluating_twice_creates_one_evaluation(db, make_submission, make_question):
     sub = await make_submission(status=SubmissionStatus.submitted)
     await make_question(exam=sub.exam)

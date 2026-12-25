@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from models.enums import ExamStatus, QuestionType, SubmissionStatus
-from models.models import Evaluation, RubricCriterion, Submission
+from models.models import Evaluation, Exam, RubricCriterion, Submission
 from services.ai_service import ai_service
 from tests.conftest import auth_headers
 
@@ -44,6 +44,58 @@ async def test_grading_twice_still_leaves_one_evaluation(db, make_submission, ma
         select(func.count(Evaluation.id)).where(Evaluation.submission_id == sub.id)
     )
     assert count == 1
+
+
+async def test_teacher_can_manually_grade_submitted_work_without_ai_result(
+    db, client, make_submission
+):
+    sub = await make_submission(status=SubmissionStatus.submitted)
+    sub.exam.status = ExamStatus.completed
+    await db.flush()
+
+    res = await client.post(
+        f"/api/submissions/{sub.id}/override",
+        json={"total_score": 7.5, "override_reason": "Reviewed by teacher"},
+        headers=auth_headers(sub.exam.teacher),
+    )
+
+    assert res.status_code == 200
+    assert res.json()["total_score"] == 7.5
+    evaluation = await db.scalar(
+        select(Evaluation).where(Evaluation.submission_id == sub.id)
+    )
+    assert evaluation is not None
+    assert evaluation.is_overridden is True
+    assert evaluation.override_reason == "Reviewed by teacher"
+    await db.refresh(sub)
+    assert sub.status == SubmissionStatus.evaluated
+    assert sub.total_score == 7.5
+    exam = await db.get(Exam, sub.exam_id)
+    assert exam.status == ExamStatus.evaluated
+
+
+async def test_manual_grade_rejects_score_above_exam_total(client, make_submission):
+    sub = await make_submission(status=SubmissionStatus.submitted)
+
+    res = await client.post(
+        f"/api/submissions/{sub.id}/override",
+        json={"total_score": sub.exam.total_marks + 1, "override_reason": "Reviewed"},
+        headers=auth_headers(sub.exam.teacher),
+    )
+
+    assert res.status_code == 400
+
+
+async def test_manual_grade_rejects_submission_still_in_progress(client, make_submission):
+    sub = await make_submission(status=SubmissionStatus.in_progress)
+
+    res = await client.post(
+        f"/api/submissions/{sub.id}/override",
+        json={"total_score": 5, "override_reason": "Reviewed"},
+        headers=auth_headers(sub.exam.teacher),
+    )
+
+    assert res.status_code == 400
 
 
 # --- a subjective question with no rubric must not silently score 0 ---

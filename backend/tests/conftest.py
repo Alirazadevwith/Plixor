@@ -23,19 +23,25 @@ os.environ.setdefault("SECRET_KEY", "test-secret-key-at-least-32-characters-long
 os.environ.setdefault("GROQ_API_KEY", "test-groq-key")
 os.environ.setdefault("ENVIRONMENT", "development")
 
+from core.config import settings  # noqa: E402
 from core.database import Base, get_db  # noqa: E402
 from core.security import create_access_token, hash_password  # noqa: E402
 from main import app  # noqa: E402
 from models.enums import (  # noqa: E402
+    AssignmentStatus,
     BloomLevel,
     Difficulty,
     ExamStatus,
     ExamType,
+    ExtractionStatus,
     QuestionType,
     SubmissionStatus,
     UserRole,
 )
 from models.models import (  # noqa: E402
+    AnswerAttachment,
+    Assignment,
+    AssignmentSubmission,
     Exam,
     MCQOption,
     Question,
@@ -305,5 +311,126 @@ def make_answer(db):
         db.add(answer)
         await db.flush()
         return answer
+
+    return _make
+
+
+@pytest.fixture
+def make_assignment(db, make_teacher, make_section):
+    async def _make(
+        teacher: User | None = None,
+        section: Section | None = None,
+        status: AssignmentStatus = AssignmentStatus.active,
+        **kw,
+    ) -> Assignment:
+        if section is not None and teacher is None:
+            teacher = await db.get(User, section.teacher_id)
+        teacher = teacher or await make_teacher()
+        section = section or await make_section(teacher=teacher)
+        now = datetime.now(timezone.utc)
+        total_marks = kw.get("total_marks", 10.0)
+        assignment = Assignment(
+            title=kw.get("title", "Essay 1"),
+            instructions=kw.get("instructions", "Explain photosynthesis."),
+            model_answer=kw.get("model_answer", "Plants convert light into glucose."),
+            total_marks=total_marks,
+            section_id=section.id,
+            teacher_id=teacher.id,
+            due_at=kw.get("due_at", now + timedelta(days=7)),
+            cutoff_at=kw.get("cutoff_at"),
+            status=status,
+        )
+        db.add(assignment)
+        await db.flush()
+
+        criteria_specs = kw.get("criteria")
+        if criteria_specs is None:
+            criteria_specs = [
+                {
+                    "criterion_name": "Accuracy",
+                    "description": "Accuracy of the answer",
+                    "keywords": "photosynthesis,glucose",
+                },
+                {
+                    "criterion_name": "Completeness",
+                    "description": "Completeness of the answer",
+                    "keywords": "light,chlorophyll",
+                },
+            ]
+        criteria_marks = kw.get("criteria_marks")
+        if criteria_marks is None:
+            n = len(criteria_specs) or 1
+            criteria_marks = [total_marks / n] * len(criteria_specs)
+
+        criteria = []
+        for spec, marks in zip(criteria_specs, criteria_marks):
+            criterion = RubricCriterion(
+                assignment_id=assignment.id,
+                marks=marks,
+                weight=1.0 / len(criteria_specs),
+                **spec,
+            )
+            db.add(criterion)
+            criteria.append(criterion)
+
+        await db.flush()
+        await db.refresh(assignment, attribute_names=["criteria"])
+        assignment.teacher = teacher
+        assignment.section = section
+        return assignment
+
+    return _make
+
+
+@pytest.fixture
+def make_assignment_submission(db, make_assignment, make_student):
+    async def _make(
+        assignment: Assignment | None = None,
+        student: Student | None = None,
+        status: SubmissionStatus = SubmissionStatus.in_progress,
+        with_document: bool = False,
+        **kw,
+    ) -> AssignmentSubmission:
+        assignment = assignment or await make_assignment()
+        student = student or await make_student(section=assignment.section)
+        submission = AssignmentSubmission(
+            assignment_id=assignment.id,
+            student_id=student.id,
+            status=status,
+            submitted_at=kw.get("submitted_at"),
+            raw_score=kw.get("raw_score"),
+            total_score=kw.get("total_score"),
+            is_late=kw.get("is_late", False),
+        )
+        db.add(submission)
+        await db.flush()
+
+        if with_document:
+            keywords = [
+                keyword.strip()
+                for criterion in assignment.criteria
+                for keyword in criterion.keywords.split(",")
+                if keyword.strip()
+            ] or ["photosynthesis", "glucose", "light", "chlorophyll"]
+            min_words = settings.MIN_SUBMISSION_WORDS + 10
+            filler = ["detail"] * max(min_words - len(keywords), 0)
+            text = " ".join(keywords + filler)
+            db.add(AnswerAttachment(
+                assignment_submission_id=submission.id,
+                filename=kw.get("filename", "submission.txt"),
+                content_type=kw.get("content_type", "text/plain"),
+                size_bytes=kw.get("size_bytes", len(text)),
+                content=kw.get("content", text.encode()),
+                extracted_text=text,
+                extraction_status=kw.get("extraction_status", ExtractionStatus.ok),
+                word_count=kw.get("word_count", len(text.split())),
+                quality_flag=kw.get("quality_flag"),
+            ))
+            await db.flush()
+            await db.refresh(submission, attribute_names=["attachment"])
+
+        submission.assignment = assignment
+        submission.student = student
+        return submission
 
     return _make

@@ -13,10 +13,14 @@ from sqlalchemy import (
     Text,
     Enum as SQLEnum,
     Uuid,
+    CheckConstraint,
+    UniqueConstraint,
+    Index,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship, deferred
 from core.database import Base
 from models.enums import (
+    AssignmentStatus,
     ExtractionStatus,
     UserRole,
     ExamType,
@@ -69,9 +73,122 @@ class Student(Base):
     )
     department: Mapped[str] = mapped_column(String(255), nullable=False)
     semester: Mapped[str] = mapped_column(String(255), nullable=False)
+    temporary_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
 
     user: Mapped["User"] = relationship()
     section: Mapped["Section"] = relationship()
+
+
+class FlashcardDeck(Base):
+    __tablename__ = "flashcard_decks"
+    __table_args__ = (Index("ix_flashcard_decks_student_created", "student_id", "created_at"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    student: Mapped["Student"] = relationship()
+    cards: Mapped[List["Flashcard"]] = relationship(
+        "Flashcard",
+        back_populates="deck",
+        cascade="all, delete-orphan",
+        order_by="Flashcard.order_index",
+    )
+
+
+class Flashcard(Base):
+    __tablename__ = "flashcards"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    deck_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("flashcard_decks.id", ondelete="CASCADE"), nullable=False
+    )
+    question: Mapped[str] = mapped_column(Text, nullable=False)
+    answer: Mapped[str] = mapped_column(Text, nullable=False)
+    order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+
+    deck: Mapped["FlashcardDeck"] = relationship("FlashcardDeck", back_populates="cards")
+
+
+class Assignment(Base):
+    __tablename__ = "assignments"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    title: Mapped[str] = mapped_column(String(255), nullable=False)
+    instructions: Mapped[str] = mapped_column(Text, nullable=False)
+    model_answer: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    total_marks: Mapped[float] = mapped_column(Float, nullable=False)
+    section_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("sections.id", ondelete="CASCADE"), nullable=False
+    )
+    teacher_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cutoff_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[AssignmentStatus] = mapped_column(
+        SQLEnum(AssignmentStatus), default=AssignmentStatus.draft, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    section: Mapped["Section"] = relationship()
+    teacher: Mapped["User"] = relationship()
+    criteria: Mapped[List["RubricCriterion"]] = relationship(
+        "RubricCriterion", back_populates="assignment", cascade="all, delete-orphan"
+    )
+    brief: Mapped[Optional["AnswerAttachment"]] = relationship(
+        "AnswerAttachment",
+        back_populates="assignment",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+
+
+class AssignmentSubmission(Base):
+    __tablename__ = "assignment_submissions"
+    __table_args__ = (
+        UniqueConstraint("assignment_id", "student_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("assignments.id", ondelete="CASCADE"), nullable=False
+    )
+    student_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[SubmissionStatus] = mapped_column(
+        SQLEnum(SubmissionStatus), default=SubmissionStatus.in_progress, nullable=False
+    )
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    raw_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    total_score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    is_late: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+
+    assignment: Mapped["Assignment"] = relationship()
+    student: Mapped["Student"] = relationship()
+    attachment: Mapped[Optional["AnswerAttachment"]] = relationship(
+        "AnswerAttachment",
+        back_populates="assignment_submission",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
+    evaluation: Mapped[Optional["Evaluation"]] = relationship(
+        "Evaluation",
+        back_populates="assignment_submission",
+        cascade="all, delete-orphan",
+        uselist=False,
+    )
 
 
 class Exam(Base):
@@ -94,6 +211,7 @@ class Exam(Base):
         SQLEnum(ExamStatus), default=ExamStatus.draft, nullable=False
     )
     is_randomized: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
@@ -149,9 +267,19 @@ class MCQOption(Base):
 
 class RubricCriterion(Base):
     __tablename__ = "rubric_criteria"
+    __table_args__ = (
+        CheckConstraint(
+            "(question_id IS NOT NULL AND assignment_id IS NULL) OR "
+            "(question_id IS NULL AND assignment_id IS NOT NULL)",
+            name="ck_rubric_criteria_one_parent",
+        ),
+    )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    question_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("questions.id", ondelete="CASCADE"), nullable=False
+    question_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("questions.id", ondelete="CASCADE"), nullable=True
+    )
+    assignment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid, ForeignKey("assignments.id", ondelete="CASCADE"), nullable=True
     )
     criterion_name: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False)
@@ -159,7 +287,8 @@ class RubricCriterion(Base):
     marks: Mapped[float] = mapped_column(Float, nullable=False)
     weight: Mapped[float] = mapped_column(Float, nullable=False)
 
-    question: Mapped["Question"] = relationship("Question", back_populates="rubrics")
+    question: Mapped[Optional["Question"]] = relationship("Question", back_populates="rubrics")
+    assignment: Mapped[Optional["Assignment"]] = relationship("Assignment", back_populates="criteria")
 
 
 class Submission(Base):
@@ -238,12 +367,32 @@ class AnswerAttachment(Base):
     """
 
     __tablename__ = "answer_attachments"
+    __table_args__ = (
+        CheckConstraint(
+            "(CASE WHEN answer_id IS NOT NULL THEN 1 ELSE 0 END + "
+            "CASE WHEN assignment_submission_id IS NOT NULL THEN 1 ELSE 0 END + "
+            "CASE WHEN assignment_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
+            name="ck_answer_attachments_one_parent",
+        ),
+    )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    answer_id: Mapped[uuid.UUID] = mapped_column(
+    answer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid,
         ForeignKey("student_answers.id", ondelete="CASCADE"),
         unique=True,
-        nullable=False,
+        nullable=True,
+    )
+    assignment_submission_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("assignment_submissions.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=True,
+    )
+    assignment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("assignments.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=True,
     )
     filename: Mapped[str] = mapped_column(String(255), nullable=False)
     content_type: Mapped[str] = mapped_column(String(128), nullable=False)
@@ -254,12 +403,20 @@ class AnswerAttachment(Base):
         SQLEnum(ExtractionStatus), nullable=False
     )
     extraction_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    word_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    quality_flag: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
-    answer: Mapped["StudentAnswer"] = relationship(
+    answer: Mapped[Optional["StudentAnswer"]] = relationship(
         "StudentAnswer", back_populates="attachment"
+    )
+    assignment_submission: Mapped[Optional["AssignmentSubmission"]] = relationship(
+        "AssignmentSubmission", back_populates="attachment"
+    )
+    assignment: Mapped[Optional["Assignment"]] = relationship(
+        "Assignment", back_populates="brief"
     )
 
 
@@ -272,12 +429,25 @@ class Evaluation(Base):
     """
 
     __tablename__ = "evaluations"
+    __table_args__ = (
+        CheckConstraint(
+            "(submission_id IS NOT NULL AND assignment_submission_id IS NULL) OR "
+            "(submission_id IS NULL AND assignment_submission_id IS NOT NULL)",
+            name="ck_evaluations_one_parent",
+        ),
+    )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    submission_id: Mapped[uuid.UUID] = mapped_column(
+    submission_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid,
         ForeignKey("submissions.id", ondelete="CASCADE"),
         unique=True,
-        nullable=False,
+        nullable=True,
+    )
+    assignment_submission_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid,
+        ForeignKey("assignment_submissions.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=True,
     )
     # Set when the pipeline could not grade something properly -- a subjective
     # question with no rubric criteria, say. Surfaces to the teacher instead of
@@ -297,7 +467,10 @@ class Evaluation(Base):
     override_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     ragas_metrics: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
-    submission: Mapped["Submission"] = relationship("Submission", back_populates="evaluations")
+    submission: Mapped[Optional["Submission"]] = relationship("Submission", back_populates="evaluations")
+    assignment_submission: Mapped[Optional["AssignmentSubmission"]] = relationship(
+        "AssignmentSubmission", back_populates="evaluation"
+    )
     override_user: Mapped[Optional["User"]] = relationship()
     criterion_scores: Mapped[List["CriterionScore"]] = relationship(
         "CriterionScore", back_populates="evaluation", cascade="all, delete-orphan"
@@ -355,21 +528,3 @@ class CheatingLog(Base):
     warning_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
     submission: Mapped["Submission"] = relationship("Submission", back_populates="cheating_logs")
-
-
-class AuditLog(Base):
-    __tablename__ = "audit_logs"
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
-        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
-    )
-    action: Mapped[str] = mapped_column(String(255), nullable=False)
-    entity_type: Mapped[str] = mapped_column(String(100), nullable=False)
-    entity_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
-    old_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    new_value: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    timestamp: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
-    )
-
-    user: Mapped[Optional["User"]] = relationship()

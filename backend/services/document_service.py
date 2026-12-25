@@ -11,7 +11,10 @@ Content-Type header -- both are attacker-controlled.
 
 import asyncio
 import io
+import json
 import logging
+import re
+import unicodedata
 import zipfile
 from dataclasses import dataclass
 from typing import Optional
@@ -36,6 +39,29 @@ TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.docu
 TYPE_TEXT = "text/plain"
 
 ALLOWED_TYPES = (TYPE_PDF, TYPE_DOCX, TYPE_TEXT)
+DIRECT_MODEL_MIME_TYPES = frozenset({TYPE_PDF})
+
+REPLACEMENT_CHAR = "�"
+
+SMART_CHAR_MAP = {
+    "‘": "'",
+    "’": "'",
+    "‚": "'",
+    "“": '"',
+    "”": '"',
+    "„": '"',
+    "•": "-",
+    "●": "-",
+    "▪": "-",
+}
+
+HYPHEN_LINEBREAK_RE = re.compile(r"(\w)-\n(\w)")
+BLANK_LINE_RUN_RE = re.compile(r"\n{2,}")
+INTRA_LINE_WHITESPACE_RE = re.compile(r"[^\S\n]+")
+
+
+class _EncryptedDocument(Exception):
+    pass
 
 
 @dataclass
@@ -44,6 +70,8 @@ class ExtractionResult:
     text: str = ""
     error: Optional[str] = None
     detected_type: Optional[str] = None
+    word_count: int = 0
+    quality_flag: Optional[str] = None
 
 
 def _detect_type(data: bytes) -> Optional[str]:
@@ -92,18 +120,26 @@ def _extract_pdf(data: bytes) -> str:
     from pypdf import PdfReader
 
     reader = PdfReader(io.BytesIO(data))
+    if reader.is_encrypted:
+        raise _EncryptedDocument()
     pages = reader.pages[: settings.MAX_PDF_PAGES]
     return "\n".join(page.extract_text() or "" for page in pages)
 
 
 def _extract_docx(data: bytes) -> str:
     from docx import Document
+    from docx.table import Table
+    from docx.text.paragraph import Paragraph
 
     document = Document(io.BytesIO(data))
-    blocks = [p.text for p in document.paragraphs]
-    for table in document.tables:
-        for row in table.rows:
-            blocks.extend(cell.text for cell in row.cells)
+    blocks = []
+    for child in document.element.body.iterchildren():
+        if child.tag.endswith("}p"):
+            blocks.append(Paragraph(child, document).text)
+        elif child.tag.endswith("}tbl"):
+            table = Table(child, document)
+            for row in table.rows:
+                blocks.append(" ".join(cell.text for cell in row.cells))
     return "\n".join(blocks)
 
 
@@ -113,6 +149,79 @@ def _extract_sync(data: bytes, media_type: str) -> str:
     if media_type == TYPE_DOCX:
         return _extract_docx(data)
     return data.decode("utf-8", errors="replace")
+
+
+def extract_notebook_text(data: bytes) -> str:
+    notebook = json.loads(data.decode("utf-8"))
+    if not isinstance(notebook, dict):
+        raise ValueError("Invalid notebook document")
+
+    blocks = []
+    for cell in notebook.get("cells", []):
+        if not isinstance(cell, dict):
+            continue
+        cell_type = cell.get("cell_type")
+        source = cell.get("source", [])
+        if isinstance(source, list):
+            source_text = "".join(source)
+        else:
+            source_text = str(source)
+
+        if source_text.strip():
+            label = "Markdown" if cell_type == "markdown" else "Code" if cell_type == "code" else "Notebook"
+            blocks.append(f"[{label} cell]\n{source_text.strip()}")
+
+        if cell_type == "code":
+            for output in cell.get("outputs", []) or []:
+                if not isinstance(output, dict):
+                    continue
+                text = output.get("text")
+                if isinstance(text, list):
+                    text = "".join(text)
+                if isinstance(text, str) and text.strip():
+                    blocks.append(f"[Output]\n{text.strip()}")
+                if isinstance(output.get("data"), dict):
+                    data_outputs = output["data"]
+                    for mime_type in ("text/plain", "text/markdown"):
+                        value = data_outputs.get(mime_type)
+                        if isinstance(value, list):
+                            value = "".join(value)
+                        if isinstance(value, str) and value.strip():
+                            blocks.append(f"[Output]\n{value.strip()}")
+
+    if not blocks:
+        raise ValueError("Notebook contains no readable cells")
+    return "\n\n".join(blocks)
+
+
+def normalize_text(text: str) -> str:
+    text = unicodedata.normalize("NFKC", text)
+    text = HYPHEN_LINEBREAK_RE.sub(r"\1\2", text)
+    for smart, plain in SMART_CHAR_MAP.items():
+        text = text.replace(smart, plain)
+    text = BLANK_LINE_RUN_RE.sub("\n\n", text)
+    text = INTRA_LINE_WHITESPACE_RE.sub(" ", text)
+    return text.strip()
+
+
+def count_words(text: str) -> int:
+    return len(text.split())
+
+
+def assess_quality(text: str) -> Optional[str]:
+    non_space = [ch for ch in text if not ch.isspace()]
+    if not non_space:
+        return None
+    alpha_ratio = sum(1 for ch in non_space if ch.isalpha()) / len(non_space)
+    replacement_ratio = text.count(REPLACEMENT_CHAR) / len(non_space)
+    if (
+        alpha_ratio < settings.MIN_EXTRACTION_ALPHA_RATIO
+        or replacement_ratio > settings.MAX_EXTRACTION_REPLACEMENT_RATIO
+    ):
+        return "junk"
+    if count_words(text) < settings.MIN_RELIABLE_GRADING_WORDS:
+        return "short"
+    return None
 
 
 async def extract_text(filename: str, data: bytes) -> ExtractionResult:
@@ -138,6 +247,36 @@ async def extract_text(filename: str, data: bytes) -> ExtractionResult:
         )
 
     media_type = _detect_type(data)
+    if filename.lower().endswith(".ipynb"):
+        try:
+            text = extract_notebook_text(data)
+            if text:
+                text = normalize_text(text)[: settings.MAX_EXTRACTED_CHARS]
+                word_count = count_words(text)
+                quality_flag = assess_quality(text)
+                if quality_flag == "junk":
+                    return ExtractionResult(
+                        status=ExtractionStatus.low_quality,
+                        text=text,
+                        detected_type=TYPE_TEXT,
+                        word_count=word_count,
+                        quality_flag=quality_flag,
+                    )
+                return ExtractionResult(
+                    status=ExtractionStatus.ok,
+                    text=text,
+                    detected_type=TYPE_TEXT,
+                    word_count=word_count,
+                    quality_flag=quality_flag,
+                )
+        except Exception:
+            logger.exception("Could not extract notebook text from %s", filename)
+            return ExtractionResult(
+                status=ExtractionStatus.failed,
+                error=upload_message(ExtractionStatus.failed.value),
+                detected_type=TYPE_TEXT,
+            )
+
     if media_type not in ALLOWED_TYPES:
         return ExtractionResult(
             status=ExtractionStatus.unsupported,
@@ -157,6 +296,12 @@ async def extract_text(filename: str, data: bytes) -> ExtractionResult:
         return ExtractionResult(
             status=ExtractionStatus.failed,
             error=upload_message(ExtractionStatus.failed.value),
+            detected_type=media_type,
+        )
+    except _EncryptedDocument:
+        return ExtractionResult(
+            status=ExtractionStatus.encrypted,
+            error=upload_message(ExtractionStatus.encrypted.value),
             detected_type=media_type,
         )
     except Exception:
@@ -179,8 +324,24 @@ async def extract_text(filename: str, data: bytes) -> ExtractionResult:
             detected_type=media_type,
         )
 
+    text = normalize_text(text)[: settings.MAX_EXTRACTED_CHARS]
+    word_count = count_words(text)
+    quality_flag = assess_quality(text)
+
+    if quality_flag == "junk":
+        return ExtractionResult(
+            status=ExtractionStatus.low_quality,
+            text=text,
+            error=upload_message(ExtractionStatus.low_quality.value),
+            detected_type=media_type,
+            word_count=word_count,
+            quality_flag=quality_flag,
+        )
+
     return ExtractionResult(
         status=ExtractionStatus.ok,
-        text=text[: settings.MAX_EXTRACTED_CHARS],
+        text=text,
         detected_type=media_type,
+        word_count=word_count,
+        quality_flag=quality_flag,
     )

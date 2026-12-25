@@ -60,6 +60,21 @@ async def test_upload_response_never_leaks_the_extracted_text(
     assert "extracted_text" not in res.json()
 
 
+async def test_short_exam_attachment_is_accepted(client, submission_with_question):
+    sub, question = await submission_with_question()
+
+    res = await client.post(
+        url(sub.id, question.id),
+        files={"file": ("a.txt", b"two words", "text/plain")},
+        headers=auth_headers(sub.student.user),
+    )
+
+    assert res.status_code == 201
+    body = res.json()
+    assert body["extraction_status"] == "ok"
+    assert body["word_count"] == 2
+
+
 async def test_scanned_pdf_upload_reports_no_text(client, submission_with_question):
     sub, question = await submission_with_question()
 

@@ -5,7 +5,7 @@ from core.database import get_db
 from core.messages import Messages
 from core.security import hash_password, verify_password, create_access_token
 from core.dependencies import get_current_user
-from models.models import User
+from models.models import Student, User
 from schemas.schemas import UserRegister, UserLogin, UserResponse, UserUpdate, TokenResponse
 
 router = APIRouter()
@@ -81,8 +81,19 @@ async def update_me(
         current_user.full_name = user_in.full_name
 
     if user_in.password is not None:
+        if not user_in.current_password or not verify_password(user_in.current_password, current_user.password_hash):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Messages.CURRENT_PASSWORD_INCORRECT,
+            )
         current_user.password_hash = hash_password(user_in.password)
+        student_result = await db.execute(select(Student).where(Student.user_id == current_user.id))
+        student = student_result.scalar_one_or_none()
+        if student:
+            student.temporary_password = None
 
     db.add(current_user)
     await db.flush()
+    await db.commit()
+    await db.refresh(current_user)
     return current_user

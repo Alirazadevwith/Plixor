@@ -49,6 +49,27 @@ async def test_overview_reports_zeroes_for_an_exam_with_no_submissions(
     assert row["average_score"] == 0.0
 
 
+async def test_overview_includes_assignment_submissions(
+    db, client, make_teacher, make_assignment, make_assignment_submission
+):
+    teacher = await make_teacher()
+    assignment = await make_assignment(teacher=teacher, total_marks=20.0)
+    submission = await make_assignment_submission(
+        assignment=assignment,
+        status=SubmissionStatus.evaluated,
+    )
+    submission.total_score = 15.0
+    await db.flush()
+
+    res = await client.get("/api/analytics/overview", headers=auth_headers(teacher))
+    assert res.status_code == 200
+    row = next(r for r in res.json() if r["assessment_type"] == "assignment")
+    assert row["title"] == assignment.title
+    assert row["total_submissions"] == 1
+    assert row["evaluated_submissions"] == 1
+    assert row["average_score"] == 15.0
+
+
 async def test_overview_is_closed_to_students(client, make_student):
     student = await make_student()
 

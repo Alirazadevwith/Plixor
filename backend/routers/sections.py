@@ -1,5 +1,6 @@
 import csv
 import io
+import secrets
 import uuid
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
@@ -149,6 +150,7 @@ async def add_student_to_section(
         section_id=section.id,
         department=student_in.department,
         semester=student_in.semester,
+        temporary_password=student_in.password,
     )
     db.add(student)
     await db.flush()
@@ -165,13 +167,41 @@ async def import_students_csv(
     db: AsyncSession = Depends(get_db),
 ):
     contents = await file.read()
-    decoded = contents.decode("utf-8")
-    reader = csv.DictReader(io.StringIO(decoded))
+    try:
+        decoded = contents.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        decoded = contents.decode("cp1252")
+
+    dialect = None
+    if decoded.strip():
+        try:
+            dialect = csv.Sniffer().sniff(decoded[:4096], delimiters=",;\t")
+        except csv.Error:
+            dialect = None
+    reader = csv.DictReader(io.StringIO(decoded), dialect=dialect) if dialect else csv.DictReader(io.StringIO(decoded))
+
+    header_aliases = {
+        "email": "email", "email address": "email", "email_address": "email",
+        "password": "password", "pass": "password",
+        "full_name": "full_name", "fullname": "full_name", "full name": "full_name", "name": "full_name",
+        "roll_number": "roll_number", "roll no": "roll_number", "roll_no": "roll_number", "roll": "roll_number",
+        "department": "department", "dept": "department",
+        "semester": "semester", "sem": "semester",
+    }
+
+    normalized_reader = []
+    for row in reader:
+        normalized = {}
+        for raw_key, value in row.items():
+            key = (raw_key or "").lstrip("\ufeff").strip().lower().replace("-", "_").replace(" ", "_")
+            key = key.replace("__", "_")
+            normalized[header_aliases.get(key, key)] = (value or "").strip()
+        normalized_reader.append(normalized)
 
     imported_count = 0
     errors = []
 
-    for row in reader:
+    for index, row in enumerate(normalized_reader, start=2):
         email = row.get("email")
         password = row.get("password")
         full_name = row.get("full_name")
@@ -179,8 +209,24 @@ async def import_students_csv(
         department = row.get("department")
         semester = row.get("semester")
 
-        if not all([email, password, full_name, roll_number, department, semester]):
-            errors.append(f"Missing fields in row: {row}")
+        missing = [name for name, value in {
+            "email": email,
+            "password": password,
+            "full_name": full_name,
+            "roll_number": roll_number,
+            "department": department,
+            "semester": semester,
+        }.items() if not value]
+        if missing:
+            errors.append(f"Row {index}: missing {', '.join(missing)}")
+            continue
+
+        if len(password) < 6:
+            errors.append(f"Row {index}: password must be at least 6 characters")
+            continue
+
+        if "@" not in email or "." not in email:
+            errors.append(f"Row {index}: invalid email")
             continue
 
         email_check = await db.execute(select(User).where(User.email == email))
@@ -203,12 +249,39 @@ async def import_students_csv(
             section_id=section.id,
             department=department,
             semester=semester,
+            temporary_password=password,
         )
         db.add(student)
         await db.flush()
         imported_count += 1
 
+    await db.commit()
     return {"imported": imported_count, "errors": errors}
+
+
+@router.post("/{id}/students/{sid}/reset-password")
+async def reset_student_temporary_password(
+    sid: uuid.UUID,
+    section: Section = Depends(get_owned_section),
+    db: AsyncSession = Depends(get_db),
+):
+    student_result = await db.execute(
+        select(Student).where(
+            Student.id == sid,
+            Student.section_id == section.id,
+        ).options(selectinload(Student.user))
+    )
+    student = student_result.scalar_one_or_none()
+    if not student:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.STUDENT_NOT_IN_SECTION)
+
+    temporary_password = f"Temp{secrets.token_urlsafe(8)}"
+    student.user.password_hash = hash_password(temporary_password)
+    student.temporary_password = temporary_password
+
+    await db.commit()
+    await db.refresh(student)
+    return {"temporary_password": temporary_password}
 
 
 @router.delete("/{id}/students/{sid}", status_code=status.HTTP_204_NO_CONTENT)

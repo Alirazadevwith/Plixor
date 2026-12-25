@@ -3,7 +3,9 @@
 from typing import Optional
 
 from models.enums import ExtractionStatus
-from models.models import StudentAnswer
+from models.models import AssignmentSubmission, StudentAnswer
+
+GRADEABLE_STATUSES = frozenset({ExtractionStatus.ok, ExtractionStatus.low_quality})
 
 
 def resolve_effective_answer(answer: Optional[StudentAnswer]) -> str:
@@ -27,9 +29,20 @@ def resolve_effective_answer(answer: Optional[StudentAnswer]) -> str:
         parts.append(typed)
 
     attachment = answer.attachment
-    if attachment is not None and attachment.extraction_status == ExtractionStatus.ok:
+    if attachment is not None and attachment.extraction_status in GRADEABLE_STATUSES:
         extracted = (attachment.extracted_text or "").strip()
         if extracted:
             parts.append(extracted)
 
     return "\n\n".join(parts)
+
+
+def resolve_assignment_answer(submission: Optional[AssignmentSubmission]) -> str:
+    if submission is None:
+        return ""
+
+    attachment = submission.attachment
+    if attachment is None or attachment.extraction_status not in GRADEABLE_STATUSES:
+        return ""
+
+    return (attachment.extracted_text or "").strip()

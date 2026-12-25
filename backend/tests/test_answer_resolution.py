@@ -38,6 +38,16 @@ def test_failed_extraction_contributes_nothing():
     assert resolve_effective_answer(a) == "note"
 
 
+def test_low_quality_attachment_still_contributes():
+    a = answer(text="note", extracted="essay body", status=ExtractionStatus.low_quality)
+    assert resolve_effective_answer(a) == "note\n\nessay body"
+
+
+def test_insufficient_text_contributes_nothing():
+    a = answer(text="", extracted="two words", status=ExtractionStatus.insufficient_text)
+    assert resolve_effective_answer(a) == ""
+
+
 def test_no_text_extraction_contributes_nothing():
     a = answer(text="note", extracted="", status=ExtractionStatus.no_text)
     assert resolve_effective_answer(a) == "note"

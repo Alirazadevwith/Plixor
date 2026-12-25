@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 from models.enums import (
+    AssignmentStatus,
     ExtractionStatus,
     UserRole,
     ExamType,
@@ -58,7 +59,8 @@ class UserResponse(SafeResponseModel):
 
 class UserUpdate(BaseModel):
     email: Optional[EmailStr] = None
-    password: Optional[str] = None
+    password: Optional[str] = Field(default=None, min_length=6)
+    current_password: Optional[str] = None
     full_name: Optional[str] = None
 
 
@@ -99,6 +101,7 @@ class StudentResponse(SafeResponseModel):
     section_id: uuid.UUID
     department: str
     semester: str
+    temporary_password: Optional[str] = None
     user: Optional[UserResponse] = None
 
 
@@ -185,7 +188,143 @@ class ExamResponse(SafeResponseModel):
     end_time: datetime
     status: ExamStatus
     is_randomized: bool
+    archived_at: Optional[datetime] = None
     created_at: datetime
+
+
+class AssignmentCriterionIn(BaseModel):
+    criterion_name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    keywords: str = Field(min_length=1)
+    marks: float = Field(gt=0)
+    weight: float = Field(gt=0, le=1)
+
+
+class AssignmentCriteriaReplace(BaseModel):
+    criteria: List[AssignmentCriterionIn]
+
+
+class AssignmentCriterionTextEdit(BaseModel):
+    id: uuid.UUID
+    criterion_name: Optional[str] = Field(default=None, min_length=1)
+    description: Optional[str] = Field(default=None, min_length=1)
+
+
+class AssignmentCriteriaTextEdit(BaseModel):
+    edits: List[AssignmentCriterionTextEdit]
+
+
+class AssignmentCreate(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+    title: str = Field(min_length=1)
+    instructions: str = Field(min_length=1)
+    model_answer: Optional[str] = None
+    total_marks: float = Field(gt=0)
+    section_id: uuid.UUID
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+
+    @model_validator(mode="after")
+    def cutoff_not_before_due(self):
+        if self.cutoff_at is not None and self.cutoff_at < self.due_at:
+            raise ValueError("The closing date cannot be before the due date.")
+        return self
+
+
+class AssignmentResponse(SafeResponseModel):
+    model_config = ConfigDict(from_attributes=True, protected_namespaces=())
+    id: uuid.UUID
+    title: str
+    instructions: str
+    model_answer: Optional[str] = None
+    total_marks: float
+    section_id: uuid.UUID
+    teacher_id: uuid.UUID
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+    status: AssignmentStatus
+    created_at: datetime
+    criteria: List[RubricCriterionResponse] = []
+    brief: Optional["AssignmentFileResponse"] = None
+
+
+class AssignmentFileResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    filename: str
+    content_type: str
+    size_bytes: int
+    uploaded_at: datetime
+
+
+class AssignmentPublishResponse(BaseModel):
+    id: uuid.UUID
+    status: AssignmentStatus
+    warnings: List[str] = []
+
+
+class AssignmentDocumentResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    filename: str
+    content_type: str
+    size_bytes: int
+    extraction_status: ExtractionStatus
+    extraction_error: Optional[str] = None
+    word_count: int
+    quality_flag: Optional[str] = None
+    extracted_text: Optional[str] = None
+    uploaded_at: datetime
+
+
+class AssignmentSubmissionResponse(SafeResponseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    student_id: uuid.UUID
+    status: SubmissionStatus
+    submitted_at: Optional[datetime] = None
+    raw_score: Optional[float] = None
+    total_score: Optional[float] = None
+    is_late: bool
+    created_at: datetime
+    document: Optional[AssignmentDocumentResponse] = None
+
+
+class AssignmentRosterRow(BaseModel):
+    student_id: uuid.UUID
+    roll_number: str
+    full_name: str
+    state: str
+    is_late: bool
+    raw_score: Optional[float] = None
+    total_score: Optional[float] = None
+    word_count: Optional[int] = None
+    needs_review: bool = False
+    submission_id: Optional[uuid.UUID] = None
+
+
+class AssignmentRegradeAllResponse(BaseModel):
+    scheduled: int
+
+
+class StudentAssignmentResultRow(BaseModel):
+    id: uuid.UUID
+    assignment_id: uuid.UUID
+    status: SubmissionStatus
+    submitted_at: Optional[datetime] = None
+    total_score: Optional[float] = None
+    assignment: dict
+
+
+class StudentAssignmentListRow(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
+    title: str
+    total_marks: float
+    due_at: datetime
+    cutoff_at: Optional[datetime] = None
+    status: AssignmentStatus
+    state: str
+    is_late: bool = False
+    total_score: Optional[float] = None
 
 
 class StudentAnswerSave(BaseModel):
@@ -210,6 +349,8 @@ class AttachmentResponse(BaseModel):
     extraction_status: ExtractionStatus
     extraction_error: Optional[str] = None
     extracted_char_count: int = 0
+    word_count: int = 0
+    quality_flag: Optional[str] = None
     uploaded_at: datetime
 
     @model_validator(mode="before")
@@ -223,6 +364,8 @@ class AttachmentResponse(BaseModel):
                 "extraction_status": data.extraction_status,
                 "extraction_error": data.extraction_error,
                 "extracted_char_count": len(data.extracted_text or ""),
+                "word_count": data.word_count,
+                "quality_flag": data.quality_flag,
                 "uploaded_at": data.uploaded_at,
             }
         return data
@@ -254,6 +397,7 @@ class SubmissionResponse(SafeResponseModel):
 class SubmissionStartResponse(BaseModel):
     submission_id: uuid.UUID
     started_at: datetime
+    expires_at: datetime
     status: SubmissionStatus
 
 
@@ -288,6 +432,19 @@ class CriterionScoreResponse(SafeResponseModel):
     score: float
     feedback: str
     similarity_score: float
+
+
+class AssignmentEvaluationResponse(SafeResponseModel):
+    id: uuid.UUID
+    assignment_submission_id: uuid.UUID
+    evaluated_at: datetime
+    total_score: float
+    needs_review: bool = False
+    review_reason: Optional[str] = None
+    is_overridden: bool
+    override_by: Optional[uuid.UUID] = None
+    override_reason: Optional[str] = None
+    criterion_scores: List[CriterionScoreResponse] = []
 
 
 class MCQResultResponse(SafeResponseModel):

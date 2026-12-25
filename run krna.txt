@@ -1,0 +1,14 @@
+Terminal 1 (backend):
+
+bash
+cd Desktop\"Plixor code"\backend
+venv\Scripts\activate
+uvicorn main:app --reload
+
+Terminal 2 (frontend):
+
+bash
+cd Desktop\"Plixor code"\frontend
+npm run dev
+
+Phir browser mein http://localhost:5173 kholo.

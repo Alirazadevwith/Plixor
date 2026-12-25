@@ -2,7 +2,7 @@ import io
 import re
 import unicodedata
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 from typing import List, Optional
 from fastapi import (
@@ -20,6 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from core.database import get_db
 from core.messages import Messages, upload_too_large
+from routers.uploads import content_disposition, read_within_limit
 from core.dependencies import (
     get_current_student,
     get_current_user,
@@ -66,6 +67,25 @@ async def _require_own_submission(submission: Submission, user: User, db: AsyncS
     return student
 
 
+def _as_utc(moment: datetime) -> datetime:
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def effective_deadline(submission: Submission, exam: Exam) -> datetime:
+    personal = _as_utc(submission.started_at) + timedelta(minutes=exam.duration_minutes)
+    return min(personal, _as_utc(exam.end_time))
+
+
+async def _require_time_remaining(submission: Submission, db: AsyncSession) -> None:
+    exam = await db.get(Exam, submission.exam_id)
+    if exam is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND)
+    if datetime.now(timezone.utc) > effective_deadline(submission, exam):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.TIME_EXPIRED
+        )
+
+
 @router.post("/start/{exam_id}", response_model=SubmissionStartResponse)
 async def start_submission(
     exam_id: uuid.UUID,
@@ -76,6 +96,11 @@ async def start_submission(
     exam = exam_result.scalar_one_or_none()
     if not exam:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND)
+
+    if exam.archived_at is not None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.EXAM_NOT_ACTIVE
+        )
 
     if exam.section_id != student.section_id:
         raise HTTPException(
@@ -115,6 +140,7 @@ async def start_submission(
         return SubmissionStartResponse(
             submission_id=existing_sub.id,
             started_at=existing_sub.started_at,
+            expires_at=effective_deadline(existing_sub, exam),
             status=existing_sub.status,
         )
 
@@ -128,7 +154,10 @@ async def start_submission(
     await db.flush()
 
     return SubmissionStartResponse(
-        submission_id=submission.id, started_at=submission.started_at, status=submission.status
+        submission_id=submission.id,
+        started_at=submission.started_at,
+        expires_at=effective_deadline(submission, exam),
+        status=submission.status,
     )
 
 
@@ -188,6 +217,13 @@ async def save_answer(
         )
 
     await _require_own_submission(submission, current_user, db)
+    await _require_time_remaining(submission, db)
+
+    question = await db.get(Question, answer_in.question_id)
+    if question is None or question.exam_id != submission.exam_id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.QUESTION_NOT_FOUND
+        )
 
     ans_result = await db.execute(
         select(StudentAnswer).where(
@@ -282,10 +318,17 @@ async def override_evaluation(
     current_user: User = Depends(require_teacher),
     db: AsyncSession = Depends(get_db),
 ):
-    sub_result = await db.execute(select(Submission).where(Submission.id == id))
+    sub_result = await db.execute(
+        select(Submission).where(Submission.id == id).with_for_update()
+    )
     submission = sub_result.scalar_one_or_none()
     if not submission:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.SUBMISSION_NOT_FOUND)
+
+    if submission.status == SubmissionStatus.in_progress:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.NOT_SUBMITTED_YET
+        )
 
     exam_result = await db.execute(select(Exam).where(Exam.id == submission.exam_id))
     exam = exam_result.scalar_one_or_none()
@@ -294,22 +337,36 @@ async def override_evaluation(
             status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS_EXAM
         )
 
+    if req.total_score > exam.total_marks:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=Messages.SCORE_EXCEEDS_EXAM_TOTAL,
+        )
+
     eval_result = await db.execute(
         select(Evaluation)
         .where(Evaluation.submission_id == id)
         .options(selectinload(Evaluation.criterion_scores), selectinload(Evaluation.mcq_results))
         .order_by(Evaluation.evaluated_at.desc())
+        .with_for_update()
     )
     evaluation = eval_result.scalars().first()
     if not evaluation:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
+        evaluation = Evaluation(
+            submission_id=id,
+            total_score=req.total_score,
+            is_overridden=True,
+            override_by=current_user.id,
+            override_reason=req.override_reason,
         )
-
-    evaluation.total_score = req.total_score
-    evaluation.is_overridden = True
-    evaluation.override_by = current_user.id
-    evaluation.override_reason = req.override_reason
+        db.add(evaluation)
+    else:
+        evaluation.total_score = req.total_score
+        evaluation.is_overridden = True
+        evaluation.override_by = current_user.id
+        evaluation.override_reason = req.override_reason
+        evaluation.needs_review = False
+        evaluation.review_reason = None
 
     submission.total_score = req.total_score
     submission.status = SubmissionStatus.evaluated
@@ -317,8 +374,38 @@ async def override_evaluation(
     db.add(evaluation)
     db.add(submission)
     await db.flush()
+    from services.exam_lifecycle import refresh_exam_evaluation_status
+
+    await refresh_exam_evaluation_status(db, exam.id)
     await db.refresh(evaluation)
     return evaluation
+
+
+@router.get("/queue", response_model=List[SubmissionResponse])
+async def get_teacher_evaluation_queue(
+    current_user: User = Depends(require_teacher),
+    db: AsyncSession = Depends(get_db),
+):
+    query = (
+        select(Submission)
+        .options(
+            selectinload(Submission.exam),
+            selectinload(Submission.student).selectinload(Student.user),
+            selectinload(Submission.answers),
+        )
+        .join(Exam, Submission.exam_id == Exam.id)
+        .where(
+            Submission.status.in_(
+                [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
+            )
+        )
+        .order_by(Submission.submitted_at.desc().nullslast())
+    )
+    if current_user.role != UserRole.admin:
+        query = query.where(Exam.teacher_id == current_user.id)
+
+    result = await db.execute(query)
+    return list(result.scalars().unique().all())
 
 
 @router.get("/exam/{exam_id}", response_model=List[SubmissionResponse])
@@ -424,41 +511,6 @@ async def get_suspicious_logs(
     return list(logs_result.scalars().all())
 
 
-async def _read_within_limit(upload: UploadFile, limit: int) -> Optional[bytes]:
-    """Read at most `limit` bytes; return None if the body is larger.
-
-    A plain `await upload.read()` materialised the entire body before the size
-    was checked, so a 2 GB post earned a correct 413 only after the server had
-    allocated 2 GB. Reading in chunks bounds the memory by the limit itself.
-    """
-    chunks: list[bytes] = []
-    total = 0
-    while True:
-        chunk = await upload.read(1024 * 1024)
-        if not chunk:
-            break
-        total += len(chunk)
-        if total > limit:
-            return None
-        chunks.append(chunk)
-    return b"".join(chunks)
-
-
-def _content_disposition(filename: str) -> str:
-    """An attachment Content-Disposition that survives any filename.
-
-    Starlette encodes response headers as latin-1, so a raw CJK, Cyrillic or
-    accented filename raised UnicodeEncodeError and the download returned 500
-    permanently -- the teacher could never open that student's work. RFC 5987
-    gives an ASCII fallback for old clients plus the real UTF-8 name, and the
-    fallback is stripped of quotes and semicolons so it cannot break parsing.
-    """
-    ascii_name = unicodedata.normalize("NFKD", filename).encode("ascii", "ignore").decode()
-    ascii_name = re.sub(r'[\\"\s;]+', "_", ascii_name).strip("_") or "attachment"
-    quoted = quote(filename, safe="")
-    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quoted}"
-
-
 async def _load_answer_for_attachment(
     submission_id: uuid.UUID,
     question_id: uuid.UUID,
@@ -519,6 +571,8 @@ def _attachment_response(attachment: AnswerAttachment) -> AttachmentResponse:
         extraction_status=attachment.extraction_status,
         extraction_error=attachment.extraction_error,
         extracted_char_count=len(attachment.extracted_text or ""),
+        word_count=attachment.word_count,
+        quality_flag=attachment.quality_flag,
         uploaded_at=attachment.uploaded_at,
     )
 
@@ -544,7 +598,7 @@ async def upload_attachment(
             detail=Messages.ALREADY_SUBMITTED,
         )
 
-    data = await _read_within_limit(file, settings.MAX_UPLOAD_BYTES)
+    data = await read_within_limit(file, settings.MAX_UPLOAD_BYTES)
     if data is None:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
@@ -585,6 +639,8 @@ async def upload_attachment(
         extracted_text=result.text or None,
         extraction_status=result.status,
         extraction_error=result.error,
+        word_count=result.word_count,
+        quality_flag=result.quality_flag,
         uploaded_at=datetime.now(timezone.utc),
     )
     db.add(attachment)
@@ -621,7 +677,7 @@ async def download_attachment(
     return StreamingResponse(
         io.BytesIO(content),
         media_type=attachment.content_type,
-        headers={"Content-Disposition": _content_disposition(attachment.filename)},
+        headers={"Content-Disposition": content_disposition(attachment.filename)},
     )
 
 

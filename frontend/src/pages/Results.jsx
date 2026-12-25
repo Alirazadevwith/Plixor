@@ -1,10 +1,11 @@
-import { useState, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useState, useEffect, useRef } from "react";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import ErrorNotice from "../components/ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
 import {
   ChevronLeft, Check, X, AlertCircle, Award, BookOpen, MessageSquare, FileText, Info, AlertTriangle, ArrowRight, Clock, RefreshCw, User as UserIcon
@@ -123,6 +124,8 @@ const AttachedDocument = ({ attachment, submissionId, questionId }) => {
 
 const Results = () => {
   const { id: paramId } = useParams();
+  const [searchParams] = useSearchParams();
+  const paramSubmissionId = searchParams.get("submission");
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { isTeacher, isStudent } = useApp();
@@ -142,7 +145,10 @@ const Results = () => {
     if (paramId) {
       setSelectedExamId(paramId);
     }
-  }, [paramId]);
+    if (paramSubmissionId) {
+      setSelectedSubmissionId(paramSubmissionId);
+    }
+  }, [paramId, paramSubmissionId]);
 
   // Queries
   // 1. All Exams (for Teacher class performance dashboard)
@@ -184,11 +190,40 @@ const Results = () => {
 
   // 4. All My Submissions (for Student)
   const { data: mySubmissions = [], isLoading: mySubmissionsLoading, error: mySubmissionsError } = useQuery({
-    queryKey: ["my-submissions"],
+    queryKey: ["my-submissions", "my-results"],
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: (query) =>
+      query.state.data?.some((submission) => submission.status === "submitted") ? 4000 : false,
     queryFn: async () => {
       try {
-        const res = await api.get("/submissions/my");
-        return res.data;
+        const [examRes, assignmentRes, availableRes] = await Promise.all([
+          api.get("/submissions/my"),
+          api.get("/assignments/student/results").catch(() => ({ data: [] })),
+          api.get("/assignments/student/available").catch(() => ({ data: [] })),
+        ]);
+        const normalizedAssignments = [...assignmentRes.data];
+        for (const available of availableRes.data) {
+          if (!available.total_score && available.total_score !== 0) continue;
+          const existing = normalizedAssignments.find((row) => row.assignment_id === available.id);
+          const normalized = {
+            id: existing?.id,
+            assignment_id: available.id,
+            status: "evaluated",
+            submitted_at: existing?.submitted_at || null,
+            total_score: available.total_score,
+            assignment: {
+              title: available.title,
+              total_marks: available.total_marks,
+            },
+          };
+          if (existing) {
+            Object.assign(existing, normalized);
+          } else {
+            normalizedAssignments.push(normalized);
+          }
+        }
+        return [...examRes.data, ...normalizedAssignments];
       } catch (err) {
         console.error("Failed to load student submissions:", err);
         throw err;
@@ -269,17 +304,47 @@ const Results = () => {
       setOverrideError("");
     },
     onError: (err) => {
-      setOverrideError(friendlyError(err, "The score could not be changed. Please try again."));
+      setOverrideError(friendlyError(err, "Score could not be updated. Please try again."));
     },
   });
 
+  const [overrideFieldErrors, setOverrideFieldErrors] = useState({});
+  const overrideRefs = {
+    score: useRef(null),
+    reason: useRef(null),
+  };
+
   const handleOverrideSubmit = (e) => {
     e.preventDefault();
-    if (!overrideScore || isNaN(overrideScore)) {
-      setOverrideError("Please enter a valid numeric score");
+    setOverrideError("");
+    const nextErrors = {};
+    if (overrideScore === "" || isNaN(overrideScore) || Number(overrideScore) < 0) {
+      nextErrors.score = "Enter a valid score.";
+    } else if (exam?.total_marks != null && Number(overrideScore) > Number(exam.total_marks)) {
+      nextErrors.score = `Score cannot exceed ${exam.total_marks} marks.`;
+    }
+    if (!overrideReason.trim()) {
+      nextErrors.reason = "Enter a reason for the override.";
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setOverrideFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, overrideRefs);
       return;
     }
-    overrideMutation.mutate({ score: overrideScore, reason: overrideReason });
+    setOverrideFieldErrors({});
+    overrideMutation.mutate({ score: overrideScore, reason: overrideReason.trim() });
+  };
+
+  const openPerformanceDetails = (assessment) => {
+    if (assessment.assessment_type === "assignment") {
+      navigate(`/assignments/${assessment.id}`);
+      return;
+    }
+
+    setSelectedSubmissionId(null);
+    setSelectedExamId(assessment.id);
+    setExpandedExamId(null);
+    navigate(`/results/${assessment.id}`);
   };
 
   const getQuestionScore = (q) => {
@@ -433,8 +498,6 @@ const Results = () => {
         {/* Loading Spinner for Evaluation */}
         {(submissionObjLoading || evaluationLoading || questionsLoading) ? (
           <Spinner />
-        ) : (evaluationError || questionsError) ? (
-          <ErrorMessage message="The feedback for this submission could not be loaded." />
         ) : isPending ? (
           /* Awaiting Evaluation Template */
           <div style={{
@@ -448,8 +511,72 @@ const Results = () => {
             <Clock size={48} color="#A0AEC0" strokeWidth={1.5} style={{ margin: "0 auto 16px", display: "block" }} />
             <h2 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", marginBottom: 8 }}>Awaiting Evaluation</h2>
             <p style={{ fontSize: 14, color: "#718096", maxWidth: 460, margin: "0 auto 24px", lineHeight: 1.6 }}>
-              This submission is currently in queue to be graded by the AI engine. Rubrics and point allocations will be displayed as soon as evaluation is completed.
+              This submission has no final score yet. Results will appear here once it is evaluated.
             </p>
+            {isTeacher && activeSubmissionObj?.status !== "in_progress" && (
+              <div style={{ maxWidth: 480, margin: "0 auto 24px", padding: 20, textAlign: "left", border: "1px solid #E2E8F0", borderRadius: 8 }}>
+                <h3 style={{ fontSize: 15, fontWeight: 700, color: "#1A202C", margin: "0 0 6px" }}>Manual Evaluation</h3>
+                <p style={{ fontSize: 13, color: "#718096", margin: "0 0 16px", lineHeight: 1.5 }}>
+                  Review the student's work, enter a final score, and record why you assigned it.
+                  {exam?.total_marks != null ? ` Maximum: ${exam.total_marks} marks.` : ""}
+                </p>
+                {overrideError && (
+                  <div role="alert" style={{ padding: "8px 12px", borderRadius: 6, marginBottom: 12, background: "#FFF5F5", border: "1px solid #FED7D7", fontSize: 12, color: "#C53030" }}>
+                    {overrideError}
+                  </div>
+                )}
+                {overrideMutation.isSuccess && (
+                  <div role="status" style={{ padding: "8px 12px", borderRadius: 6, marginBottom: 12, background: "#F0FFF4", border: "1px solid #C6F6D5", fontSize: 12, color: "#276749" }}>
+                    Manual grade saved.
+                  </div>
+                )}
+                <form onSubmit={handleOverrideSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                  <div>
+                    <label htmlFor="manual-grade-score" style={labelStyle}>Final Score</label>
+                    <input
+                      id="manual-grade-score"
+                      ref={overrideRefs.score}
+                      type="number"
+                      min="0"
+                      max={exam?.total_marks}
+                      step="0.1"
+                      placeholder={`Score out of ${exam?.total_marks ?? "total marks"}`}
+                      value={overrideScore}
+                      onChange={(event) => {
+                        setOverrideScore(event.target.value);
+                        if (overrideFieldErrors.score) setOverrideFieldErrors((errors) => ({ ...errors, score: undefined }));
+                      }}
+                      aria-invalid={Boolean(overrideFieldErrors.score)}
+                      style={fieldInputStyle(inputStyle, Boolean(overrideFieldErrors.score))}
+                    />
+                    <FieldError message={overrideFieldErrors.score} />
+                  </div>
+                  <div>
+                    <label htmlFor="manual-grade-reason" style={labelStyle}>Teacher's Feedback / Reason</label>
+                    <textarea
+                      id="manual-grade-reason"
+                      ref={overrideRefs.reason}
+                      value={overrideReason}
+                      onChange={(event) => {
+                        setOverrideReason(event.target.value);
+                        if (overrideFieldErrors.reason) setOverrideFieldErrors((errors) => ({ ...errors, reason: undefined }));
+                      }}
+                      aria-invalid={Boolean(overrideFieldErrors.reason)}
+                      style={fieldInputStyle({ ...inputStyle, minHeight: 80, resize: "vertical" }, Boolean(overrideFieldErrors.reason))}
+                      placeholder="Explain the score awarded"
+                    />
+                    <FieldError message={overrideFieldErrors.reason} />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={overrideMutation.isPending || activeSubmissionObj?.status === "in_progress"}
+                    style={{ width: "100%", padding: "10px 16px", borderRadius: 8, border: "none", background: overrideMutation.isPending ? "#93B8E4" : "#4A90E2", color: "#FFFFFF", fontWeight: 600, cursor: overrideMutation.isPending ? "wait" : "pointer", fontSize: 13 }}
+                  >
+                    {overrideMutation.isPending ? "Saving grade…" : "Save Manual Grade"}
+                  </button>
+                </form>
+              </div>
+            )}
             <button
               onClick={() => {
                 setSelectedSubmissionId(null);
@@ -462,11 +589,13 @@ const Results = () => {
               Return to Submissions
             </button>
           </div>
+        ) : (evaluationError || questionsError) ? (
+          <ErrorMessage message="The feedback for this submission could not be loaded." />
         ) : (
           /* 3-Pane Gradescope Split Screen Layout */
           <div style={{
             display: "grid",
-            gridTemplateColumns: "280px 1fr 360px",
+            gridTemplateColumns: "260px minmax(420px, 1fr) 340px",
             gap: 20,
             height: "calc(100vh - 190px)",
             minHeight: "500px",
@@ -698,6 +827,8 @@ const Results = () => {
                           padding: 16,
                           minHeight: 120,
                           whiteSpace: "pre-line",
+                          overflowWrap: "anywhere",
+                          wordBreak: "break-word",
                           boxShadow: "inset 0 1px 2px rgba(0,0,0,0.02)"
                         }}>
                           {activeStudAns?.answer_text ? (
@@ -733,7 +864,9 @@ const Results = () => {
                           border: "1px solid #C6F6D5",
                           borderRadius: 8,
                           padding: 16,
-                          whiteSpace: "pre-line"
+                          whiteSpace: "pre-line",
+                          overflowWrap: "anywhere",
+                          wordBreak: "break-word"
                         }}>
                           {activeQuestion.model_answer}
                         </div>
@@ -929,28 +1062,38 @@ const Results = () => {
                       </div>
                     )}
 
-                    <form onSubmit={handleOverrideSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <form onSubmit={handleOverrideSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                       <div>
                         <label style={labelStyle}>Adjusted Final Score</label>
                         <input
+                          ref={overrideRefs.score}
                           type="number"
                           step="0.1"
                           placeholder="e.g. 42.5"
                           value={overrideScore}
-                          onChange={e => setOverrideScore(e.target.value)}
-                          style={inputStyle}
-                          required
+                          onChange={e => {
+                            setOverrideScore(e.target.value);
+                            if (overrideFieldErrors.score) setOverrideFieldErrors(p => ({ ...p, score: undefined }));
+                          }}
+                          aria-invalid={Boolean(overrideFieldErrors.score)}
+                          style={fieldInputStyle(inputStyle, Boolean(overrideFieldErrors.score))}
                         />
+                        <FieldError message={overrideFieldErrors.score} />
                       </div>
                       <div>
                         <label style={labelStyle}>Justification / Reason</label>
                         <textarea
+                          ref={overrideRefs.reason}
                           placeholder="Reason for overriding the AI grading..."
                           value={overrideReason}
-                          onChange={e => setOverrideReason(e.target.value)}
-                          style={{ ...inputStyle, height: 70, resize: "none" }}
-                          required
+                          onChange={e => {
+                            setOverrideReason(e.target.value);
+                            if (overrideFieldErrors.reason) setOverrideFieldErrors(p => ({ ...p, reason: undefined }));
+                          }}
+                          aria-invalid={Boolean(overrideFieldErrors.reason)}
+                          style={fieldInputStyle({ ...inputStyle, height: 70, resize: "none" }, Boolean(overrideFieldErrors.reason))}
                         />
+                        <FieldError message={overrideFieldErrors.reason} />
                       </div>
                       <button
                         type="submit"
@@ -1035,10 +1178,10 @@ const Results = () => {
                   return (
                     <tr key={sub.id} style={{ transition: "background 0.15s" }} onMouseEnter={e => e.currentTarget.style.background = "#F8FAFC"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
                       <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 600, color: "#1A202C" }}>
-                        {sub.exam?.title}
+                        {sub.assignment?.title || sub.exam?.title}
                       </td>
                       <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
-                        {sub.exam?.subject}
+                        {sub.assignment ? "Assignment" : sub.exam?.subject}
                       </td>
                       <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
                         {new Date(sub.submitted_at || sub.started_at).toLocaleDateString()}
@@ -1047,11 +1190,17 @@ const Results = () => {
                         <SubmissionStatusBadge status={sub.status} />
                       </td>
                       <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 700, color: "#1A202C" }}>
-                        {sub.total_score !== null ? `${sub.total_score} / ${sub.exam?.total_marks}` : "—"}
+                        {sub.status === "evaluated" && sub.total_score !== null
+                          ? `${sub.total_score} / ${sub.assignment?.total_marks ?? sub.exam?.total_marks}`
+                          : sub.status === "submitted" ? "Marking…" : "—"}
                       </td>
                       <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
                         <button
                           onClick={() => {
+                            if (sub.assignment_id) {
+                              navigate(`/assignments/${sub.assignment_id}`);
+                              return;
+                            }
                             setSelectedSubmissionId(sub.id);
                             setSelectedExamId(sub.exam_id);
                           }}
@@ -1207,6 +1356,7 @@ const Results = () => {
     // The server computes these in one grouped query; the client only formats.
     const examStats = overview.map(row => ({
       id: row.exam_id,
+      assessment_type: row.assessment_type,
       title: row.title,
       subject: row.subject,
       status: row.status,
@@ -1245,10 +1395,7 @@ const Results = () => {
                 {examStats.map(ex => (
                   <tr
                     key={ex.id}
-                    onClick={() => {
-                      setSelectedExamId(ex.id);
-                    }}
-                    style={{ transition: "background 0.15s", cursor: "pointer" }}
+                    style={{ transition: "background 0.15s" }}
                     onMouseEnter={e => e.currentTarget.style.background = "#F8FAFC"}
                     onMouseLeave={e => e.currentTarget.style.background = "transparent"}
                   >
@@ -1281,6 +1428,8 @@ const Results = () => {
                     </td>
                     <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
                       <button
+                        type="button"
+                        onClick={() => openPerformanceDetails(ex)}
                         style={{
                           background: "#EBF4FF", border: "none", color: "#4A90E2",
                           padding: "6px 12px", borderRadius: 6, fontSize: 13, fontWeight: 600,

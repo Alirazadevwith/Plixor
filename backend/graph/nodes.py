@@ -52,12 +52,16 @@ async def subjective_retrieval_node(state: EvaluationState, config: RunnableConf
     reference material.
     """
     db: AsyncSession = config["configurable"]["db"]
-    qid = uuid.UUID(state["question_id"])
 
     chunks = []
     if state.get("model_answer"):
         chunks.append({"type": "model_answer", "text": state["model_answer"]})
 
+    supplied = state.get("criteria") or []
+    if supplied:
+        return {"retrieved_chunks": chunks, "criteria": supplied}
+
+    qid = uuid.UUID(state["question_id"])
     result = await db.execute(select(RubricCriterion).where(RubricCriterion.question_id == qid))
     db_criteria = result.scalars().all()
 
@@ -76,9 +80,17 @@ async def subjective_retrieval_node(state: EvaluationState, config: RunnableConf
     return {"retrieved_chunks": chunks, "criteria": criteria}
 
 
+def _number_submission_lines(text: str) -> str:
+    return "\n".join(
+        f"Line {index}: {line}" if line.strip() else f"Line {index}:"
+        for index, line in enumerate(text.splitlines(), start=1)
+    )
+
+
 async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig):
     question_text = state["question_text"]
-    student_answer = state["student_answer"]
+    student_answer = state["student_answer"] or ""
+    student_document = state.get("student_document")
     criterion = state["criterion"]
     retrieved_chunks = state["retrieved_chunks"]
 
@@ -88,24 +100,57 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
     llm = get_chat_model(Purpose.grading)
     structured_llm = llm.with_structured_output(AIEvaluationCriterionScore)
 
+    answer_for_prompt = student_answer
+    if answer_for_prompt:
+        answer_for_prompt = _number_submission_lines(answer_for_prompt)
+    if not answer_for_prompt and student_document:
+        filename = student_document.get("filename") or "submission"
+        answer_for_prompt = f"[See attached document: {filename}]"
+
     prompt = (
         f"Evaluate the student's subjective answer based on this single rubric criterion. "
         f"Question: '{question_text}'\n"
-        f"Student's Answer: '{student_answer}'\n"
+        f"Student's Answer: '{answer_for_prompt}'\n"
         f"Criterion: '{criterion['criterion_name']}' - '{criterion['description']}'. "
         f"Associated Keywords: '{criterion['keywords']}'.\n"
         f"Maximum marks for this criterion: {criterion['marks']}.\n"
-        f"Reference retrieved chunks: {retrieved_chunks}"
+        f"Reference retrieved chunks: {retrieved_chunks}.\n"
+        f"Feedback requirements: Keep the existing criterion-level summary, but add exact line-by-line mistakes. "
+        f"For every missing or incorrect point, cite the relevant student line or section number, quote a short relevant fragment, "
+        f"explain why it loses marks, and give one concrete correction. "
+        f"Use this format: 'Line X: [issue] - [why] - [correction].' If there is no corresponding line, use 'Section: [issue] - [why] - [correction].'"
     )
 
-    response = await structured_llm.ainvoke(prompt)
+    if not student_answer and student_document:
+        from langchain_core.messages import HumanMessage
+
+        message = HumanMessage(
+            content=[
+                {"type": "text", "text": prompt},
+                {
+                    "type": "media",
+                    "mime_type": student_document["mime_type"],
+                    "data": student_document["data"],
+                },
+            ]
+        )
+        response = await structured_llm.ainvoke([message])
+    else:
+        response = await structured_llm.ainvoke(prompt)
+
+    feedback = (response.feedback or "").strip()
+    if not feedback:
+        feedback = (
+            f"No clear evidence was found for this criterion. "
+            f"Review the answer and add the missing point described by: {criterion['description']}"
+        )
 
     return {
         "criterion_scores": [
             {
                 "criterion_id": criterion["id"],
                 "score": response.score,
-                "feedback": response.feedback,
+                "feedback": feedback,
                 "similarity_score": similarity,
             }
         ]

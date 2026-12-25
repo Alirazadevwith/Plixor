@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import api from "../api/api";
-import { Building2, Calendar, X, FolderOpen, Trash2 } from "lucide-react";
+import { Building2, Calendar, X, FolderOpen, Trash2, Eye, EyeOff, RotateCcw } from "lucide-react";
 import ErrorNotice from "../components/ErrorNotice";
+import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
 
 const inputStyle = {
@@ -45,6 +46,7 @@ const Sections = () => {
   const [csvFile, setCsvFile] = useState(null);
   const [importStatus, setImportStatus] = useState("");
   const [showAddStudent, setShowAddStudent] = useState(false);
+  const [revealedPasswords, setRevealedPasswords] = useState({});
 
   const { data: sections = [], isLoading: sectionsLoading } = useQuery({
     queryKey: ["sections"],
@@ -71,9 +73,51 @@ const Sections = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sections"] });
       setShowCreateModal(false);
+      setSectionError("");
+      setSectionFieldErrors({});
       setNewSection({ name: "", department: "", semester: "" });
     },
+    onError: (err) => setSectionError(friendlyError(err, "This section could not be created.")),
   });
+
+  const [sectionError, setSectionError] = useState("");
+  const [sectionFieldErrors, setSectionFieldErrors] = useState({});
+  const sectionRefs = {
+    name: useRef(null),
+    department: useRef(null),
+    semester: useRef(null),
+  };
+  const [studentFieldErrors, setStudentFieldErrors] = useState({});
+  const studentRefs = {
+    fullName: useRef(null),
+    email: useRef(null),
+    password: useRef(null),
+    rollNumber: useRef(null),
+    department: useRef(null),
+    semester: useRef(null),
+  };
+
+  const updateSectionField = (name, value) => {
+    setNewSection((prev) => ({ ...prev, [name]: value }));
+    if (sectionFieldErrors[name]) {
+      setSectionFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
+
+  const updateStudentField = (name, value) => {
+    setNewStudent((prev) => ({ ...prev, [name]: value }));
+    if (studentFieldErrors[name]) {
+      setStudentFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  };
 
   const deleteSectionMutation = useMutation({
     mutationFn: async (id) => {
@@ -99,10 +143,29 @@ const Sections = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["students", showStudentsModal] });
       setNewStudent({ email: "", password: "", fullName: "", rollNumber: "", department: "", semester: "" });
+      setStudentError("");
+      setStudentFieldErrors({});
       setShowAddStudent(false);
     },
     onError: (error) => {
-      setStudentError(friendlyError(error, "This student could not be added."));
+      const msg = friendlyError(error, "This student could not be added.");
+      if (/email/i.test(msg)) {
+        setStudentFieldErrors({ email: msg });
+        focusFirstInvalid({ email: msg }, studentRefs);
+      } else {
+        setStudentError(msg);
+      }
+    },
+  });
+
+  const resetPasswordMutation = useMutation({
+    mutationFn: async (studentId) => {
+      const response = await api.post(`/sections/${showStudentsModal}/students/${studentId}/reset-password`);
+      return response.data;
+    },
+    onSuccess: (_, studentId) => {
+      setRevealedPasswords((current) => ({ ...current, [studentId]: true }));
+      queryClient.invalidateQueries({ queryKey: ["students", showStudentsModal] });
     },
   });
 
@@ -120,25 +183,75 @@ const Sections = () => {
       const formData = new FormData();
       formData.append("file", file);
       const res = await api.post(`/sections/${showStudentsModal}/import-csv`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        skipAuthRedirect: true,
       });
       return res.data;
     },
+    onError: (error) => {
+      setImportStatus(friendlyError(error, "The CSV could not be imported."));
+    },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["students", showStudentsModal] });
-      setImportStatus(`Imported ${data.imported} students. Errors: ${data.errors.length}`);
+      const firstError = data.errors?.[0];
+      setImportStatus(
+        `Imported ${data.imported} students. Errors: ${data.errors.length}${firstError ? ` — ${firstError}` : ""}`
+      );
       setCsvFile(null);
     },
   });
 
   const handleCreateSection = (e) => {
     e.preventDefault();
-    createSectionMutation.mutate(newSection);
+    setSectionError("");
+    const nextErrors = {};
+    if (!newSection.name.trim()) nextErrors.name = "Enter a section name.";
+    if (!newSection.department.trim()) nextErrors.department = "Enter a department.";
+    if (!newSection.semester.trim()) nextErrors.semester = "Enter a semester.";
+
+    if (Object.keys(nextErrors).length > 0) {
+      setSectionFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, sectionRefs);
+      return;
+    }
+
+    setSectionFieldErrors({});
+    createSectionMutation.mutate({
+      name: newSection.name.trim(),
+      department: newSection.department.trim(),
+      semester: newSection.semester.trim(),
+    });
   };
 
   const handleAddStudent = (e) => {
     e.preventDefault();
-    addStudentMutation.mutate(newStudent);
+    setStudentError("");
+    const nextErrors = {};
+    if (!newStudent.fullName.trim()) nextErrors.fullName = "Enter full name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newStudent.email.trim())) {
+      nextErrors.email = "Enter a valid email.";
+    }
+    if (!newStudent.password || newStudent.password.length < 6) {
+      nextErrors.password = "Min 6 characters.";
+    }
+    if (!newStudent.rollNumber.trim()) nextErrors.rollNumber = "Enter roll no.";
+    if (!newStudent.department.trim()) nextErrors.department = "Enter department.";
+    if (!newStudent.semester.trim()) nextErrors.semester = "Enter semester.";
+
+    if (Object.keys(nextErrors).length > 0) {
+      setStudentFieldErrors(nextErrors);
+      focusFirstInvalid(nextErrors, studentRefs);
+      return;
+    }
+
+    setStudentFieldErrors({});
+    addStudentMutation.mutate({
+      ...newStudent,
+      fullName: newStudent.fullName.trim(),
+      email: newStudent.email.trim(),
+      rollNumber: newStudent.rollNumber.trim(),
+      department: newStudent.department.trim(),
+      semester: newStudent.semester.trim(),
+    });
   };
 
   const handleCsvImport = (e) => {
@@ -317,47 +430,56 @@ const Sections = () => {
                 <X size={18} />
               </button>
             </div>
-            <form onSubmit={handleCreateSection}>
+            <form onSubmit={handleCreateSection} noValidate>
               <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                 <div>
                   <label style={labelStyle}>Section Name</label>
                   <input
+                    ref={sectionRefs.name}
                     type="text"
                     value={newSection.name}
-                    onChange={(e) => setNewSection({ ...newSection, name: e.target.value })}
-                    style={inputStyle}
+                    onChange={(e) => updateSectionField("name", e.target.value)}
+                    aria-invalid={Boolean(sectionFieldErrors.name)}
+                    style={fieldInputStyle(inputStyle, Boolean(sectionFieldErrors.name))}
                     placeholder="BSCS-5A"
-                    required
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                    onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                    onFocus={(e) => { if (!sectionFieldErrors.name) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!sectionFieldErrors.name) e.target.style.borderColor = "#E2E8F0"; }}
                   />
+                  <FieldError message={sectionFieldErrors.name} />
                 </div>
                 <div>
                   <label style={labelStyle}>Department</label>
                   <input
+                    ref={sectionRefs.department}
                     type="text"
                     value={newSection.department}
-                    onChange={(e) => setNewSection({ ...newSection, department: e.target.value })}
-                    style={inputStyle}
+                    onChange={(e) => updateSectionField("department", e.target.value)}
+                    aria-invalid={Boolean(sectionFieldErrors.department)}
+                    style={fieldInputStyle(inputStyle, Boolean(sectionFieldErrors.department))}
                     placeholder="Computer Science"
-                    required
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                    onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                    onFocus={(e) => { if (!sectionFieldErrors.department) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!sectionFieldErrors.department) e.target.style.borderColor = "#E2E8F0"; }}
                   />
+                  <FieldError message={sectionFieldErrors.department} />
                 </div>
                 <div>
                   <label style={labelStyle}>Semester</label>
                   <input
+                    ref={sectionRefs.semester}
                     type="text"
                     value={newSection.semester}
-                    onChange={(e) => setNewSection({ ...newSection, semester: e.target.value })}
-                    style={inputStyle}
+                    onChange={(e) => updateSectionField("semester", e.target.value)}
+                    aria-invalid={Boolean(sectionFieldErrors.semester)}
+                    style={fieldInputStyle(inputStyle, Boolean(sectionFieldErrors.semester))}
                     placeholder="Spring 2026"
-                    required
-                    onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
-                    onBlur={(e) => e.target.style.borderColor = "#E2E8F0"}
+                    onFocus={(e) => { if (!sectionFieldErrors.semester) e.target.style.borderColor = "#4A90E2"; }}
+                    onBlur={(e) => { if (!sectionFieldErrors.semester) e.target.style.borderColor = "#E2E8F0"; }}
                   />
+                  <FieldError message={sectionFieldErrors.semester} />
                 </div>
+                {sectionError && (
+                  <ErrorNotice message={sectionError} compact onDismiss={() => setSectionError("")} />
+                )}
                 <div style={{ display: "flex", gap: 12, marginTop: 8 }}>
                   <button
                     type="button"
@@ -449,9 +571,9 @@ const Sections = () => {
 
             {showAddStudent && (
               <div style={{ padding: "16px 28px", borderBottom: "1px solid #E2E8F0", background: "#F7F8FC" }}>
-                <form onSubmit={handleAddStudent} style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}>
+                <form onSubmit={handleAddStudent} noValidate style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-start" }}>
                 {studentError && (
-                  <div style={{ marginBottom: 14 }}>
+                  <div style={{ width: "100%", marginBottom: 4 }}>
                     <ErrorNotice
                       message={studentError}
                       compact
@@ -461,27 +583,33 @@ const Sections = () => {
                 )}
                   <div style={{ flex: "1 1 140px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Full Name</label>
-                    <input type="text" value={newStudent.fullName} onChange={(e) => setNewStudent({ ...newStudent, fullName: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.fullName} type="text" value={newStudent.fullName} onChange={(e) => updateStudentField("fullName", e.target.value)} aria-invalid={Boolean(studentFieldErrors.fullName)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.fullName))} />
+                    <FieldError message={studentFieldErrors.fullName} />
                   </div>
                   <div style={{ flex: "1 1 150px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Email</label>
-                    <input type="email" value={newStudent.email} onChange={(e) => setNewStudent({ ...newStudent, email: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.email} type="email" value={newStudent.email} onChange={(e) => updateStudentField("email", e.target.value)} aria-invalid={Boolean(studentFieldErrors.email)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.email))} />
+                    <FieldError message={studentFieldErrors.email} />
                   </div>
                   <div style={{ flex: "1 1 100px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Password</label>
-                    <input type="password" value={newStudent.password} onChange={(e) => setNewStudent({ ...newStudent, password: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.password} type="password" value={newStudent.password} onChange={(e) => updateStudentField("password", e.target.value)} aria-invalid={Boolean(studentFieldErrors.password)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.password))} />
+                    <FieldError message={studentFieldErrors.password} />
                   </div>
                   <div style={{ flex: "1 1 90px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Roll No</label>
-                    <input type="text" value={newStudent.rollNumber} onChange={(e) => setNewStudent({ ...newStudent, rollNumber: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.rollNumber} type="text" value={newStudent.rollNumber} onChange={(e) => updateStudentField("rollNumber", e.target.value)} aria-invalid={Boolean(studentFieldErrors.rollNumber)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.rollNumber))} />
+                    <FieldError message={studentFieldErrors.rollNumber} />
                   </div>
                   <div style={{ flex: "1 1 120px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Department</label>
-                    <input type="text" value={newStudent.department} onChange={(e) => setNewStudent({ ...newStudent, department: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.department} type="text" value={newStudent.department} onChange={(e) => updateStudentField("department", e.target.value)} aria-invalid={Boolean(studentFieldErrors.department)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.department))} />
+                    <FieldError message={studentFieldErrors.department} />
                   </div>
                   <div style={{ flex: "1 1 90px" }}>
                     <label style={{ ...labelStyle, fontSize: 10 }}>Semester</label>
-                    <input type="text" value={newStudent.semester} onChange={(e) => setNewStudent({ ...newStudent, semester: e.target.value })} style={{ ...inputStyle, padding: "6px 10px", fontSize: 13 }} required />
+                    <input ref={studentRefs.semester} type="text" value={newStudent.semester} onChange={(e) => updateStudentField("semester", e.target.value)} aria-invalid={Boolean(studentFieldErrors.semester)} style={fieldInputStyle({ ...inputStyle, padding: "6px 10px", fontSize: 13 }, Boolean(studentFieldErrors.semester))} />
+                    <FieldError message={studentFieldErrors.semester} />
                   </div>
                   <button
                     type="submit"
@@ -491,6 +619,7 @@ const Sections = () => {
                       background: "#38A169", color: "#FFFFFF", fontSize: 13, fontWeight: 600,
                       cursor: addStudentMutation.isPending ? "not-allowed" : "pointer",
                       height: 34,
+                      marginTop: 18,
                     }}
                   >
                     {addStudentMutation.isPending ? "Adding..." : "Add"}
@@ -546,7 +675,7 @@ const Sections = () => {
                 <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 4 }}>
                   <thead>
                     <tr>
-                      {["Roll No", "Name", "Email", "Department", ""].map((h) => (
+                      {["Roll No", "Name", "Email", "Password", "Department", "Semester", ""].map((h) => (
                         <th key={h} style={{
                           textAlign: "left",
                           padding: "10px 12px",
@@ -582,8 +711,39 @@ const Sections = () => {
                         <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
                           {student.user?.email}
                         </td>
+                        <td style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0" }}>
+                          {student.temporary_password ? (
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 118 }}>
+                              <span style={{ minWidth: 72, maxWidth: 118, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 12, color: "#1A202C", fontFamily: "monospace" }}>
+                                {revealedPasswords[student.id] ? student.temporary_password : "••••••••"}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={revealedPasswords[student.id] ? "Hide temporary password" : "Show temporary password"}
+                                onClick={() => setRevealedPasswords((current) => ({ ...current, [student.id]: !current[student.id] }))}
+                                style={{ width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px solid #E2E8F0", borderRadius: 6, background: "#FFFFFF", color: "#4A5568", cursor: "pointer", flexShrink: 0 }}
+                              >
+                                {revealedPasswords[student.id] ? <EyeOff size={14} /> : <Eye size={14} />}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              aria-label="Generate temporary password"
+                              title="Generate temporary password"
+                              onClick={() => resetPasswordMutation.mutate(student.id)}
+                              disabled={resetPasswordMutation.isPending}
+                              style={{ width: 28, height: 28, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px solid #E2E8F0", borderRadius: 6, background: "#FFFFFF", color: "#4A5568", cursor: resetPasswordMutation.isPending ? "wait" : "pointer", flexShrink: 0 }}
+                            >
+                              <RotateCcw size={14} />
+                            </button>
+                          )}
+                        </td>
                         <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
                           {student.department}
+                        </td>
+                        <td style={{ padding: "10px 12px", fontSize: 13, color: "#4A5568", borderBottom: "1px solid #E2E8F0" }}>
+                          {student.semester}
                         </td>
                         <td style={{ padding: "10px 12px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
                           <button

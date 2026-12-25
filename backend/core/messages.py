@@ -21,11 +21,13 @@ class Messages:
     SESSION_EXPIRED = "Your session has ended. Please sign in again."
     ACCOUNT_INACTIVE = "This account has been deactivated. Please contact your administrator."
     EMAIL_TAKEN = "An account with that email address already exists."
+    CURRENT_PASSWORD_INCORRECT = "The current password is incorrect."
 
     # --- permissions ---
     NO_ACCESS = "You do not have permission to view this."
     NO_ACCESS_EXAM = "This exam belongs to another teacher."
     NO_ACCESS_SECTION = "This section belongs to another teacher."
+    NO_ACCESS_ASSIGNMENT = "This assignment belongs to another teacher."
     TEACHER_ONLY = "Only teachers can do this."
     ADMIN_ONLY = "Only administrators can do this."
     STUDENT_ONLY = "Only students can do this."
@@ -33,16 +35,19 @@ class Messages:
 
     # --- things that are not there ---
     EXAM_NOT_FOUND = "This exam is no longer available."
+    ASSIGNMENT_NOT_FOUND = "This assignment is no longer available."
     SECTION_NOT_FOUND = "This section is no longer available."
     QUESTION_NOT_FOUND = "This question is no longer part of the exam."
     SUBMISSION_NOT_FOUND = "This submission is no longer available."
     STUDENT_NOT_IN_SECTION = "This student is not in this section."
     NO_RESULT_YET = "This exam has not been graded yet."
     NO_ATTACHMENT = "No document was attached to this answer."
+    FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
 
     # --- sitting an exam ---
     EXAM_NOT_ACTIVE = "This exam is not open."
     EXAM_WINDOW_CLOSED = "This exam has closed."
+    TIME_EXPIRED = "Your time for this exam has run out, so this answer was not saved."
     EXAM_WRONG_SECTION = "This exam was not set for your class."
     ALREADY_SUBMITTED = "You have already handed in this exam."
     NOT_IN_PROGRESS = "This exam is no longer open for changes."
@@ -50,59 +55,73 @@ class Messages:
 
     # --- building an exam ---
     EXAM_HAS_NO_QUESTIONS = "Add at least one question before publishing."
-    RUBRIC_NEEDS_MODEL_ANSWER = (
-        "Add a model answer to this question first. The rubric is written from it."
+    RUBRIC_NEEDS_MODEL_ANSWER = "Add a model answer first to generate a rubric."
+    ASSIGNMENT_NEEDS_INSTRUCTIONS = "Add task instructions before publishing."
+    ASSIGNMENT_NEEDS_CRITERIA = (
+        "Add at least one marking criterion worth more than 0 marks."
+    )
+    ASSIGNMENT_LOCKED_ONCE_ACTIVE = (
+        "This assignment is already open, so instructions and total marks are locked."
+    )
+    ASSIGNMENT_RUBRIC_LOCKED = (
+        "Submissions are already graded, so criteria and marks are locked."
+    )
+    ASSIGNMENT_NOT_OPEN = "This assignment is not open."
+    ASSIGNMENT_CLOSED_FOR_SUBMISSIONS = (
+        "This assignment is closed and no longer accepting work."
+    )
+    ASSIGNMENT_ALREADY_TURNED_IN = "You have already turned in this assignment."
+    ASSIGNMENT_NEEDS_DOCUMENT = "Attach a document before turning in."
+    NO_ASSIGNMENT_DOCUMENT = "No document is attached to this assignment."
+    NO_ASSIGNMENT_FILE = "This assignment has no file to download."
+    ASSIGNMENT_FILE_UNREADABLE = (
+        "This file could not be opened. Try saving it again and re-uploading."
     )
     ALREADY_GRADED = (
-        "This submission has already been graded. Change the score directly "
-        "instead of grading it again."
+        "This submission is already graded. Edit the score directly instead."
     )
+    SCORE_EXCEEDS_EXAM_TOTAL = "The score cannot exceed the total marks for this exam."
 
     # --- uploads ---
-    UPLOAD_EMPTY = "That file is empty. Please check it and upload it again."
+    UPLOAD_EMPTY = "This file is empty. Please check it and try again."
     UPLOAD = {
         "no_text": (
-            "No text could be read from this file. If it is a scan or a photo, "
-            "the words are stored as an image. Please upload a version with "
-            "selectable text."
+            "No readable text found. Upload a PDF, Word, or text file with selectable text."
         ),
         "unsupported": (
-            "This file type cannot be read. Please upload a PDF, a Word document "
-            "or a plain text file."
+            "Unsupported file type. Upload a PDF, Word (.docx), or text file."
         ),
-        "too_large": "That file is too large to read. Please upload a smaller version.",
-        "failed": (
-            "This file could not be opened. It may be damaged. Try saving it "
-            "again and re-uploading."
+        "too_large": "File is too large. Upload a smaller file.",
+        "failed": "Could not open this file. It may be damaged—try saving it again.",
+        "low_quality": (
+            "Text quality is too low to grade reliably. Upload a cleaner version."
+        ),
+        "insufficient_text": "Not enough text to grade. Upload a longer answer.",
+        "encrypted": (
+            "This file is password-protected. Remove the password and try again."
         ),
     }
 
     # --- grading ---
     GRADING_UNAVAILABLE = (
-        "Automatic grading is unavailable at the moment. Nothing has been "
-        "scored. You can try again shortly, or enter the score yourself."
+        "Automatic grading is unavailable right now. Try again shortly or grade manually."
+    )
+    GENERATION_UNAVAILABLE = (
+        "AI question generation is unavailable right now. Try again shortly or add questions manually."
     )
     GRADING_NOT_CONFIGURED = (
-        "Automatic grading has not been set up for this site yet. Please "
-        "contact your administrator."
+        "Automatic grading is not configured. Contact your administrator."
     )
     GRADING_MODEL_UNAVAILABLE = (
-        "Automatic grading is unavailable because it has not been set up "
-        "correctly. Please contact your administrator."
+        "Automatic grading is misconfigured. Contact your administrator."
     )
-    GRADING_BUSY = (
-        "Automatic grading is busy at the moment. Please try again in a few minutes."
-    )
+    GRADING_BUSY = "Automatic grading is busy. Please try again in a few minutes."
     QUESTION_NOT_ASSESSED = (
-        "Part of this submission could not be marked automatically and needs "
-        "your review."
+        "Part of this submission could not be graded automatically and needs review."
     )
 
     # --- last resort ---
-    UNEXPECTED = (
-        "Something went wrong at our end. Please try again. If it keeps "
-        "happening, contact your administrator."
-    )
+    UNEXPECTED = "Something went wrong. Please try again."
 
 
 def upload_message(status_value: str) -> str:
@@ -114,3 +133,10 @@ def upload_too_large(limit_bytes: int) -> str:
     """Kept as a builder rather than a template string: a half-formatted
     message is the kind of thing that reaches a user by accident."""
     return f"That file is too large. The limit is {limit_bytes // (1024 * 1024)} MB."
+
+
+def upload_insufficient_text(word_count: int, minimum: int) -> str:
+    return (
+        f"This submission has only {word_count} words. Please upload at "
+        f"least {minimum} words."
+    )
