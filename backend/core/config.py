@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     # Fill exactly one key. Both are optional: the app boots and serves
     # everything except the AI features without either. If both are filled
     # Gemini wins; AI_PROVIDER overrides (gemini | groq).
-    GROQ_API_KEY: str = "grok_a18dfaa80ea2e80fe5ae58c558d78055_d49d3d71070d076385cf59a45268b8fbc349f243d0d67ff34ef4aee2b777b5e8"
-    GEMINI_API_KEY: str = "AQ. -J3C7STwVrJnD-71VZjtP_jTfNUETSAqSa3w"
+    GROQ_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
     AI_PROVIDER: str = ""
 
     # Model ids are configuration, not code: providers rename and retire
