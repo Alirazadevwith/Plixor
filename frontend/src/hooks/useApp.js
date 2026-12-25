@@ -1,38 +1,85 @@
-import { createContext, useContext, useState, useEffect } from "react";
+import { createContext, useContext, useState, useEffect, useCallback } from "react";
 import api from "../api/api";
 
 const AppContext = createContext(null);
+
+const avatarStorageKey = (userId) => (userId ? `plixor-avatar-${userId}` : null);
+
+const readStoredAvatar = (userId) => {
+  const key = avatarStorageKey(userId);
+  if (!key) return "";
+  try {
+    return localStorage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+};
 
 export const AppProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem("user");
     return saved ? JSON.parse(saved) : null;
   });
-  const [loading, setLoading] = useState(true);
+  const [avatarUrl, setAvatarUrl] = useState(() => {
+    try {
+      const saved = localStorage.getItem("user");
+      const parsed = saved ? JSON.parse(saved) : null;
+      return parsed?.id ? readStoredAvatar(parsed.id) : "";
+    } catch {
+      return "";
+    }
+  });
+  const [loading, setLoading] = useState(() => {
+    const token = localStorage.getItem("token");
+    const saved = localStorage.getItem("user");
+    return Boolean(token && !saved);
+  });
+
+  const syncUser = useCallback((userData) => {
+    setUser(userData);
+    if (userData) {
+      localStorage.setItem("user", JSON.stringify(userData));
+      setAvatarUrl(readStoredAvatar(userData.id));
+    } else {
+      localStorage.removeItem("user");
+      setAvatarUrl("");
+    }
+  }, []);
+
+  const logout = useCallback(() => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("user");
+    setUser(null);
+    setAvatarUrl("");
+  }, []);
 
   useEffect(() => {
+    let active = true;
     const fetchUser = async () => {
       const token = localStorage.getItem("token");
       if (token) {
         try {
           const res = await api.get("/auth/me");
-          setUser(res.data);
-          localStorage.setItem("user", JSON.stringify(res.data));
+          if (active) syncUser(res.data);
         } catch (err) {
-          logout();
+          if (active && err?.response?.status === 401) {
+            logout();
+          }
         }
       }
-      setLoading(false);
+      if (active) setLoading(false);
     };
     fetchUser();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [logout, syncUser]);
 
   const login = async (email, password) => {
     const res = await api.post("/auth/login", { email, password });
     const { access_token, user: userData } = res.data;
     localStorage.setItem("token", access_token);
-    localStorage.setItem("user", JSON.stringify(userData));
-    setUser(userData);
+    syncUser(userData);
     return userData;
   };
 
@@ -45,11 +92,36 @@ export const AppProvider = ({ children }) => {
     });
   };
 
-  const logout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    setUser(null);
-  };
+  const updateUser = useCallback((userData) => {
+    setUser(userData);
+    if (userData) {
+      localStorage.setItem("user", JSON.stringify(userData));
+    }
+  }, []);
+
+  const updateAvatar = useCallback(
+    (dataUrl) => {
+      const key = avatarStorageKey(user?.id);
+      if (key) {
+        try {
+          if (dataUrl) {
+            localStorage.setItem(key, dataUrl);
+          } else {
+            localStorage.removeItem(key);
+          }
+        } catch {
+          return false;
+        }
+      }
+      setAvatarUrl(dataUrl || "");
+      return true;
+    },
+    [user?.id]
+  );
+
+  const removeAvatar = useCallback(() => {
+    return updateAvatar("");
+  }, [updateAvatar]);
 
   const isTeacher = user?.role === "teacher" || user?.role === "admin";
   const isStudent = user?.role === "student";
@@ -60,9 +132,13 @@ export const AppProvider = ({ children }) => {
       value={{
         user,
         loading,
+        avatarUrl,
         login,
         register,
         logout,
+        updateUser,
+        updateAvatar,
+        removeAvatar,
         isTeacher,
         isStudent,
         isAdmin,

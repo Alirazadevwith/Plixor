@@ -2,8 +2,8 @@ export const fieldInputStyle = (base, hasError) =>
   hasError
     ? {
         ...base,
-        borderColor: "#E53E3E",
-        boxShadow: "0 0 0 1px rgba(229, 62, 62, 0.25)",
+        borderColor: "var(--color-danger)",
+        boxShadow: "0 0 0 3px var(--color-danger-soft)",
       }
     : base;
 
@@ -22,12 +22,7 @@ const FieldError = ({ message }) => {
   return (
     <div
       role="alert"
-      style={{
-        fontSize: 12,
-        color: "#C53030",
-        marginTop: 4,
-        lineHeight: 1.35,
-      }}
+      className="text-xs text-[var(--color-danger)] mt-1.5 leading-snug font-medium"
     >
       {message}
     </div>

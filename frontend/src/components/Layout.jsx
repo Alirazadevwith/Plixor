@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -9,17 +9,25 @@ import {
   NotebookPen,
   LogOut,
   KeyRound,
-  House,
+  Menu,
+  ShieldCheck,
+  Layers,
+  ChevronDown,
+  UserRound,
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
-import plixorLogo from "../pages/plixor-logo.png";
+import { useTheme } from "../hooks/useTheme";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
+import { Avatar, Button, FormField, Input, LoadingState, Modal, Navbar, Sidebar } from "./ui";
+import ErrorNotice from "./ErrorNotice";
 
 const Layout = () => {
-  const { user, logout, isTeacher, isStudent } = useApp();
+  const { user, avatarUrl, logout, isTeacher, isAdmin } = useApp();
+  const { isNavbarDark } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -31,7 +39,9 @@ const Layout = () => {
 
   useEffect(() => {
     const closeProfile = (event) => {
-      if (profileRef.current && !profileRef.current.contains(event.target)) setProfileOpen(false);
+      if (profileRef.current && !profileRef.current.contains(event.target)) {
+        setProfileOpen(false);
+      }
     };
     document.addEventListener("mousedown", closeProfile);
     return () => document.removeEventListener("mousedown", closeProfile);
@@ -46,11 +56,11 @@ const Layout = () => {
     event.preventDefault();
     setPasswordError("");
     if (newPassword.length < 6) {
-      setPasswordError("New password must be at least 6 characters.");
+      setPasswordError("Use at least 6 characters.");
       return;
     }
     if (newPassword !== confirmPassword) {
-      setPasswordError("New passwords do not match.");
+      setPasswordError("Passwords don't match.");
       return;
     }
 
@@ -65,410 +75,257 @@ const Layout = () => {
       setNewPassword("");
       setConfirmPassword("");
     } catch (error) {
-      setPasswordError(friendlyError(error, "Password could not be changed."));
+      setPasswordError(friendlyError(error, "Couldn't update password."));
     } finally {
       setPasswordSaving(false);
     }
   };
 
-  const isActive = (path) => location.pathname === path || location.pathname.startsWith(path + "/");
+  const isActive = (path) =>
+    location.pathname === path || location.pathname.startsWith(path + "/");
 
   const teacherMenu = [
     { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
     { path: "/exams", label: "Exams", Icon: FileText },
     { path: "/assignments", label: "Assignments", Icon: NotebookPen },
     { path: "/submissions", label: "Submissions", Icon: ClipboardList },
-    { path: "/sections", label: "Students", Icon: Users },
+    { path: "/sections", label: "Sections", Icon: Users },
     { path: "/results", label: "Results", Icon: TrendingUp },
   ];
 
   const studentMenu = [
     { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
     { path: "/exams", label: "My Exams", Icon: ClipboardList },
-    { path: "/flashcards", label: "Flashcards", Icon: NotebookPen },
     { path: "/assignments", label: "My Assignments", Icon: NotebookPen },
+    { path: "/flashcards", label: "Flashcards", Icon: Layers },
     { path: "/results", label: "My Results", Icon: TrendingUp },
   ];
 
-  const menuItems = isTeacher ? teacherMenu : studentMenu;
+  const adminMenu = [
+    { path: "/admin", label: "Admin Console", Icon: ShieldCheck },
+    { path: "/exams", label: "Exams", Icon: FileText },
+    { path: "/assignments", label: "Assignments", Icon: NotebookPen },
+    { path: "/sections", label: "Sections", Icon: Users },
+    { path: "/submissions", label: "Submissions", Icon: ClipboardList },
+    { path: "/results", label: "Results", Icon: TrendingUp },
+  ];
 
-  const breadcrumb = () => {
-    const path = location.pathname.replace("/", "");
-    if (!path || path === "dashboard") return "Dashboard";
-    return path.charAt(0).toUpperCase() + path.slice(1).replace(/\//g, " › ");
-  };
+  const menuItems = isAdmin ? adminMenu : isTeacher ? teacherMenu : studentMenu;
+
+  const wideRoute =
+    location.pathname.startsWith("/results") ||
+    location.pathname.startsWith("/submissions") ||
+    location.pathname.startsWith("/admin") ||
+    location.pathname.startsWith("/analytics") ||
+    location.pathname.startsWith("/exams");
+
+  const activeTabLabel = (() => {
+    const matched = menuItems.find((item) => isActive(item.path));
+    if (matched) return matched.label.replace(/^My\s+/i, "");
+    const clean = location.pathname.replace(/^\//, "").split("/")[0];
+    if (!clean || clean === "dashboard") return "Dashboard";
+    return clean.charAt(0).toUpperCase() + clean.slice(1);
+  })();
 
   return (
-    <div style={{ display: "flex", width: "100vw", height: "100vh", overflow: "hidden", fontFamily: "'Inter', sans-serif" }}>
+    <div className="min-h-screen flex bg-transparent">
+      <Sidebar
+        homePath={isAdmin ? "/admin" : "/dashboard"}
+        sectionLabel={isAdmin ? "Administration" : "Workspace"}
+        items={menuItems}
+        activeCheck={isActive}
+        user={user}
+        avatarUrl={avatarUrl}
+        onLogout={handleLogout}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
+      />
 
-      <aside style={{
-        width: 240,
-        minWidth: 240,
-        background: "#FFFFFF",
-        borderRight: "1px solid #E2E8F0",
-        display: "flex",
-        flexDirection: "column",
-        position: "fixed",
-        top: 0,
-        left: 0,
-        bottom: 0,
-        height: "100vh",
-        overflow: "hidden",
-        zIndex: 50,
-      }}>
-        <div style={{
-          height: 65,
-          display: "flex",
-          alignItems: "center",
-          padding: "0 24px",
-          borderBottom: "1px solid #E2E8F0",
-        }}>
-          <Link to="/dashboard" style={{ display: "flex", alignItems: "center", textDecoration: "none" }}>
-            <img
-              src={plixorLogo}
-              alt="PLIXOR"
-              style={{ width: 150, height: 48, objectFit: "contain", objectPosition: "left center" }}
-            />
-          </Link>
-        </div>
-
-        <nav style={{ flex: 1, padding: "18px 12px", display: "flex", flexDirection: "column", gap: 3 }}>
-          <div style={{ padding: "0 12px", marginBottom: 8, color: "#718096", fontSize: 10, fontWeight: 800, letterSpacing: "0.08em" }}>
-            WORKSPACE
-          </div>
-          {menuItems.map((item) => {
-            const active = isActive(item.path);
-            return (
-              <Link
-                key={item.path}
-                to={item.path}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: "10px 12px",
-                  borderRadius: 6,
-                  textDecoration: "none",
-                  fontSize: 14,
-                  fontWeight: active ? 600 : 500,
-                  color: active ? "#2C5F8A" : "#718096",
-                  background: active ? "#EEF5FF" : "transparent",
-                  borderLeft: active ? "3px solid #4A90E2" : "3px solid transparent",
-                  transition: "all 0.2s",
-                }}
-                onMouseEnter={(e) => {
-                  if (!active) {
-                    e.currentTarget.style.background = "#F7FAFC";
-                    e.currentTarget.style.color = "#1A202C";
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!active) {
-                    e.currentTarget.style.background = "transparent";
-                    e.currentTarget.style.color = "#718096";
-                  }
-                }}
-              >
-                <item.Icon size={18} strokeWidth={2} style={{ flexShrink: 0 }} />
-                <span>{item.label}</span>
-              </Link>
-            );
-          })}
-        </nav>
-
-        <div style={{
-          padding: "16px 16px 20px",
-          borderTop: "1px solid #E2E8F0",
-        }}>
-          <div style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-            marginBottom: 12,
-          }}>
-            <div style={{
-              width: 36,
-              height: 36,
-              borderRadius: "50%",
-              background: "rgba(74, 144, 226, 0.2)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontSize: 14,
-              fontWeight: 700,
-              color: "#4A90E2",
-            }}>
-              {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
-            </div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: "#1A202C",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}>
-                {user?.full_name}
-              </div>
-              <div style={{
-                fontSize: 11,
-                color: "#718096",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                fontWeight: 600,
-              }}>
-                {user?.role}
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={handleLogout}
-            style={{
-              width: "100%",
-              padding: "8px 12px",
-              borderRadius: 6,
-              border: "1px solid #E2E8F0",
-              background: "#FFFFFF",
-              color: "#718096",
-              fontSize: 13,
-              fontWeight: 500,
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 8,
-              transition: "all 0.2s",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.background = "rgba(229, 62, 62, 0.1)";
-              e.currentTarget.style.borderColor = "rgba(229, 62, 62, 0.3)";
-              e.currentTarget.style.color = "#E53E3E";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.background = "#FFFFFF";
-              e.currentTarget.style.borderColor = "#E2E8F0";
-              e.currentTarget.style.color = "#718096";
-            }}
-          >
-            <LogOut size={16} strokeWidth={2} />
-            Sign Out
-          </button>
-        </div>
-      </aside>
-
-      <div style={{ flex: 1, height: "100vh", marginLeft: 240, display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }}>
-        <header style={{
-          height: 65,
-          background: "#FFFFFF",
-          borderBottom: "1px solid #E2E8F0",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          padding: "0 32px",
-          position: "sticky",
-          top: 0,
-          zIndex: 40,
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <Link
-              to="/dashboard"
-              aria-label="Go to dashboard"
-              title="Dashboard"
-              style={{ display: "inline-flex", alignItems: "center", color: "#718096" }}
-            >
-              <House size={16} strokeWidth={2} />
-            </Link>
-            <span style={{ fontSize: 14, color: "#718096" }}>/</span>
-            <span style={{ fontSize: 14, fontWeight: 500, color: "#1A202C" }}>{breadcrumb()}</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <span style={{
-              padding: "4px 12px",
-              borderRadius: 12,
-              fontSize: 11,
-              fontWeight: 600,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-              background: isTeacher ? "#EBF4FF" : "#F0FFF4",
-              color: isTeacher ? "#4A90E2" : "#38A169",
-            }}>
-              {user?.role}
-            </span>
-            <div ref={profileRef} style={{ position: "relative" }}>
+      <div className="flex-1 min-w-0 lg:pl-[var(--sidebar-width)] flex flex-col min-h-screen">
+        <Navbar
+          left={
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                aria-label="Open profile menu"
-                aria-expanded={profileOpen}
-                onClick={() => setProfileOpen((open) => !open)}
+                onClick={() => setMobileMenuOpen(true)}
+                aria-label="Open navigation menu"
+                className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-sm)] border cursor-pointer transition-opacity hover:opacity-80 shrink-0"
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: "50%",
-                  border: "1px solid #DCE6F2",
-                  background: "#EBF4FF",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  color: "#4A90E2",
-                  cursor: "pointer",
+                  borderColor: "var(--color-navbar-border)",
+                  color: "var(--color-navbar-text)",
                 }}
               >
-                {user?.full_name?.charAt(0)?.toUpperCase() || "U"}
+                <Menu size={18} />
               </button>
-              {profileOpen && (
-                <div style={{
-                  position: "absolute",
-                  top: 40,
-                  right: 0,
-                  width: 170,
-                  border: "1px solid #E2E8F0",
-                  borderRadius: 8,
-                  background: "#FFFFFF",
-                  boxShadow: "0 10px 24px rgba(26,32,44,0.12)",
-                  padding: 6,
-                  zIndex: 80,
-                }}>
-                  <div style={{ padding: "8px 10px", borderBottom: "1px solid #EDF2F7", marginBottom: 4 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "#1A202C", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {user?.full_name}
+              <span
+                className="inline-flex items-center h-9 px-5 rounded-[var(--radius-full)] border text-[12px] font-bold uppercase tracking-[0.08em] whitespace-nowrap select-none"
+                style={{
+                  borderColor: isNavbarDark
+                    ? "color-mix(in srgb, var(--color-navbar-text) 32%, transparent)"
+                    : "var(--color-border-strong)",
+                  background: "transparent",
+                  color: "var(--color-navbar-text)",
+                }}
+              >
+                {activeTabLabel}
+              </span>
+            </div>
+          }
+          right={
+            <div className="flex items-center gap-2.5">
+              <div ref={profileRef} className="relative">
+                <button
+                  type="button"
+                  aria-label="Open profile menu"
+                  aria-expanded={profileOpen}
+                  onClick={() => setProfileOpen((open) => !open)}
+                  className="h-10 pl-1.5 pr-3 rounded-[var(--radius-full)] border flex items-center gap-2.5 cursor-pointer transition-all duration-150 hover:opacity-90"
+                  style={{
+                    borderColor: isNavbarDark
+                      ? "color-mix(in srgb, var(--color-navbar-text) 20%, transparent)"
+                      : "var(--color-navbar-border)",
+                    background: isNavbarDark
+                      ? "color-mix(in srgb, var(--color-navbar-text) 10%, transparent)"
+                      : "var(--color-surface-subtle)",
+                    color: "var(--color-navbar-text)",
+                  }}
+                >
+                  <Avatar src={avatarUrl} name={user?.full_name} size="sm" />
+                  <span className="hidden sm:inline text-sm font-semibold max-w-[140px] truncate">
+                    {user?.full_name}
+                  </span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 opacity-75 ${
+                      profileOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {profileOpen && (
+                  <div className="absolute top-12 right-0 w-60 bg-[var(--color-card)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-lg)] overflow-hidden z-50 animate-fade-in">
+                    <div className="px-4 py-3.5 border-b border-[var(--color-border)] flex items-center gap-3">
+                      <Avatar src={avatarUrl} name={user?.full_name} size="md" />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-[var(--color-text)] truncate">
+                          {user?.full_name}
+                        </div>
+                        <div className="text-xs text-[var(--color-text-muted)] capitalize mt-0.5 truncate">
+                          {user?.role}
+                        </div>
+                      </div>
                     </div>
-                    <div style={{ marginTop: 2, fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600 }}>
-                      {user?.role}
+
+                    <div className="p-1.5 flex flex-col gap-0.5">
+                      <Link
+                        to="/profile"
+                        onClick={() => setProfileOpen(false)}
+                        className="w-full flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors"
+                      >
+                        <UserRound size={16} className="text-[var(--color-text-muted)] shrink-0" />
+                        Your Profile
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProfileOpen(false);
+                          setPasswordError("");
+                          setPasswordModalOpen(true);
+                        }}
+                        className="w-full flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer bg-transparent border-0 text-left"
+                      >
+                        <KeyRound size={16} className="text-[var(--color-text-muted)] shrink-0" />
+                        Change password
+                      </button>
+                    </div>
+
+                    <div className="p-2 border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)]">
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="btn-fx btn-fx-primary w-full h-9 px-3 rounded-[var(--radius-sm)] border border-transparent bg-[var(--color-primary)] text-[var(--color-primary-text)] hover:bg-[var(--color-primary-hover)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-[var(--shadow-xs)]"
+                      >
+                        <LogOut size={15} strokeWidth={2.2} />
+                        Sign out
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setProfileOpen(false);
-                      setPasswordError("");
-                      setPasswordModalOpen(true);
-                    }}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      border: 0,
-                      borderRadius: 5,
-                      background: "transparent",
-                      color: "#4A5568",
-                      cursor: "pointer",
-                      padding: "9px 10px",
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <KeyRound size={15} />
-                    Change password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogout}
-                    style={{
-                      width: "100%",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      border: 0,
-                      borderRadius: 5,
-                      background: "transparent",
-                      color: "#C53030",
-                      cursor: "pointer",
-                      padding: "9px 10px",
-                      fontSize: 12,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <LogOut size={15} />
-                    Sign out
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {passwordModalOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Change password"
-            onMouseDown={(event) => {
-              if (event.target === event.currentTarget) setPasswordModalOpen(false);
-            }}
-            style={{
-              position: "fixed",
-              inset: 0,
-              zIndex: 120,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: 20,
-              background: "rgba(26,32,44,0.48)",
-            }}
-          >
-            <form
-              onSubmit={handlePasswordChange}
-              style={{
-                width: "min(420px, 100%)",
-                background: "#FFFFFF",
-                borderRadius: 10,
-                border: "1px solid #E2E8F0",
-                boxShadow: "0 24px 60px rgba(26,32,44,0.24)",
-                padding: 24,
-              }}
-            >
-              <h2 style={{ margin: 0, fontSize: 18, color: "#1A202C" }}>Change password</h2>
-              <p style={{ margin: "6px 0 18px", fontSize: 13, color: "#718096" }}>Enter the temporary password, then choose a new password.</p>
-
-              {[
-                { label: "Current password", value: currentPassword, setValue: setCurrentPassword },
-                { label: "New password", value: newPassword, setValue: setNewPassword },
-                { label: "Confirm new password", value: confirmPassword, setValue: setConfirmPassword },
-              ].map((field) => (
-                <label key={field.label} style={{ display: "block", marginBottom: 12 }}>
-                  <span style={{ display: "block", marginBottom: 6, fontSize: 12, fontWeight: 600, color: "#4A5568" }}>{field.label}</span>
-                  <input
-                    type="password"
-                    value={field.value}
-                    onChange={(event) => field.setValue(event.target.value)}
-                    required
-                    style={{ width: "100%", height: 38, border: "1px solid #E2E8F0", borderRadius: 6, padding: "8px 10px", fontSize: 13, color: "#1A202C" }}
-                  />
-                </label>
-              ))}
-
-              {passwordError && <div style={{ marginBottom: 12, fontSize: 12, color: "#C53030" }}>{passwordError}</div>}
-
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
-                <button type="button" onClick={() => setPasswordModalOpen(false)} style={{ border: "1px solid #E2E8F0", borderRadius: 6, background: "#FFFFFF", color: "#4A5568", padding: "8px 12px", fontSize: 13, cursor: "pointer" }}>Cancel</button>
-                <button type="submit" disabled={passwordSaving} style={{ border: 0, borderRadius: 6, background: "#4A90E2", color: "#FFFFFF", padding: "8px 12px", fontSize: 13, fontWeight: 600, cursor: passwordSaving ? "wait" : "pointer" }}>{passwordSaving ? "Saving..." : "Change password"}</button>
+                )}
               </div>
-            </form>
-          </div>
-        )}
+            </div>
+          }
+        />
 
-        <main style={{
-          flex: 1,
-          minHeight: 0,
-          padding: "24px 32px",
-          background: "#F7F8FC",
-          overflowY: "auto",
-        }}>
-          <div style={{
-            width: "100%",
-            maxWidth: location.pathname.startsWith("/results") ? 1220 : 860,
-            margin: "0 auto",
-            transition: "max-width 0.2s",
-          }}>
-            <Outlet />
+        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+          <div
+            className={`w-full mx-auto transition-all ${wideRoute ? "max-w-7xl" : "max-w-5xl"}`}
+          >
+            <Suspense fallback={<LoadingState label="Loading..." />}>
+              <Outlet />
+            </Suspense>
           </div>
         </main>
       </div>
+
+      <Modal
+        open={passwordModalOpen}
+        onClose={() => setPasswordModalOpen(false)}
+        title="Change password"
+        subtitle="Enter your current password, then choose a new one."
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => setPasswordModalOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="plixor-password-form"
+              loading={passwordSaving}
+            >
+              Update password
+            </Button>
+          </>
+        }
+      >
+        <form
+          id="plixor-password-form"
+          onSubmit={handlePasswordChange}
+          className="space-y-4"
+        >
+          <FormField label="Current password" htmlFor="current-password">
+            <Input
+              id="current-password"
+              type="password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              required
+            />
+          </FormField>
+          <FormField label="New password" htmlFor="new-password">
+            <Input
+              id="new-password"
+              type="password"
+              value={newPassword}
+              onChange={(event) => setNewPassword(event.target.value)}
+              required
+              placeholder="At least 6 characters"
+            />
+          </FormField>
+          <FormField label="Confirm new password" htmlFor="confirm-password">
+            <Input
+              id="confirm-password"
+              type="password"
+              value={confirmPassword}
+              onChange={(event) => setConfirmPassword(event.target.value)}
+              required
+            />
+          </FormField>
+          {passwordError && <ErrorNotice message={passwordError} compact />}
+        </form>
+      </Modal>
     </div>
   );
 };

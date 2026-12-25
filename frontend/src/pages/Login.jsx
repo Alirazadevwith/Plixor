@@ -1,14 +1,27 @@
 import { useState } from "react";
-import friendlyError from "../lib/errors";
-import FieldError, { fieldInputStyle } from "../components/FieldError";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as zod from "zod";
+import {
+  ArrowLeft,
+  ArrowRight,
+  BookOpenCheck,
+  Check,
+  ChevronDown,
+  Eye,
+  EyeOff,
+  GraduationCap,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { useApp } from "../hooks/useApp";
-import { ArrowRight, ArrowUpRight, BookOpenCheck, Check, Eye, EyeOff, GraduationCap, ShieldCheck } from "lucide-react";
-import plixorLogo from "./plixor-logo.png";
-import "./Login.css";
+import { useTheme } from "../hooks/useTheme";
+import friendlyError from "../lib/errors";
+import ErrorNotice from "../components/ErrorNotice";
+import { BrandLogo, Button, Card, FormField, Input, Navbar, Select } from "../components/ui";
 
 const loginSchema = zod.object({
   email: zod.string().email("Enter a valid email address."),
@@ -22,12 +35,34 @@ const registerSchema = zod.object({
   role: zod.enum(["teacher", "student"]),
 });
 
+const HIGHLIGHTS = [
+  {
+    title: "Rubric-guided grading",
+    detail: "Consistent criterion scores with partial credit and clear reasoning.",
+    Icon: Check,
+  },
+  {
+    title: "Educator oversight built in",
+    detail: "Review AI-assisted evaluations and adjust any score in seconds.",
+    Icon: ShieldCheck,
+  },
+  {
+    title: "Built for every role",
+    detail: "Dedicated workspaces for faculty, students, and platform admins.",
+    Icon: BookOpenCheck,
+  },
+];
+
 const Login = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const [isRegister, setIsRegister] = useState(searchParams.get("mode") === "register");
+  const [isRegister, setIsRegister] = useState(
+    searchParams.get("mode") === "register"
+  );
   const [apiError, setApiError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const { login, register } = useApp();
+  const { isNavbarDark } = useTheme();
   const navigate = useNavigate();
 
   const {
@@ -43,12 +78,14 @@ const Login = () => {
 
   const onSubmit = async (data) => {
     setApiError("");
+    setSuccessMsg("");
     try {
       if (isRegister) {
         await register(data.email, data.password, data.role, data.fullName);
         setIsRegister(false);
         setSearchParams({}, { replace: true });
         reset();
+        setSuccessMsg("Your account is ready. Please sign in to continue.");
       } else {
         await login(data.email, data.password);
         navigate("/dashboard");
@@ -68,190 +105,339 @@ const Login = () => {
     }
   };
 
-  const inputStyle = {
-    width: "100%",
-    padding: "12px 14px",
-    border: "1px solid #dce4ee",
-    borderRadius: 5,
-    fontSize: 14,
-    color: "#243044",
-    background: "#fff",
-    outline: "none",
-    transition: "border-color 0.2s",
-  };
-
   const switchMode = (registerMode) => {
     setIsRegister(registerMode);
     setSearchParams(registerMode ? { mode: "register" } : {}, { replace: true });
     setApiError("");
+    setSuccessMsg("");
     setShowPassword(false);
     reset();
   };
 
   return (
-    <main className="login-page">
-      <aside className="login-sidebar">
-        <div className="login-sidebar-inner">
-          <p className="login-kicker"><span /> A thoughtful way to assess</p>
-          <div className="login-intro">
-            <p className="login-eyebrow">Designed for teaching and learning</p>
-            <h1>Clarity for every part of the process.</h1>
-            <p className="login-description">
-              PLIXOR brings the people, criteria, and feedback around an
-              assessment into one considered workspace.
+    <div className="min-h-screen flex flex-col bg-transparent text-[var(--color-text)]">
+      <Navbar
+        left={
+          <Link
+            to="/"
+            aria-label="PLIXOR home"
+            className="flex items-center shrink-0 transition-opacity hover:opacity-85"
+          >
+            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-navbar-text)" }} />
+          </Link>
+        }
+        right={
+          <Link to="/">
+            <Button
+              variant="navbar"
+              size="sm"
+              className="group"
+            >
+              <ArrowLeft
+                size={15}
+                className="transition-transform duration-150 group-hover:-translate-x-0.5"
+              />
+              <span className="hidden sm:inline">Back to home</span>
+            </Button>
+          </Link>
+        }
+      />
+
+      <main className="flex-1 min-h-0 grid lg:grid-cols-[1.02fr_0.98fr]">
+        <aside className="hidden lg:flex relative overflow-hidden flex-col justify-between p-10 xl:p-12 auth-showcase-surface text-[var(--color-inverse-text)]">
+          <div aria-hidden="true" className="absolute inset-0 auth-showcase-grid opacity-70 pointer-events-none" />
+
+          <div className="relative z-10 max-w-lg my-auto">
+            <h1
+              className="animate-rise-in text-3xl xl:text-4xl font-extrabold tracking-tight leading-[1.12] m-0"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Thoughtful grading.
+              <br />
+              Total clarity.
+            </h1>
+            <p className="animate-rise-in delay-75 text-sm xl:text-base text-[var(--color-inverse-muted)] leading-relaxed mt-3 mb-6 max-w-md">
+              PLIXOR unites structured exams, rubric-grounded evaluation, and transparent feedback inside one calm, reliable workspace.
             </p>
-            <div className="login-benefits">
-              {[
-                { number: "01", title: "For educators", detail: "Create exams, set rubric criteria, and review results.", Icon: ArrowUpRight },
-                { number: "02", title: "For students", detail: "Attempt exams and understand feedback linked to criteria.", Icon: ArrowUpRight },
-                { number: "03", title: "Teacher-led review", detail: "AI assists evaluation; educators remain in control.", Icon: Check },
-              ].map(({ number, title, detail, Icon }) => (
-                <div className="login-benefit" key={number}>
-                  <span className="login-benefit-number">{number}</span>
-                  <div>
-                    <h2>{title}</h2>
-                    <p>{detail}</p>
+
+            <div className="animate-rise-in delay-150 space-y-2.5">
+              {HIGHLIGHTS.map(({ title, detail, Icon }) => (
+                <div
+                  key={title}
+                  className="px-4 py-3 rounded-[var(--radius-lg)] border transition-colors duration-200 flex items-start gap-3"
+                  style={{
+                    borderColor: "var(--color-inverse-border)",
+                    background: "color-mix(in srgb, var(--color-inverse-text) 5%, transparent)",
+                  }}
+                >
+                  <div
+                    className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center shrink-0"
+                    style={{
+                      background: "color-mix(in srgb, var(--color-primary) 26%, transparent)",
+                      color: "var(--color-inverse-text)",
+                    }}
+                  >
+                    <Icon size={16} />
                   </div>
-                  <Icon aria-hidden="true" className="login-benefit-icon" size={16} />
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-[var(--color-inverse-text)]">
+                      {title}
+                    </div>
+                    <div className="text-xs text-[var(--color-inverse-muted)] mt-0.5 leading-relaxed">
+                      {detail}
+                    </div>
+                  </div>
                 </div>
               ))}
             </div>
           </div>
-          <p className="login-sidebar-footer">
-            Clear criteria · thoughtful feedback · human oversight
-            <BookOpenCheck aria-hidden="true" size={17} />
-          </p>
-        </div>
-      </aside>
 
-      <section className="login-main">
-        <div className="login-main-inner">
-          <header className="login-header">
-            <Link aria-label="PLIXOR home" to="/" className="login-logo">
-              <img src={plixorLogo} alt="PLIXOR" />
-            </Link>
-            <Link className="login-home-link" to="/">Back to homepage</Link>
-          </header>
+          <div className="relative z-10 animate-rise-in delay-225 flex items-center justify-between text-xs text-[var(--color-inverse-muted)] pt-4 border-t border-[var(--color-inverse-border)]">
+            <span>Clear criteria · Partial credit · Educator oversight</span>
+            <span>© 2025 PLIXOR</span>
+          </div>
+        </aside>
 
-          <div className="login-form-content">
-            <p className="login-eyebrow">PLIXOR workspace</p>
-            <h1>{isRegister ? "Create your account" : "Welcome back."}</h1>
-            <p className="login-form-subtitle">
-              {isRegister
-                ? "Create an account to get started with PLIXOR."
-                : "Sign in to continue to your assessments and feedback."}
-            </p>
+        <section className="flex flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-6 min-h-[calc(100vh-var(--navbar-height))]">
+          <div className="w-full max-w-[430px]">
+            <div className="animate-scale-fade-in">
+              <Card padding="none" className="p-5 sm:p-6 shadow-[var(--shadow-md)]">
+                <div key={isRegister ? "register-header" : "login-header"} className="animate-fade-in mb-3.5">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-1">
+                    <span className="w-1.5 h-1.5 rounded-[var(--radius-full)] bg-[var(--color-primary)]" />
+                    {isRegister ? "Create workspace account" : "PLIXOR workspace"}
+                  </div>
+                  <h2
+                    className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--color-text)] m-0 leading-tight"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    {isRegister ? "Create your account" : "Welcome back"}
+                  </h2>
+                  <p className="text-xs sm:text-[13px] text-[var(--color-text-secondary)] mt-1 mb-0 leading-snug">
+                    {isRegister
+                      ? "Set up your account to start creating or joining assessments."
+                      : "Sign in to continue to your assessments, rubrics, and feedback."}
+                  </p>
+                </div>
 
-            {apiError && <div className="login-api-error" role="alert">{apiError}</div>}
+                <div
+                  role="tablist"
+                  aria-label="Account access mode"
+                  className="grid grid-cols-2 p-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] mb-3.5"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={!isRegister}
+                    onClick={() => switchMode(false)}
+                    className={`h-8 rounded-[var(--radius-sm)] text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer border-0 ${
+                      !isRegister
+                        ? "bg-[var(--color-card)] text-[var(--color-text)] shadow-[var(--shadow-xs)]"
+                        : "bg-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                    }`}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={isRegister}
+                    onClick={() => switchMode(true)}
+                    className={`h-8 rounded-[var(--radius-sm)] text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer border-0 ${
+                      isRegister
+                        ? "bg-[var(--color-card)] text-[var(--color-text)] shadow-[var(--shadow-xs)]"
+                        : "bg-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
+                    }`}
+                  >
+                    Create account
+                  </button>
+                </div>
 
-            <form onSubmit={handleSubmit(onSubmit)} noValidate>
-              <div className="login-fields">
-                {isRegister && (
-                  <div className="login-field">
-                    <label htmlFor="fullName">Full name</label>
-                    <input
-                      id="fullName"
-                      type="text"
-                      autoComplete="name"
-                      {...registerField("fullName")}
-                      aria-invalid={Boolean(errors.fullName)}
-                      style={fieldInputStyle(inputStyle, Boolean(errors.fullName))}
-                      placeholder="Your full name"
-                    />
-                    <FieldError message={errors.fullName?.message} />
+                {successMsg && (
+                  <div className="mb-3 animate-fade-in">
+                    <ErrorNotice tone="success" message={successMsg} compact />
                   </div>
                 )}
-                <div className="login-field">
-                  <label htmlFor="email">Email address</label>
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    {...registerField("email", { setValueAs: (value) => value.trim() })}
-                    aria-invalid={Boolean(errors.email)}
-                    style={fieldInputStyle(inputStyle, Boolean(errors.email))}
-                    placeholder="you@institution.edu"
-                  />
-                  <FieldError message={errors.email?.message} />
-                  {!errors.email && <p className="login-field-hint">Use the email associated with your PLIXOR account.</p>}
-                </div>
-                {isRegister && (
-                  <div className="login-field">
-                    <label htmlFor="role">I am a</label>
-                    <select
-                      id="role"
-                      {...registerField("role")}
-                      aria-invalid={Boolean(errors.role)}
-                      style={fieldInputStyle({ ...inputStyle, cursor: "pointer" }, Boolean(errors.role))}
-                    >
-                      <option value="student">Student</option>
-                      <option value="teacher">Teacher</option>
-                    </select>
-                    <FieldError message={errors.role?.message} />
+
+                {apiError && (
+                  <div className="mb-3 animate-fade-in">
+                    <ErrorNotice message={apiError} compact />
                   </div>
                 )}
-                <div className="login-field">
-                  <label htmlFor="password">Password</label>
-                  <div className="login-password-wrap">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete={isRegister ? "new-password" : "current-password"}
-                      {...registerField("password")}
-                      aria-invalid={Boolean(errors.password)}
-                      style={fieldInputStyle(inputStyle, Boolean(errors.password))}
-                      placeholder={isRegister ? "At least 6 characters" : "Enter your password"}
-                    />
-                    <button
-                      type="button"
-                      className="login-password-toggle"
-                      onClick={() => setShowPassword((visible) => !visible)}
-                      aria-label={showPassword ? "Hide password" : "Show password"}
-                      aria-pressed={showPassword}
+
+                <form
+                  key={isRegister ? "register-form" : "login-form"}
+                  onSubmit={handleSubmit(onSubmit)}
+                  noValidate
+                  className="space-y-2.5 animate-fade-in"
+                >
+                  {isRegister && (
+                    <FormField
+                      label="Full name"
+                      htmlFor="fullName"
+                      error={errors.fullName?.message}
                     >
-                      {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                    </button>
-                  </div>
-                  <FieldError message={errors.password?.message} />
+                      <div className="relative group">
+                        <User
+                          size={15}
+                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                        />
+                        <Input
+                          id="fullName"
+                          type="text"
+                          autoComplete="name"
+                          error={Boolean(errors.fullName)}
+                          placeholder="Your full name"
+                          className="h-10 pl-10 rounded-[var(--radius-md)]"
+                          {...registerField("fullName")}
+                        />
+                      </div>
+                    </FormField>
+                  )}
+
+                  <FormField
+                    label="Email address"
+                    htmlFor="email"
+                    error={errors.email?.message}
+                  >
+                    <div className="relative group">
+                      <Mail
+                        size={15}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                      />
+                      <Input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        error={Boolean(errors.email)}
+                        placeholder="you@institution.edu"
+                        className="h-10 pl-10 rounded-[var(--radius-md)]"
+                        {...registerField("email", {
+                          setValueAs: (value) => value.trim(),
+                        })}
+                      />
+                    </div>
+                  </FormField>
+
+                  {isRegister && (
+                    <FormField
+                      label="I am a"
+                      htmlFor="role"
+                      error={errors.role?.message}
+                    >
+                      <div className="relative group">
+                        <GraduationCap
+                          size={15}
+                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                        />
+                        <Select
+                          id="role"
+                          error={Boolean(errors.role)}
+                          className="h-10 pl-10 pr-10 appearance-none rounded-[var(--radius-md)]"
+                          {...registerField("role")}
+                        >
+                          <option value="student">Student</option>
+                          <option value="teacher">Teacher</option>
+                        </Select>
+                        <ChevronDown
+                          size={15}
+                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none"
+                        />
+                      </div>
+                    </FormField>
+                  )}
+
+                  <FormField
+                    label="Password"
+                    htmlFor="password"
+                    error={errors.password?.message}
+                  >
+                    <div className="relative group">
+                      <Lock
+                        size={15}
+                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                      />
+                      <Input
+                        id="password"
+                        type={showPassword ? "text" : "password"}
+                        autoComplete={isRegister ? "new-password" : "current-password"}
+                        error={Boolean(errors.password)}
+                        placeholder={
+                          isRegister ? "At least 6 characters" : "Enter your password"
+                        }
+                        className="h-10 pl-10 pr-11 rounded-[var(--radius-md)]"
+                        {...registerField("password")}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((visible) => !visible)}
+                        aria-label={showPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showPassword}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] cursor-pointer transition-colors"
+                      >
+                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                      </button>
+                    </div>
+                  </FormField>
+
+                  <Button
+                    type="submit"
+                    fullWidth
+                    size="md"
+                    loading={isSubmitting}
+                    className="mt-1 h-10 group"
+                  >
+                    {isSubmitting
+                      ? isRegister
+                        ? "Creating account..."
+                        : "Signing in..."
+                      : isRegister
+                        ? "Create account"
+                        : "Sign in"}
+                    {!isSubmitting && (
+                      <ArrowRight
+                        size={16}
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      />
+                    )}
+                  </Button>
+                </form>
+
+                <div className="mt-3.5 pt-3.5 border-t border-[var(--color-border)] text-center text-xs sm:text-[13px] text-[var(--color-text-secondary)]">
+                  {isRegister ? (
+                    <>
+                      Already have an account?{" "}
+                      <button
+                        type="button"
+                        onClick={() => switchMode(false)}
+                        className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        Sign in
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      New to PLIXOR?{" "}
+                      <button
+                        type="button"
+                        onClick={() => switchMode(true)}
+                        className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                      >
+                        Create an account
+                      </button>
+                    </>
+                  )}
                 </div>
-              </div>
-
-              <button className="login-submit" type="submit" disabled={isSubmitting}>
-                {isSubmitting
-                  ? "Processing..."
-                  : isRegister
-                    ? "Create your account"
-                    : "Sign in"}
-                {!isSubmitting && <ArrowRight aria-hidden="true" size={17} />}
-              </button>
-            </form>
-
-            <div className="login-switch">
-              {isRegister ? (
-                <>
-                  Already have an account?{" "}
-                  <button type="button" onClick={() => switchMode(false)}>Sign in</button>
-                </>
-              ) : (
-                <>
-                  New to PLIXOR?{" "}
-                  <button type="button" onClick={() => switchMode(true)}>Get started</button>
-                </>
-              )}
+              </Card>
             </div>
 
-            <p className="login-admin-note">
-              Administrator access is managed separately for platform operations.
+            <p className="animate-rise-in delay-150 text-center text-xs text-[var(--color-text-muted)] mt-3 mb-0">
+              Administrator access is provisioned separately. © 2025 PLIXOR.
             </p>
           </div>
-
-          <footer className="login-footer">
-            <span>© 2025 PLIXOR</span>
-            <span>Assessment with clarity.</span>
-          </footer>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+    </div>
   );
 };
 

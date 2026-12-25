@@ -2,100 +2,65 @@ import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ShieldCheck,
-  ShieldAlert,
-  Users,
-  GraduationCap,
-  BookOpen,
-  FileText,
-  NotebookPen,
   AlertTriangle,
+  ArrowUpRight,
+  BarChart3,
+  BookOpen,
   CheckCircle2,
-  UserPlus,
-  Search,
-  Trash2,
-  Power,
   Cpu,
   Database,
-  Sliders,
-  RefreshCw,
-  ArrowUpRight,
-  Layers,
-  KeyRound,
   Download,
-  BarChart3,
+  FileText,
+  GraduationCap,
+  KeyRound,
+  Layers,
   Lock,
-  Rocket,
+  NotebookPen,
   Play,
-  X,
+  Power,
+  RefreshCw,
+  Rocket,
+  Search,
+  ShieldAlert,
+  ShieldCheck,
+  Sliders,
+  Trash2,
+  UserPlus,
+  Users,
 } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
-import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
+import { focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  FormField,
+  Input,
+  Select,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../components/ui";
 
-const cardStyle = {
-  background: "var(--plixor-card, #FFFFFF)",
-  color: "var(--plixor-card-text, #1A202C)",
-  border: "1px solid var(--plixor-card-border, #E2E8F0)",
-  borderRadius: 10,
-  padding: 20,
+const ROLE_TONE = {
+  admin: "info",
+  teacher: "primary",
+  student: "success",
 };
 
-const inputStyle = {
-  width: "100%",
-  padding: "8px 12px",
-  border: "1px solid var(--plixor-card-border, #E2E8F0)",
-  borderRadius: 6,
-  fontSize: 13,
-  color: "var(--plixor-card-text, #1A202C)",
-  background: "var(--plixor-card, #FFFFFF)",
-  outline: "none",
-};
-
-const labelStyle = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 600,
-  color: "var(--plixor-card-muted, #718096)",
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  marginBottom: 5,
-};
-
-const primaryBtnStyle = {
-  padding: "8px 14px",
-  borderRadius: 6,
-  border: "none",
-  background: "var(--plixor-btn, #4A90E2)",
-  color: "var(--plixor-btn-text, #FFFFFF)",
-  fontSize: 13,
-  fontWeight: 600,
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-};
-
-const secondaryBtnStyle = {
-  padding: "8px 12px",
-  borderRadius: 6,
-  border: "1px solid var(--plixor-card-border, #E2E8F0)",
-  background: "var(--plixor-card, #FFFFFF)",
-  color: "var(--plixor-card-text, #1A202C)",
-  fontSize: 13,
-  fontWeight: 600,
-  cursor: "pointer",
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-};
-
-const ROLE_BADGE = {
-  admin: { bg: "#FAF5FF", color: "#6B46C1", border: "#E9D8FD" },
-  teacher: { bg: "#EBF4FF", color: "#2B6CB0", border: "#BEE3F8" },
-  student: { bg: "#F0FFF4", color: "#276749", border: "#C6F6D5" },
+const KPI_TONE_STYLES = {
+  primary: "bg-[var(--color-primary-soft)] text-[var(--color-primary)]",
+  success: "bg-[var(--color-success-soft)] text-[var(--color-success)]",
+  accent: "bg-[var(--color-accent-alt-soft)] text-[var(--color-accent-alt)]",
+  warning: "bg-[var(--color-warning-soft)] text-[var(--color-warning)]",
+  danger: "bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
 };
 
 const AdminDashboard = () => {
@@ -176,7 +141,8 @@ const AdminDashboard = () => {
   };
 
   const createUserMutation = useMutation({
-    mutationFn: async (payload) => (await api.post("/admin/users", payload)).data,
+    mutationFn: async (payload) =>
+      (await api.post("/admin/users", payload)).data,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
@@ -205,7 +171,8 @@ const AdminDashboard = () => {
       queryClient.invalidateQueries({ queryKey: ["admin-overview"] });
       setActionError("");
     },
-    onError: (err) => setActionError(friendlyError(err, "User could not be updated.")),
+    onError: (err) =>
+      setActionError(friendlyError(err, "User could not be updated.")),
   });
 
   const resetPasswordMutation = useMutation({
@@ -218,7 +185,8 @@ const AdminDashboard = () => {
       setResetError("");
       setActionNotice("Password updated.");
     },
-    onError: (err) => setResetError(friendlyError(err, "Password could not be reset.")),
+    onError: (err) =>
+      setResetError(friendlyError(err, "Password could not be reset.")),
   });
 
   const deleteUserMutation = useMutation({
@@ -231,7 +199,8 @@ const AdminDashboard = () => {
       setActionError("");
       setActionNotice("User account deleted.");
     },
-    onError: (err) => setActionError(friendlyError(err, "User could not be deleted.")),
+    onError: (err) =>
+      setActionError(friendlyError(err, "User could not be deleted.")),
   });
 
   const bulkRegradeMutation = useMutation({
@@ -246,7 +215,8 @@ const AdminDashboard = () => {
           : "No failed submissions to retry."
       );
     },
-    onError: (err) => setActionError(friendlyError(err, "Re-grading could not be started.")),
+    onError: (err) =>
+      setActionError(friendlyError(err, "Re-grading could not be started.")),
   });
 
   const retrySingleMutation = useMutation({
@@ -258,7 +228,8 @@ const AdminDashboard = () => {
       setActionError("");
       setActionNotice("Submission queued for re-grading.");
     },
-    onError: (err) => setActionError(friendlyError(err, "Submission could not be retried.")),
+    onError: (err) =>
+      setActionError(friendlyError(err, "Submission could not be retried.")),
   });
 
   const contentActionMutation = useMutation({
@@ -272,12 +243,15 @@ const AdminDashboard = () => {
       setActionError("");
       setActionNotice("Updated successfully.");
     },
-    onError: (err) => setActionError(friendlyError(err, "Action could not be completed.")),
+    onError: (err) =>
+      setActionError(friendlyError(err, "Action could not be completed.")),
   });
 
   const handleExportCsv = async () => {
     try {
-      const res = await api.get("/admin/analytics/export", { responseType: "blob" });
+      const res = await api.get("/admin/analytics/export", {
+        responseType: "blob",
+      });
       const url = window.URL.createObjectURL(new Blob([res.data]));
       const a = document.createElement("a");
       a.href = url;
@@ -322,7 +296,10 @@ const AdminDashboard = () => {
       resetRef.current?.focus();
       return;
     }
-    resetPasswordMutation.mutate({ id: resetTarget.id, new_password: resetPassword });
+    resetPasswordMutation.mutate({
+      id: resetTarget.id,
+      new_password: resetPassword,
+    });
   };
 
   const ov = overview.data;
@@ -334,7 +311,7 @@ const AdminDashboard = () => {
         ? `${ov.users.teachers} teachers · ${ov.users.students} students · ${ov.users.admins} admins`
         : "Loading...",
       Icon: Users,
-      accent: "var(--plixor-btn, #4A90E2)",
+      tone: "primary",
     },
     {
       label: "Sections & Exams",
@@ -343,7 +320,7 @@ const AdminDashboard = () => {
         ? `${ov.academic.active_exams} active exams · ${ov.academic.assignments} assignments`
         : "Loading...",
       Icon: BookOpen,
-      accent: "#38A169",
+      tone: "success",
     },
     {
       label: "Submissions",
@@ -352,16 +329,18 @@ const AdminDashboard = () => {
         ? `${ov.submissions.evaluated} evaluated · ${ov.submissions.pending} pending`
         : "Loading...",
       Icon: CheckCircle2,
-      accent: "#805AD5",
+      tone: "accent",
     },
     {
       label: "Grading Queue",
-      value: ov ? ov.submissions.grading_failed + ov.submissions.needs_review : "—",
+      value: ov
+        ? ov.submissions.grading_failed + ov.submissions.needs_review
+        : "—",
       sub: ov
         ? `${ov.submissions.grading_failed} failed · ${ov.submissions.needs_review} flagged`
         : "Loading...",
       Icon: AlertTriangle,
-      accent: "#D69E2E",
+      tone: "warning",
     },
     {
       label: "Proctoring Alerts",
@@ -370,324 +349,274 @@ const AdminDashboard = () => {
         ? `Warning limit: ${ov.system_health.cheating_warning_limit}`
         : "Loading...",
       Icon: ShieldAlert,
-      accent: "#E53E3E",
+      tone: "danger",
     },
   ];
 
+  const tabs = [
+    { id: "users", label: "User Management", Icon: Users },
+    {
+      id: "issues",
+      label: `Grading Queue (${gradingIssues.data?.length ?? 0})`,
+      Icon: AlertTriangle,
+    },
+    { id: "proctoring", label: "Proctoring & Integrity", Icon: ShieldAlert },
+    { id: "analytics", label: "Platform Analytics", Icon: BarChart3 },
+    { id: "content", label: "Platform Content", Icon: Layers },
+  ];
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      {/* Header */}
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          flexWrap: "wrap",
-        }}
-      >
+    <div className="flex flex-col gap-5 animate-fade-in">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <ShieldCheck size={24} color="var(--plixor-btn, #4A90E2)" />
-            <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0 }}>Admin Console</h1>
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
+              <ShieldCheck size={20} />
+            </div>
+            <h1
+              className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] m-0 tracking-tight"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Admin Console
+            </h1>
           </div>
-          <p style={{ fontSize: 13, color: "var(--plixor-card-muted, #718096)", margin: "4px 0 0" }}>
-            Full-access platform governance, user management, proctoring, and grading operations.
+          <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-0">
+            Platform governance, user management, proctoring, and grading
+            operations.
           </p>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          <button type="button" onClick={refreshAll} style={secondaryBtnStyle}>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button variant="secondary" size="sm" onClick={refreshAll}>
             <RefreshCw size={14} />
             Refresh
-          </button>
-          <button type="button" onClick={handleExportCsv} style={secondaryBtnStyle}>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={handleExportCsv}>
             <Download size={14} />
             Export Report
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            size="sm"
             onClick={() => {
               setTab("users");
               setShowAddUser((v) => !v);
             }}
-            style={primaryBtnStyle}
           >
             <UserPlus size={15} />
             Add User
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* KPI Cards */}
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(195px, 1fr))",
-          gap: 14,
-        }}
-      >
-        {kpis.map(({ label, value, sub, Icon, accent }) => (
-          <div key={label} style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-              <span style={{ fontSize: 12, fontWeight: 600, color: "var(--plixor-card-muted, #718096)" }}>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        {kpis.map(({ label, value, sub, Icon, tone }) => (
+          <Card key={label} padding="sm" className="p-4 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
                 {label}
               </span>
               <div
-                style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: "var(--plixor-btn-soft, #EBF4FF)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                }}
+                className={`w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0 ${
+                  KPI_TONE_STYLES[tone] || KPI_TONE_STYLES.primary
+                }`}
               >
-                <Icon size={17} color={accent} />
+                <Icon size={16} />
               </div>
             </div>
-            <div style={{ fontSize: 25, fontWeight: 700, marginBottom: 4 }}>{value}</div>
-            <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>{sub}</div>
-          </div>
+            <div
+              className="text-2xl font-bold text-[var(--color-text)] tabular-nums"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {value}
+            </div>
+            <div className="text-[11px] text-[var(--color-text-muted)] leading-snug">
+              {sub}
+            </div>
+          </Card>
         ))}
       </div>
 
-      {/* System Health & Config Strip */}
       {ov && (
-        <div
-          style={{
-            ...cardStyle,
-            padding: "14px 18px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 14,
-            flexWrap: "wrap",
-          }}
+        <Card
+          padding="sm"
+          className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap", fontSize: 13 }}>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Database size={15} color="#38A169" />
-              <strong>DB:</strong> {ov.system_health?.database || "connected"}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--color-text)]">
+            <span className="inline-flex items-center gap-1.5">
+              <Database size={14} className="text-[var(--color-success)]" />
+              <strong className="font-semibold">Database:</strong>{" "}
+              <span className="text-[var(--color-text-secondary)]">
+                {ov.system_health?.database || "connected"}
+              </span>
             </span>
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-              <Cpu size={15} color="var(--plixor-btn, #4A90E2)" />
-              <strong>AI:</strong>{" "}
-              <span style={{ color: "var(--plixor-card-muted, #718096)" }}>{ov.ai_provider}</span>
+            <span className="inline-flex items-center gap-1.5">
+              <Cpu size={14} className="text-[var(--color-primary)]" />
+              <strong className="font-semibold">AI:</strong>{" "}
+              <span className="text-[var(--color-text-secondary)]">
+                {ov.ai_provider}
+              </span>
             </span>
             {ov.system_health && (
-              <span
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  color: "var(--plixor-card-muted, #718096)",
-                  fontSize: 12,
-                }}
-              >
-                <Sliders size={14} />
-                Upload {ov.system_health.max_upload_mb} MB · PDF {ov.system_health.max_pdf_pages}p · Pass{" "}
-                {ov.system_health.pass_mark_percent}% · Min words {ov.system_health.min_submission_words}
+              <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)] tabular-nums">
+                <Sliders size={13} />
+                Upload {ov.system_health.max_upload_mb} MB · PDF{" "}
+                {ov.system_health.max_pdf_pages}p · Pass{" "}
+                {ov.system_health.pass_mark_percent}% · Min words{" "}
+                {ov.system_health.min_submission_words}
               </span>
             )}
           </div>
           {ov.submissions?.grading_failed > 0 && (
-            <button
-              type="button"
-              disabled={bulkRegradeMutation.isPending}
+            <Button
+              size="sm"
+              loading={bulkRegradeMutation.isPending}
               onClick={() => bulkRegradeMutation.mutate()}
-              style={{ ...primaryBtnStyle, padding: "6px 12px", fontSize: 12 }}
             >
               <RefreshCw size={13} />
               {bulkRegradeMutation.isPending
                 ? "Scheduling..."
                 : `Retry ${ov.submissions.grading_failed} Failed`}
-            </button>
+            </Button>
           )}
-        </div>
+        </Card>
       )}
 
       {actionNotice && (
-        <div
-          style={{
-            ...cardStyle,
-            padding: "10px 14px",
-            background: "#F0FFF4",
-            borderColor: "#C6F6D5",
-            color: "#276749",
-            fontSize: 13,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <CheckCircle2 size={15} />
-            {actionNotice}
-          </span>
-          <button
-            type="button"
-            onClick={() => setActionNotice("")}
-            style={{ background: "none", border: "none", color: "#276749", cursor: "pointer" }}
-          >
-            <X size={14} />
-          </button>
-        </div>
+        <ErrorNotice
+          tone="success"
+          message={actionNotice}
+          compact
+          onDismiss={() => setActionNotice("")}
+        />
       )}
 
       {actionError && (
-        <ErrorNotice message={actionError} compact onDismiss={() => setActionError("")} />
+        <ErrorNotice
+          message={actionError}
+          compact
+          onDismiss={() => setActionError("")}
+        />
       )}
 
-      {/* Tabs */}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        {[
-          { id: "users", label: "User Management", Icon: Users },
-          {
-            id: "issues",
-            label: `Grading Queue (${gradingIssues.data?.length ?? 0})`,
-            Icon: AlertTriangle,
-          },
-          { id: "proctoring", label: "Proctoring & Integrity", Icon: ShieldAlert },
-          { id: "analytics", label: "Platform Analytics", Icon: BarChart3 },
-          { id: "content", label: "Platform Content", Icon: Layers },
-        ].map(({ id, label, Icon }) => {
+      <div className="flex items-center gap-1.5 p-1 rounded-[var(--radius-md)] bg-[var(--color-card)] border border-[var(--color-border)] overflow-x-auto w-full sm:w-fit">
+        {tabs.map(({ id, label, Icon }) => {
           const active = tab === id;
           return (
             <button
               key={id}
               type="button"
               onClick={() => setTab(id)}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 8,
-                border: `1px solid ${
-                  active
-                    ? "var(--plixor-btn, #4A90E2)"
-                    : "var(--plixor-card-border, #E2E8F0)"
-                }`,
-                background: active
-                  ? "var(--plixor-btn, #4A90E2)"
-                  : "var(--plixor-card, #FFFFFF)",
-                color: active
-                  ? "var(--plixor-btn-text, #FFFFFF)"
-                  : "var(--plixor-card-text, #1A202C)",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 7,
-              }}
+              className={`px-3.5 py-2 rounded-[var(--radius-sm)] text-xs sm:text-sm font-semibold whitespace-nowrap inline-flex items-center gap-2 transition-all cursor-pointer border-0 ${
+                active
+                  ? "bg-[var(--color-primary)] text-[var(--color-primary-text)] shadow-[var(--shadow-xs)]"
+                  : "bg-transparent text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]"
+              }`}
             >
-              <Icon size={15} />
+              <Icon size={14} />
               {label}
             </button>
           );
         })}
       </div>
 
-      {/* Tab 1: Users */}
       {tab === "users" && (
-        <div style={cardStyle}>
+        <Card className="flex flex-col gap-5">
           {showAddUser && (
             <form
               onSubmit={handleCreateUser}
               noValidate
-              style={{
-                padding: 16,
-                marginBottom: 18,
-                borderRadius: 8,
-                border: "1px solid var(--plixor-card-border, #E2E8F0)",
-                background: "var(--plixor-screen, #F7F8FC)",
-              }}
+              className="p-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] flex flex-col gap-4"
             >
-              <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 12 }}>
+              <div className="text-sm font-bold text-[var(--color-text)]">
                 Create New Account
               </div>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                  gap: 12,
-                }}
-              >
-                <div>
-                  <label style={labelStyle}>Full Name</label>
-                  <input
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                <FormField label="Full Name" error={userFieldErrors.full_name}>
+                  <Input
                     ref={userRefs.full_name}
                     type="text"
                     placeholder="Dr. Sarah Khan"
                     value={newUser.full_name}
                     onChange={(e) => {
                       setNewUser({ ...newUser, full_name: e.target.value });
-                      if (userFieldErrors.full_name)
-                        setUserFieldErrors((p) => ({ ...p, full_name: undefined }));
+                      if (userFieldErrors.full_name) {
+                        setUserFieldErrors((p) => ({
+                          ...p,
+                          full_name: undefined,
+                        }));
+                      }
                     }}
+                    error={Boolean(userFieldErrors.full_name)}
                     aria-invalid={Boolean(userFieldErrors.full_name)}
-                    style={fieldInputStyle(inputStyle, Boolean(userFieldErrors.full_name))}
                   />
-                  <FieldError message={userFieldErrors.full_name} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Email</label>
-                  <input
+                </FormField>
+                <FormField label="Email" error={userFieldErrors.email}>
+                  <Input
                     ref={userRefs.email}
                     type="email"
                     placeholder="sarah@university.edu"
                     value={newUser.email}
                     onChange={(e) => {
                       setNewUser({ ...newUser, email: e.target.value });
-                      if (userFieldErrors.email)
-                        setUserFieldErrors((p) => ({ ...p, email: undefined }));
+                      if (userFieldErrors.email) {
+                        setUserFieldErrors((p) => ({
+                          ...p,
+                          email: undefined,
+                        }));
+                      }
                     }}
+                    error={Boolean(userFieldErrors.email)}
                     aria-invalid={Boolean(userFieldErrors.email)}
-                    style={fieldInputStyle(inputStyle, Boolean(userFieldErrors.email))}
                   />
-                  <FieldError message={userFieldErrors.email} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Password</label>
-                  <input
+                </FormField>
+                <FormField label="Password" error={userFieldErrors.password}>
+                  <Input
                     ref={userRefs.password}
                     type="password"
                     placeholder="Min 6 characters"
                     value={newUser.password}
                     onChange={(e) => {
                       setNewUser({ ...newUser, password: e.target.value });
-                      if (userFieldErrors.password)
-                        setUserFieldErrors((p) => ({ ...p, password: undefined }));
+                      if (userFieldErrors.password) {
+                        setUserFieldErrors((p) => ({
+                          ...p,
+                          password: undefined,
+                        }));
+                      }
                     }}
+                    error={Boolean(userFieldErrors.password)}
                     aria-invalid={Boolean(userFieldErrors.password)}
-                    style={fieldInputStyle(inputStyle, Boolean(userFieldErrors.password))}
                   />
-                  <FieldError message={userFieldErrors.password} />
-                </div>
-                <div>
-                  <label style={labelStyle}>Role</label>
-                  <select
+                </FormField>
+                <FormField label="Role">
+                  <Select
                     value={newUser.role}
-                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
-                    style={{ ...inputStyle, cursor: "pointer" }}
+                    onChange={(e) =>
+                      setNewUser({ ...newUser, role: e.target.value })
+                    }
                   >
                     <option value="teacher">Teacher</option>
                     <option value="student">Student</option>
                     <option value="admin">Admin</option>
-                  </select>
-                </div>
+                  </Select>
+                </FormField>
               </div>
-              <div style={{ display: "flex", gap: 10, marginTop: 14 }}>
-                <button type="submit" disabled={createUserMutation.isPending} style={primaryBtnStyle}>
+              <div className="flex items-center gap-2.5">
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={createUserMutation.isPending}
+                >
                   {createUserMutation.isPending ? "Creating..." : "Create User"}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => setShowAddUser(false)}
-                  style={secondaryBtnStyle}
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
           )}
@@ -696,134 +625,111 @@ const AdminDashboard = () => {
             <form
               onSubmit={handleResetPasswordSubmit}
               noValidate
-              style={{
-                padding: 14,
-                marginBottom: 16,
-                borderRadius: 8,
-                border: "1px solid var(--plixor-btn, #4A90E2)",
-                background: "var(--plixor-btn-soft, #EBF4FF)",
-                display: "flex",
-                alignItems: "flex-start",
-                gap: 12,
-                flexWrap: "wrap",
-              }}
+              className="p-4 rounded-[var(--radius-md)] border border-[var(--color-primary-border)] bg-[var(--color-primary-soft)] flex flex-col sm:flex-row sm:items-end gap-3"
             >
-              <div style={{ flex: "1 1 220px" }}>
-                <label style={labelStyle}>
-                  New Password for {resetTarget.full_name}
-                </label>
-                <input
-                  ref={resetRef}
-                  type="password"
-                  placeholder="Min 6 characters"
-                  value={resetPassword}
-                  onChange={(e) => {
-                    setResetPassword(e.target.value);
-                    if (resetError) setResetError("");
-                  }}
-                  aria-invalid={Boolean(resetError)}
-                  style={fieldInputStyle(inputStyle, Boolean(resetError))}
-                />
-                <FieldError message={resetError} />
+              <div className="flex-1 min-w-[200px]">
+                <FormField
+                  label={`New Password for ${resetTarget.full_name}`}
+                  error={resetError}
+                >
+                  <Input
+                    ref={resetRef}
+                    type="password"
+                    placeholder="Min 6 characters"
+                    value={resetPassword}
+                    onChange={(e) => {
+                      setResetPassword(e.target.value);
+                      if (resetError) setResetError("");
+                    }}
+                    error={Boolean(resetError)}
+                    aria-invalid={Boolean(resetError)}
+                  />
+                </FormField>
               </div>
-              <div style={{ display: "flex", gap: 8, marginTop: 19 }}>
-                <button type="submit" disabled={resetPasswordMutation.isPending} style={primaryBtnStyle}>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={resetPasswordMutation.isPending}
+                >
                   <KeyRound size={14} />
-                  {resetPasswordMutation.isPending ? "Saving..." : "Save Password"}
-                </button>
-                <button
+                  {resetPasswordMutation.isPending
+                    ? "Saving..."
+                    : "Save Password"}
+                </Button>
+                <Button
                   type="button"
+                  variant="secondary"
+                  size="sm"
                   onClick={() => {
                     setResetTarget(null);
                     setResetPassword("");
                     setResetError("");
                   }}
-                  style={secondaryBtnStyle}
                 >
                   Cancel
-                </button>
+                </Button>
               </div>
             </form>
           )}
 
-          {/* Filter bar */}
-          <div
-            style={{
-              display: "flex",
-              gap: 12,
-              marginBottom: 16,
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            <div style={{ position: "relative", flex: "1 1 240px" }}>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <div className="relative flex-1">
               <Search
                 size={15}
-                color="var(--plixor-card-muted, #718096)"
-                style={{ position: "absolute", left: 10, top: 10 }}
+                className="text-[var(--color-text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               />
-              <input
+              <Input
                 type="text"
                 placeholder="Search by name or email..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                style={{ ...inputStyle, paddingLeft: 32 }}
+                className="pl-9"
               />
             </div>
-            <select
+            <Select
               value={roleFilter}
               onChange={(e) => setRoleFilter(e.target.value)}
-              style={{ ...inputStyle, width: 170, cursor: "pointer" }}
+              className="sm:w-44"
             >
               <option value="">All Roles</option>
               <option value="admin">Admins</option>
               <option value="teacher">Teachers</option>
               <option value="student">Students</option>
-            </select>
+            </Select>
           </div>
 
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr
-                  style={{
-                    borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                    textAlign: "left",
-                    color: "var(--plixor-card-muted, #718096)",
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  <th style={{ padding: "10px 8px" }}>User</th>
-                  <th style={{ padding: "10px 8px" }}>Role</th>
-                  <th style={{ padding: "10px 8px" }}>Status</th>
-                  <th style={{ padding: "10px 8px", textAlign: "right" }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(users.data || []).map((u) => {
-                  const isSelf = u.id === currentAdmin?.id;
-                  const badge = ROLE_BADGE[u.role] || ROLE_BADGE.student;
-                  return (
-                    <tr
-                      key={u.id}
-                      style={{ borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)" }}
-                    >
-                      <td style={{ padding: "10px 8px" }}>
-                        <div style={{ fontWeight: 600 }}>
-                          {u.full_name}{" "}
-                          {isSelf && (
-                            <span style={{ fontSize: 11, color: "var(--plixor-btn, #4A90E2)" }}>
-                              (You)
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
-                          {u.email}
-                        </div>
-                      </td>
-                      <td style={{ padding: "10px 8px" }}>
-                        <select
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>User</TableHeader>
+                <TableHeader>Role</TableHeader>
+                <TableHeader>Status</TableHeader>
+                <TableHeader align="right">Actions</TableHeader>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {(users.data || []).map((u) => {
+                const isSelf = u.id === currentAdmin?.id;
+                const roleTone = ROLE_TONE[u.role] || "neutral";
+                return (
+                  <TableRow key={u.id}>
+                    <TableCell>
+                      <div className="font-semibold text-[var(--color-text)]">
+                        {u.full_name}{" "}
+                        {isSelf && (
+                          <span className="text-xs font-medium text-[var(--color-primary)]">
+                            (You)
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)]">
+                        {u.email}
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        <Select
                           disabled={isSelf || updateUserMutation.isPending}
                           value={u.role}
                           onChange={(e) =>
@@ -832,595 +738,523 @@ const AdminDashboard = () => {
                               payload: { role: e.target.value },
                             })
                           }
-                          style={{
-                            padding: "4px 8px",
-                            borderRadius: 6,
-                            border: `1px solid ${badge.border}`,
-                            background: badge.bg,
-                            color: badge.color,
-                            fontSize: 12,
-                            fontWeight: 600,
-                            cursor: isSelf ? "not-allowed" : "pointer",
-                          }}
+                          className="h-8 py-1 px-2.5 text-xs font-semibold w-auto"
                         >
                           <option value="student">student</option>
                           <option value="teacher">teacher</option>
                           <option value="admin">admin</option>
-                        </select>
-                      </td>
-                      <td style={{ padding: "10px 8px" }}>
-                        <span
-                          style={{
-                            padding: "3px 9px",
-                            borderRadius: 12,
-                            fontSize: 11,
-                            fontWeight: 600,
-                            background: u.is_active ? "#F0FFF4" : "#FFF5F5",
-                            color: u.is_active ? "#276749" : "#C53030",
+                        </Select>
+                        <Badge tone={roleTone} className="hidden sm:inline-flex capitalize">
+                          {u.role}
+                        </Badge>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge tone={u.is_active ? "success" : "danger"}>
+                        {u.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell align="right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          title="Reset password"
+                          onClick={() => {
+                            setResetTarget(u);
+                            setResetPassword("");
+                            setResetError("");
                           }}
                         >
-                          {u.is_active ? "Active" : "Inactive"}
-                        </span>
-                      </td>
-                      <td style={{ padding: "10px 8px", textAlign: "right" }}>
-                        <div style={{ display: "inline-flex", gap: 6 }}>
-                          <button
-                            type="button"
-                            title="Reset password"
-                            onClick={() => {
-                              setResetTarget(u);
-                              setResetPassword("");
-                              setResetError("");
-                            }}
-                            style={{
-                              padding: "5px 9px",
-                              borderRadius: 6,
-                              border: "1px solid var(--plixor-card-border, #E2E8F0)",
-                              background: "transparent",
-                              color: "var(--plixor-card-text, #1A202C)",
-                              cursor: "pointer",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 4,
-                              fontSize: 12,
-                              fontWeight: 600,
-                            }}
-                          >
-                            <KeyRound size={13} />
-                            Reset
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSelf || updateUserMutation.isPending}
-                            title={u.is_active ? "Deactivate user" : "Activate user"}
-                            onClick={() =>
-                              updateUserMutation.mutate({
-                                id: u.id,
-                                payload: { is_active: !u.is_active },
-                              })
-                            }
-                            style={{
-                              padding: "5px 9px",
-                              borderRadius: 6,
-                              border: "1px solid var(--plixor-card-border, #E2E8F0)",
-                              background: "transparent",
-                              color: u.is_active ? "#D69E2E" : "#38A169",
-                              cursor: isSelf ? "not-allowed" : "pointer",
-                              opacity: isSelf ? 0.45 : 1,
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: 4,
-                              fontSize: 12,
-                              fontWeight: 600,
-                            }}
-                          >
-                            <Power size={13} />
-                            {u.is_active ? "Disable" : "Enable"}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isSelf || deleteUserMutation.isPending}
-                            title="Delete user"
-                            onClick={() => deleteUserMutation.mutate(u.id)}
-                            style={{
-                              padding: "5px 8px",
-                              borderRadius: 6,
-                              border: "1px solid #FED7D7",
-                              background: "#FFF5F5",
-                              color: "#C53030",
-                              cursor: isSelf ? "not-allowed" : "pointer",
-                              opacity: isSelf ? 0.45 : 1,
-                              display: "inline-flex",
-                              alignItems: "center",
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                          <KeyRound size={13} />
+                          Reset
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={isSelf || updateUserMutation.isPending}
+                          title={
+                            u.is_active ? "Deactivate user" : "Activate user"
+                          }
+                          onClick={() =>
+                            updateUserMutation.mutate({
+                              id: u.id,
+                              payload: { is_active: !u.is_active },
+                            })
+                          }
+                          className={
+                            u.is_active
+                              ? "text-[var(--color-warning)]"
+                              : "text-[var(--color-success)]"
+                          }
+                        >
+                          <Power size={13} />
+                          {u.is_active ? "Disable" : "Enable"}
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="icon"
+                          className="h-8 w-8"
+                          disabled={isSelf || deleteUserMutation.isPending}
+                          title="Delete user"
+                          aria-label={`Delete ${u.full_name}`}
+                          onClick={() => deleteUserMutation.mutate(u.id)}
+                        >
+                          <Trash2 size={13} />
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
-      {/* Tab 2: Grading Queue */}
       {tab === "issues" && (
-        <div style={cardStyle}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 14,
-              flexWrap: "wrap",
-              gap: 10,
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 700 }}>
+        <Card className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2
+              className="text-base font-bold text-[var(--color-text)] m-0"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
               Failed & Flagged Grading Queue
-            </div>
-            <button
-              type="button"
-              disabled={bulkRegradeMutation.isPending}
+            </h2>
+            <Button
+              size="sm"
+              loading={bulkRegradeMutation.isPending}
               onClick={() => bulkRegradeMutation.mutate()}
-              style={{ ...primaryBtnStyle, padding: "6px 12px", fontSize: 12 }}
             >
               <RefreshCw size={13} />
               Retry All Failed
-            </button>
+            </Button>
           </div>
           {(gradingIssues.data || []).length === 0 ? (
-            <div style={{ padding: 24, textAlign: "center", color: "var(--plixor-card-muted, #718096)", fontSize: 13 }}>
-              No failed or flagged submissions right now.
-            </div>
+            <EmptyState
+              icon={CheckCircle2}
+              title="Queue is clear"
+              description="No failed or flagged submissions require attention right now."
+              className="border-0 bg-transparent py-8"
+            />
           ) : (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="flex flex-col gap-3">
               {(gradingIssues.data || []).map((item) => (
                 <div
                   key={`${item.kind}-${item.id}`}
-                  style={{
-                    padding: 12,
-                    borderRadius: 8,
-                    border: "1px solid var(--plixor-card-border, #E2E8F0)",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
+                  className="p-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                      <span
-                        style={{
-                          padding: "2px 8px",
-                          borderRadius: 4,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          textTransform: "uppercase",
-                          background: item.kind === "exam" ? "#EBF4FF" : "#FAF5FF",
-                          color: item.kind === "exam" ? "#2B6CB0" : "#6B46C1",
-                        }}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
+                      <Badge
+                        tone={item.kind === "exam" ? "primary" : "info"}
+                        className="uppercase"
                       >
                         {item.kind}
+                      </Badge>
+                      <span className="font-semibold text-sm text-[var(--color-text)]">
+                        {item.title}
                       </span>
-                      <span style={{ fontWeight: 600, fontSize: 14 }}>{item.title}</span>
-                      <span
-                        style={{
-                          padding: "2px 8px",
-                          borderRadius: 10,
-                          fontSize: 11,
-                          fontWeight: 600,
-                          background: item.status === "grading_failed" ? "#FFF5F5" : "#FFFAF0",
-                          color: item.status === "grading_failed" ? "#C53030" : "#C05621",
-                        }}
+                      <Badge
+                        tone={
+                          item.status === "grading_failed"
+                            ? "danger"
+                            : "warning"
+                        }
                       >
-                        {item.status === "grading_failed" ? "Grading Failed" : "Needs Review"}
-                      </span>
+                        {item.status === "grading_failed"
+                          ? "Grading Failed"
+                          : "Needs Review"}
+                      </Badge>
                     </div>
-                    <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
+                    <div className="text-xs text-[var(--color-text-muted)]">
                       {item.student_name} ({item.student_email})
                       {item.review_reason ? ` — ${item.review_reason}` : ""}
                     </div>
                   </div>
-
-                  <div style={{ display: "flex", gap: 8 }}>
+                  <div className="flex items-center gap-2 shrink-0">
                     {item.status !== "evaluated" && (
-                      <button
-                        type="button"
-                        disabled={retrySingleMutation.isPending}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        loading={retrySingleMutation.isPending}
                         onClick={() =>
-                          retrySingleMutation.mutate({ kind: item.kind, id: item.id })
+                          retrySingleMutation.mutate({
+                            kind: item.kind,
+                            id: item.id,
+                          })
                         }
-                        style={{ ...secondaryBtnStyle, padding: "6px 10px", fontSize: 12 }}
                       >
                         <Play size={12} />
                         Retry
-                      </button>
+                      </Button>
                     )}
                     <Link
-                      to={item.kind === "exam" ? `/results/${item.id}` : `/assignments/${item.target_id}`}
-                      style={{
-                        ...primaryBtnStyle,
-                        textDecoration: "none",
-                        fontSize: 12,
-                        padding: "6px 12px",
-                      }}
+                      to={
+                        item.kind === "exam"
+                          ? `/results/${item.id}`
+                          : `/assignments/${item.target_id}`
+                      }
                     >
-                      Inspect <ArrowUpRight size={14} />
+                      <Button size="sm">
+                        Inspect
+                        <ArrowUpRight size={14} />
+                      </Button>
                     </Link>
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </Card>
       )}
 
-      {/* Tab 3: Proctoring & Integrity */}
       {tab === "proctoring" && (
-        <div style={cardStyle}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>
+        <Card className="flex flex-col gap-4">
+          <h2
+            className="text-base font-bold text-[var(--color-text)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
             Proctoring & Academic Integrity Logs
-          </div>
+          </h2>
           {(proctoringLogs.data || []).length === 0 ? (
-            <div style={{ padding: 24, textAlign: "center", color: "var(--plixor-card-muted, #718096)", fontSize: 13 }}>
-              No proctoring violations recorded.
-            </div>
+            <EmptyState
+              icon={ShieldCheck}
+              title="No violations recorded"
+              description="All exams currently show clean proctoring status."
+              className="border-0 bg-transparent py-8"
+            />
           ) : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead>
-                  <tr
-                    style={{
-                      borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                      textAlign: "left",
-                      color: "var(--plixor-card-muted, #718096)",
-                      fontSize: 11,
-                      textTransform: "uppercase",
-                    }}
-                  >
-                    <th style={{ padding: "8px" }}>Student</th>
-                    <th style={{ padding: "8px" }}>Exam</th>
-                    <th style={{ padding: "8px" }}>Event</th>
-                    <th style={{ padding: "8px" }}>Warnings</th>
-                    <th style={{ padding: "8px" }}>Time</th>
-                    <th style={{ padding: "8px", textAlign: "right" }}>Submission</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(proctoringLogs.data || []).map((log) => (
-                    <tr key={log.id} style={{ borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)" }}>
-                      <td style={{ padding: "8px" }}>
-                        <div style={{ fontWeight: 600 }}>{log.student_name}</div>
-                        <div style={{ fontSize: 11, color: "var(--plixor-card-muted, #718096)" }}>
-                          {log.student_email}
-                        </div>
-                      </td>
-                      <td style={{ padding: "8px", fontWeight: 500 }}>{log.exam_title}</td>
-                      <td style={{ padding: "8px" }}>
-                        <span style={{ fontWeight: 600, color: "#C53030" }}>{log.event_type}</span>
-                        <div style={{ fontSize: 11, color: "var(--plixor-card-muted, #718096)" }}>
-                          {log.event_data}
-                        </div>
-                      </td>
-                      <td style={{ padding: "8px" }}>
-                        <span
-                          style={{
-                            padding: "2px 8px",
-                            borderRadius: 10,
-                            fontSize: 11,
-                            fontWeight: 700,
-                            background: "#FFF5F5",
-                            color: "#C53030",
-                          }}
-                        >
-                          {log.warning_count}
-                        </span>
-                      </td>
-                      <td style={{ padding: "8px", fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
-                        {new Date(log.timestamp).toLocaleString()}
-                      </td>
-                      <td style={{ padding: "8px", textAlign: "right" }}>
-                        <Link
-                          to={`/results/${log.submission_id}`}
-                          style={{ color: "var(--plixor-btn, #4A90E2)", fontWeight: 600, fontSize: 12 }}
-                        >
-                          View →
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Table>
+              <TableHead>
+                <tr>
+                  <TableHeader>Student</TableHeader>
+                  <TableHeader>Exam</TableHeader>
+                  <TableHeader>Event</TableHeader>
+                  <TableHeader>Warnings</TableHeader>
+                  <TableHeader>Time</TableHeader>
+                  <TableHeader align="right">Submission</TableHeader>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {(proctoringLogs.data || []).map((log) => (
+                  <TableRow key={log.id}>
+                    <TableCell>
+                      <div className="font-semibold">{log.student_name}</div>
+                      <div className="text-xs text-[var(--color-text-muted)]">
+                        {log.student_email}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {log.exam_title}
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-xs font-bold text-[var(--color-danger)]">
+                        {log.event_type}
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)]">
+                        {log.event_data}
+                      </div>
+                    </TableCell>
+                    <TableCell numeric>
+                      <Badge tone="danger">{log.warning_count}</Badge>
+                    </TableCell>
+                    <TableCell
+                      numeric
+                      className="text-xs text-[var(--color-text-muted)] whitespace-nowrap"
+                    >
+                      {new Date(log.timestamp).toLocaleString()}
+                    </TableCell>
+                    <TableCell align="right">
+                      <Link
+                        to={`/results/${log.submission_id}`}
+                        className="text-xs font-semibold text-[var(--color-primary)] hover:underline"
+                      >
+                        View →
+                      </Link>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
           )}
-        </div>
+        </Card>
       )}
 
-      {/* Tab 4: Platform Analytics */}
       {tab === "analytics" && (
-        <div style={cardStyle}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 12,
-              flexWrap: "wrap",
-              gap: 10,
-            }}
-          >
-            <div style={{ fontSize: 15, fontWeight: 700 }}>
+        <Card className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2
+              className="text-base font-bold text-[var(--color-text)] m-0"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
               Platform-Wide Exam & Assignment Analytics
-            </div>
-            <button type="button" onClick={handleExportCsv} style={secondaryBtnStyle}>
+            </h2>
+            <Button variant="secondary" size="sm" onClick={handleExportCsv}>
               <Download size={14} />
               Export CSV
-            </button>
+            </Button>
           </div>
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-              <thead>
-                <tr
-                  style={{
-                    borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                    textAlign: "left",
-                    color: "var(--plixor-card-muted, #718096)",
-                    fontSize: 11,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  <th style={{ padding: "8px" }}>Title</th>
-                  <th style={{ padding: "8px" }}>Type</th>
-                  <th style={{ padding: "8px" }}>Teacher</th>
-                  <th style={{ padding: "8px" }}>Submissions</th>
-                  <th style={{ padding: "8px" }}>Avg Score</th>
-                  <th style={{ padding: "8px" }}>Pass Rate</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(analyticsRows.data || []).map((r) => (
-                  <tr key={`${r.kind}-${r.id}`} style={{ borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)" }}>
-                    <td style={{ padding: "8px", fontWeight: 600 }}>{r.title}</td>
-                    <td style={{ padding: "8px", textTransform: "uppercase", fontSize: 11, fontWeight: 700 }}>
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>Title</TableHeader>
+                <TableHeader>Type</TableHeader>
+                <TableHeader>Teacher</TableHeader>
+                <TableHeader>Submissions</TableHeader>
+                <TableHeader>Avg Score</TableHeader>
+                <TableHeader>Pass Rate</TableHeader>
+              </tr>
+            </TableHead>
+            <TableBody>
+              {(analyticsRows.data || []).map((r) => (
+                <TableRow key={`${r.kind}-${r.id}`}>
+                  <TableCell className="font-semibold">{r.title}</TableCell>
+                  <TableCell>
+                    <Badge tone={r.kind === "exam" ? "primary" : "info"} className="uppercase">
                       {r.kind}
-                    </td>
-                    <td style={{ padding: "8px", color: "var(--plixor-card-muted, #718096)" }}>
-                      {r.teacher_name}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {r.evaluated_count} / {r.submission_count}
-                    </td>
-                    <td style={{ padding: "8px" }}>
-                      {r.avg_score !== null ? `${r.avg_score} / ${r.total_marks} (${r.avg_percent}%)` : "—"}
-                    </td>
-                    <td style={{ padding: "8px", fontWeight: 600 }}>
-                      {r.pass_rate_percent !== null ? `${r.pass_rate_percent}%` : "—"}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-[var(--color-text-secondary)]">
+                    {r.teacher_name}
+                  </TableCell>
+                  <TableCell numeric>
+                    {r.evaluated_count} / {r.submission_count}
+                  </TableCell>
+                  <TableCell numeric>
+                    {r.avg_score !== null
+                      ? `${r.avg_score} / ${r.total_marks} (${r.avg_percent}%)`
+                      : "—"}
+                  </TableCell>
+                  <TableCell numeric className="font-semibold">
+                    {r.pass_rate_percent !== null
+                      ? `${r.pass_rate_percent}%`
+                      : "—"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
       )}
 
-      {/* Tab 5: Platform Content */}
       {tab === "content" && (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
-            gap: 16,
-          }}
-        >
-          <div style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, marginBottom: 12 }}>
-              <GraduationCap size={17} color="var(--plixor-btn, #4A90E2)" />
-              Sections ({activity.data?.sections?.length ?? 0})
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 font-bold text-sm text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
+              <GraduationCap
+                size={17}
+                className="text-[var(--color-primary)]"
+              />
+              <span>Sections ({activity.data?.sections?.length ?? 0})</span>
             </div>
-            {(activity.data?.sections || []).map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  padding: "10px 0",
-                  borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{s.name}</div>
-                  <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
-                    {s.department} · {s.semester} · {s.teacher_name}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  title="Delete section"
-                  onClick={() =>
-                    contentActionMutation.mutate({ method: "delete", url: `/sections/${s.id}` })
-                  }
-                  style={{
-                    padding: "4px 6px",
-                    borderRadius: 5,
-                    border: "1px solid #FED7D7",
-                    background: "#FFF5F5",
-                    color: "#C53030",
-                    cursor: "pointer",
-                  }}
+            <div className="divide-y divide-[var(--color-border)]">
+              {(activity.data?.sections || []).map((s) => (
+                <div
+                  key={s.id}
+                  className="py-3 flex items-center justify-between gap-2"
                 >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            ))}
-          </div>
-
-          <div style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, marginBottom: 12 }}>
-              <FileText size={17} color="#38A169" />
-              Exams ({activity.data?.exams?.length ?? 0})
-            </div>
-            {(activity.data?.exams || []).map((ex) => (
-              <div
-                key={ex.id}
-                style={{
-                  padding: "10px 0",
-                  borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>
-                    {ex.title}{" "}
-                    <span style={{ fontSize: 11, color: "var(--plixor-card-muted, #718096)" }}>
-                      ({ex.status})
-                    </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[var(--color-text)] truncate">
+                      {s.name}
+                    </div>
+                    <div className="text-xs text-[var(--color-text-muted)] truncate">
+                      {s.department} · {s.semester} · {s.teacher_name}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
-                    {ex.subject} · {ex.total_marks} marks · {ex.teacher_name}
-                  </div>
-                </div>
-                <div style={{ display: "flex", gap: 5 }}>
-                  {ex.status === "draft" && (
-                    <button
-                      type="button"
-                      title="Publish exam"
-                      onClick={() =>
-                        contentActionMutation.mutate({ method: "post", url: `/exams/${ex.id}/publish` })
-                      }
-                      style={{ ...secondaryBtnStyle, padding: "4px 7px", fontSize: 11 }}
-                    >
-                      <Rocket size={12} />
-                    </button>
-                  )}
-                  {ex.status === "active" && (
-                    <button
-                      type="button"
-                      title="Force close exam"
-                      onClick={() =>
-                        contentActionMutation.mutate({ method: "post", url: `/admin/exams/${ex.id}/close` })
-                      }
-                      style={{ ...secondaryBtnStyle, padding: "4px 7px", fontSize: 11 }}
-                    >
-                      <Lock size={12} />
-                    </button>
-                  )}
-                  <Link
-                    to={`/analytics/${ex.id}`}
-                    title="Analytics"
-                    style={{ ...secondaryBtnStyle, padding: "4px 7px", fontSize: 11, textDecoration: "none" }}
-                  >
-                    <BarChart3 size={12} />
-                  </Link>
-                  <button
-                    type="button"
-                    title="Delete exam"
+                  <Button
+                    variant="danger"
+                    size="icon"
+                    className="h-8 w-8 shrink-0"
+                    title="Delete section"
+                    aria-label={`Delete section ${s.name}`}
                     onClick={() =>
-                      contentActionMutation.mutate({ method: "delete", url: `/exams/${ex.id}` })
+                      contentActionMutation.mutate({
+                        method: "delete",
+                        url: `/sections/${s.id}`,
+                      })
                     }
-                    style={{
-                      padding: "4px 6px",
-                      borderRadius: 5,
-                      border: "1px solid #FED7D7",
-                      background: "#FFF5F5",
-                      color: "#C53030",
-                      cursor: "pointer",
-                    }}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </Button>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          <div style={cardStyle}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 700, marginBottom: 12 }}>
-              <NotebookPen size={17} color="#805AD5" />
-              Assignments ({activity.data?.assignments?.length ?? 0})
+              ))}
             </div>
-            {(activity.data?.assignments || []).map((a) => (
-              <div
-                key={a.id}
-                style={{
-                  padding: "10px 0",
-                  borderBottom: "1px solid var(--plixor-card-border, #E2E8F0)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: 8,
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>
-                    <Link to={`/assignments/${a.id}`} style={{ color: "inherit" }}>
-                      {a.title}
-                    </Link>{" "}
-                    <span style={{ fontSize: 11, color: "var(--plixor-card-muted, #718096)" }}>
-                      ({a.status})
-                    </span>
+          </Card>
+
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 font-bold text-sm text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
+              <FileText size={17} className="text-[var(--color-success)]" />
+              <span>Exams ({activity.data?.exams?.length ?? 0})</span>
+            </div>
+            <div className="divide-y divide-[var(--color-border)]">
+              {(activity.data?.exams || []).map((ex) => (
+                <div
+                  key={ex.id}
+                  className="py-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-semibold text-sm text-[var(--color-text)] truncate">
+                        {ex.title}
+                      </span>
+                      <Badge tone="neutral">{ex.status}</Badge>
+                    </div>
+                    <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
+                      {ex.subject} · {ex.total_marks} marks · {ex.teacher_name}
+                    </div>
                   </div>
-                  <div style={{ fontSize: 12, color: "var(--plixor-card-muted, #718096)" }}>
-                    {a.total_marks} marks · {a.teacher_name}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {ex.status === "draft" && (
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Publish exam"
+                        aria-label={`Publish ${ex.title}`}
+                        onClick={() =>
+                          contentActionMutation.mutate({
+                            method: "post",
+                            url: `/exams/${ex.id}/publish`,
+                          })
+                        }
+                      >
+                        <Rocket size={13} />
+                      </Button>
+                    )}
+                    {ex.status === "active" && (
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Force close exam"
+                        aria-label={`Force close ${ex.title}`}
+                        onClick={() =>
+                          contentActionMutation.mutate({
+                            method: "post",
+                            url: `/admin/exams/${ex.id}/close`,
+                          })
+                        }
+                      >
+                        <Lock size={13} />
+                      </Button>
+                    )}
+                    <Link to={`/analytics/${ex.id}`} title="Analytics">
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="h-8 w-8"
+                        aria-label={`View analytics for ${ex.title}`}
+                      >
+                        <BarChart3 size={13} />
+                      </Button>
+                    </Link>
+                    <Button
+                      variant="danger"
+                      size="icon"
+                      className="h-8 w-8"
+                      title="Delete exam"
+                      aria-label={`Delete exam ${ex.title}`}
+                      onClick={() =>
+                        contentActionMutation.mutate({
+                          method: "delete",
+                          url: `/exams/${ex.id}`,
+                        })
+                      }
+                    >
+                      <Trash2 size={13} />
+                    </Button>
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 5 }}>
-                  {a.status === "draft" && (
-                    <button
-                      type="button"
-                      title="Publish assignment"
+              ))}
+            </div>
+          </Card>
+
+          <Card className="flex flex-col gap-3">
+            <div className="flex items-center gap-2 font-bold text-sm text-[var(--color-text)] pb-2 border-b border-[var(--color-border)]">
+              <NotebookPen
+                size={17}
+                className="text-[var(--color-accent-alt)]"
+              />
+              <span>
+                Assignments ({activity.data?.assignments?.length ?? 0})
+              </span>
+            </div>
+            <div className="divide-y divide-[var(--color-border)]">
+              {(activity.data?.assignments || []).map((a) => (
+                <div
+                  key={a.id}
+                  className="py-3 flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Link
+                        to={`/assignments/${a.id}`}
+                        className="font-semibold text-sm text-[var(--color-text)] hover:text-[var(--color-primary)] truncate"
+                      >
+                        {a.title}
+                      </Link>
+                      <Badge tone="neutral">{a.status}</Badge>
+                    </div>
+                    <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
+                      {a.total_marks} marks · {a.teacher_name}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {a.status === "draft" && (
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Publish assignment"
+                        aria-label={`Publish ${a.title}`}
+                        onClick={() =>
+                          contentActionMutation.mutate({
+                            method: "post",
+                            url: `/assignments/${a.id}/publish`,
+                          })
+                        }
+                      >
+                        <Rocket size={13} />
+                      </Button>
+                    )}
+                    {a.status === "active" && (
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="h-8 w-8"
+                        title="Close assignment"
+                        aria-label={`Close ${a.title}`}
+                        onClick={() =>
+                          contentActionMutation.mutate({
+                            method: "post",
+                            url: `/assignments/${a.id}/close`,
+                          })
+                        }
+                      >
+                        <Lock size={13} />
+                      </Button>
+                    )}
+                    <Button
+                      variant="danger"
+                      size="icon"
+                      className="h-8 w-8"
+                      title="Delete assignment"
+                      aria-label={`Delete assignment ${a.title}`}
                       onClick={() =>
-                        contentActionMutation.mutate({ method: "post", url: `/assignments/${a.id}/publish` })
+                        contentActionMutation.mutate({
+                          method: "delete",
+                          url: `/assignments/${a.id}`,
+                        })
                       }
-                      style={{ ...secondaryBtnStyle, padding: "4px 7px", fontSize: 11 }}
                     >
-                      <Rocket size={12} />
-                    </button>
-                  )}
-                  {a.status === "active" && (
-                    <button
-                      type="button"
-                      title="Close assignment"
-                      onClick={() =>
-                        contentActionMutation.mutate({ method: "post", url: `/assignments/${a.id}/close` })
-                      }
-                      style={{ ...secondaryBtnStyle, padding: "4px 7px", fontSize: 11 }}
-                    >
-                      <Lock size={12} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    title="Delete assignment"
-                    onClick={() =>
-                      contentActionMutation.mutate({ method: "delete", url: `/assignments/${a.id}` })
-                    }
-                    style={{
-                      padding: "4px 6px",
-                      borderRadius: 5,
-                      border: "1px solid #FED7D7",
-                      background: "#FFF5F5",
-                      color: "#C53030",
-                      cursor: "pointer",
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </button>
+                      <Trash2 size={13} />
+                    </Button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </Card>
         </div>
       )}
     </div>

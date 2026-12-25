@@ -1,66 +1,57 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowRight,
+  Award,
+  BarChart3,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  Clock,
+  Download,
+  FileText,
+  Info,
+  MessageSquare,
+  RefreshCw,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import ErrorNotice from "../components/ErrorNotice";
-import FieldError, { fieldInputStyle, focusFirstInvalid } from "../components/FieldError";
+import { focusFirstInvalid } from "../components/FieldError";
 import friendlyError from "../lib/errors";
 import {
-  ChevronLeft, Check, X, AlertCircle, Award, BookOpen, MessageSquare, FileText, Info, AlertTriangle, ArrowRight, Clock, RefreshCw, User as UserIcon
-} from "lucide-react";
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  FormField,
+  Input,
+  LoadingState,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from "../components/ui";
 
-const inputStyle = {
-  width: "100%",
-  padding: "10px 12px",
-  border: "1px solid #E2E8F0",
-  borderRadius: 8,
-  fontSize: 14,
-  color: "#1A202C",
-  background: "#FFFFFF",
-  outline: "none",
-  transition: "border-color 0.2s",
-};
-
-const labelStyle = {
-  display: "block",
-  fontSize: 11,
-  fontWeight: 600,
-  color: "#718096",
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-  marginBottom: 6,
-};
-
-const Spinner = () => (
-  <div style={{ display: "flex", justifyContent: "center", alignItems: "center", padding: "60px 0" }}>
-    <div style={{
-      width: 44, height: 44,
-      border: "3px solid #E2E8F0",
-      borderTopColor: "#4A90E2",
-      borderRadius: "50%",
-      animation: "spin 0.8s linear infinite"
-    }} />
-  </div>
-);
-
-const ErrorMessage = ({ message, onRetry }) => (
-  <div style={{ margin: "20px 0" }}>
-    <ErrorNotice message={message || "This could not be loaded right now."} onRetry={onRetry} />
-  </div>
-);
-
-
-// Shown in the per-question breakdown so a teacher can open the original
-// next to the AI's score, and so an unreadable upload is visible rather than
-// silently scored as a blank page.
 const EXTRACTION_NOTE = {
   ok: null,
-  no_text: "No text could be read from this document, so it contributed nothing to the score.",
-  unsupported: "This file type could not be read, so it contributed nothing to the score.",
-  too_large: "This file was too large to read, so it contributed nothing to the score.",
-  failed: "This document could not be opened, so it contributed nothing to the score.",
+  no_text:
+    "No text could be read from this document, so it contributed nothing to the score.",
+  unsupported:
+    "This file type could not be read, so it contributed nothing to the score.",
+  too_large:
+    "This file was too large to read, so it contributed nothing to the score.",
+  failed:
+    "This document could not be opened, so it contributed nothing to the score.",
 };
 
 const AttachedDocument = ({ attachment, submissionId, questionId }) => {
@@ -88,35 +79,42 @@ const AttachedDocument = ({ attachment, submissionId, questionId }) => {
   };
 
   return (
-    <div style={{ marginTop: 12 }}>
-      <h3 style={{ fontSize: 12, fontWeight: 700, color: "#718096", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-        <FileText size={13} /> Uploaded Document
-      </h3>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, padding: "12px 14px", background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8 }}>
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+    <div className="mt-3 flex flex-col gap-2">
+      <div className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider flex items-center gap-1.5">
+        <FileText size={13} />
+        Uploaded Document
+      </div>
+      <div className="flex items-center justify-between gap-3 p-3.5 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
+        <div className="min-w-0">
+          <div className="text-sm font-semibold text-[var(--color-text)] truncate">
             {attachment.filename}
           </div>
-          <div style={{ fontSize: 11, color: "#718096" }}>
+          <div className="text-xs text-[var(--color-text-muted)] tabular-nums mt-0.5">
             {(attachment.size_bytes / 1024).toFixed(0)} KB
-            {attachment.extracted_char_count > 0 && ` · ${attachment.extracted_char_count.toLocaleString()} characters graded`}
+            {attachment.extracted_char_count > 0 &&
+              ` · ${attachment.extracted_char_count.toLocaleString()} characters graded`}
           </div>
         </div>
-        <button
+        <Button
           type="button"
+          variant="secondary"
+          size="sm"
+          loading={downloading}
           onClick={handleDownload}
-          disabled={downloading}
-          style={{ flexShrink: 0, padding: "7px 14px", borderRadius: 6, border: "1px solid #E2E8F0", background: "#FFFFFF", color: "#4A5568", fontSize: 12, fontWeight: 600, cursor: downloading ? "wait" : "pointer" }}
+          className="shrink-0"
         >
-          {downloading ? "Downloading…" : "Download"}
-        </button>
+          <Download size={14} />
+          {downloading ? "Downloading..." : "Download"}
+        </Button>
       </div>
       {note && (
-        <div style={{ marginTop: 8, padding: "10px 12px", borderRadius: 6, background: "#FFF5F5", border: "1px solid #FED7D7", color: "#C53030", fontSize: 12, lineHeight: 1.5 }}>
-          <AlertTriangle size={12} style={{ display: "inline", marginRight: 6, verticalAlign: "-2px" }} />
-          {note}
-          {attachment.extraction_error ? ` ${attachment.extraction_error}` : ""}
-        </div>
+        <ErrorNotice
+          tone="error"
+          compact
+          message={`${note}${
+            attachment.extraction_error ? ` ${attachment.extraction_error}` : ""
+          }`}
+        />
       )}
     </div>
   );
@@ -136,11 +134,16 @@ const Results = () => {
   const [overrideScore, setOverrideScore] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
   const [overrideError, setOverrideError] = useState("");
+  const [overrideFieldErrors, setOverrideFieldErrors] = useState({});
   const [activeQuestionIndex, setActiveQuestionIndex] = useState(0);
+
+  const overrideRefs = {
+    score: useRef(null),
+    reason: useRef(null),
+  };
 
   const activeExamId = selectedExamId || expandedExamId || paramId;
 
-  // Sync paramId into state
   useEffect(() => {
     if (paramId) {
       setSelectedExamId(paramId);
@@ -150,26 +153,25 @@ const Results = () => {
     }
   }, [paramId, paramSubmissionId]);
 
-  // Queries
-  // 1. All Exams (for Teacher class performance dashboard)
-  const { data: exams = [], isLoading: examsLoading, error: examsError } = useQuery({
-    queryKey: ["teacher-exams"],
-    queryFn: async () => {
-      try {
+  const { data: exams = [], isLoading: examsLoading, error: examsError } =
+    useQuery({
+      queryKey: ["teacher-exams"],
+      queryFn: async () => {
         const res = await api.get("/exams");
         return res.data;
-      } catch (err) {
-        console.error("Failed to load teacher exams:", err);
-        throw err;
-      }
-    },
-    enabled: isTeacher,
-  });
+      },
+      enabled: isTeacher,
+    });
 
-  // 2. One grouped call replaces the old loop of a request per exam plus one
-  // per section. Query keys no longer embed array objects, which used to
-  // refetch on every identity change.
-  const { data: overview = [], isLoading: overviewLoading, error: overviewError } = useQuery({
+  void exams;
+  void examsLoading;
+  void examsError;
+
+  const {
+    data: overview = [],
+    isLoading: overviewLoading,
+    error: overviewError,
+  } = useQuery({
     queryKey: ["teacher-overview"],
     queryFn: async () => {
       const res = await api.get("/analytics/overview");
@@ -178,8 +180,11 @@ const Results = () => {
     enabled: isTeacher,
   });
 
-  // 3. Submissions for the selected Exam (for Teacher view)
-  const { data: examSubmissions = [], isLoading: examSubmissionsLoading, error: examSubmissionsError } = useQuery({
+  const {
+    data: examSubmissions = [],
+    isLoading: examSubmissionsLoading,
+    error: examSubmissionsError,
+  } = useQuery({
     queryKey: ["exam-submissions", activeExamId],
     queryFn: async () => {
       const res = await api.get(`/submissions/exam/${activeExamId}`);
@@ -188,52 +193,57 @@ const Results = () => {
     enabled: isTeacher && !!activeExamId,
   });
 
-  // 4. All My Submissions (for Student)
-  const { data: mySubmissions = [], isLoading: mySubmissionsLoading, error: mySubmissionsError } = useQuery({
+  const {
+    data: mySubmissions = [],
+    isLoading: mySubmissionsLoading,
+    error: mySubmissionsError,
+  } = useQuery({
     queryKey: ["my-submissions", "my-results"],
     staleTime: 0,
     refetchOnMount: "always",
     refetchInterval: (query) =>
-      query.state.data?.some((submission) => submission.status === "submitted") ? 4000 : false,
+      query.state.data?.some((submission) => submission.status === "submitted")
+        ? 4000
+        : false,
     queryFn: async () => {
-      try {
-        const [examRes, assignmentRes, availableRes] = await Promise.all([
-          api.get("/submissions/my"),
-          api.get("/assignments/student/results").catch(() => ({ data: [] })),
-          api.get("/assignments/student/available").catch(() => ({ data: [] })),
-        ]);
-        const normalizedAssignments = [...assignmentRes.data];
-        for (const available of availableRes.data) {
-          if (!available.total_score && available.total_score !== 0) continue;
-          const existing = normalizedAssignments.find((row) => row.assignment_id === available.id);
-          const normalized = {
-            id: existing?.id,
-            assignment_id: available.id,
-            status: "evaluated",
-            submitted_at: existing?.submitted_at || null,
-            total_score: available.total_score,
-            assignment: {
-              title: available.title,
-              total_marks: available.total_marks,
-            },
-          };
-          if (existing) {
-            Object.assign(existing, normalized);
-          } else {
-            normalizedAssignments.push(normalized);
-          }
+      const [examRes, assignmentRes, availableRes] = await Promise.all([
+        api.get("/submissions/my"),
+        api.get("/assignments/student/results").catch(() => ({ data: [] })),
+        api.get("/assignments/student/available").catch(() => ({ data: [] })),
+      ]);
+      const normalizedAssignments = [...assignmentRes.data];
+      for (const available of availableRes.data) {
+        if (!available.total_score && available.total_score !== 0) continue;
+        const existing = normalizedAssignments.find(
+          (row) => row.assignment_id === available.id
+        );
+        const normalized = {
+          id: existing?.id,
+          assignment_id: available.id,
+          status: "evaluated",
+          submitted_at: existing?.submitted_at || null,
+          total_score: available.total_score,
+          assignment: {
+            title: available.title,
+            total_marks: available.total_marks,
+          },
+        };
+        if (existing) {
+          Object.assign(existing, normalized);
+        } else {
+          normalizedAssignments.push(normalized);
         }
-        return [...examRes.data, ...normalizedAssignments];
-      } catch (err) {
-        console.error("Failed to load student submissions:", err);
-        throw err;
       }
+      return [...examRes.data, ...normalizedAssignments];
     },
     enabled: isStudent,
   });
 
-  // 5. Questions for the active Exam
-  const { data: questions = [], isLoading: questionsLoading, error: questionsError } = useQuery({
+  const {
+    data: questions = [],
+    isLoading: questionsLoading,
+    error: questionsError,
+  } = useQuery({
     queryKey: ["exam-questions", activeExamId],
     queryFn: async () => {
       const res = await api.get(`/exams/${activeExamId}/questions`);
@@ -242,27 +252,31 @@ const Results = () => {
     enabled: !!activeExamId,
   });
 
-  // 6. Active Submission Object (if selectedSubmissionId is set)
-  const { data: activeSubmissionObj, isLoading: submissionObjLoading } = useQuery({
-    queryKey: ["submission-detail", selectedSubmissionId],
-    queryFn: async () => {
-      const res = await api.get(`/submissions/${selectedSubmissionId}`);
-      return res.data;
-    },
-    enabled: !!selectedSubmissionId,
-  });
+  const { data: activeSubmissionObj, isLoading: submissionObjLoading } =
+    useQuery({
+      queryKey: ["submission-detail", selectedSubmissionId],
+      queryFn: async () => {
+        const res = await api.get(`/submissions/${selectedSubmissionId}`);
+        return res.data;
+      },
+      enabled: !!selectedSubmissionId,
+    });
 
-  // 7. Evaluation for the selected Submission
-  const { data: evaluation, isLoading: evaluationLoading, error: evaluationError } = useQuery({
+  const {
+    data: evaluation,
+    isLoading: evaluationLoading,
+    error: evaluationError,
+  } = useQuery({
     queryKey: ["evaluation", selectedSubmissionId],
     queryFn: async () => {
-      const res = await api.get(`/submissions/${selectedSubmissionId}/evaluation`);
+      const res = await api.get(
+        `/submissions/${selectedSubmissionId}/evaluation`
+      );
       return res.data;
     },
     enabled: !!selectedSubmissionId,
   });
 
-  // 8. Selected Exam metadata (if activeExamId)
   const { data: exam } = useQuery({
     queryKey: ["exam-detail", activeExamId],
     queryFn: async () => {
@@ -274,53 +288,72 @@ const Results = () => {
 
   const regradeMutation = useMutation({
     mutationFn: async () => {
-      const res = await api.post(`/submissions/${selectedSubmissionId}/regrade`);
+      const res = await api.post(
+        `/submissions/${selectedSubmissionId}/regrade`
+      );
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["submission-detail", selectedSubmissionId] });
-      queryClient.invalidateQueries({ queryKey: ["evaluation", selectedSubmissionId] });
-      queryClient.invalidateQueries({ queryKey: ["exam-submissions", activeExamId] });
+      queryClient.invalidateQueries({
+        queryKey: ["submission-detail", selectedSubmissionId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["evaluation", selectedSubmissionId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["exam-submissions", activeExamId],
+      });
       queryClient.invalidateQueries({ queryKey: ["teacher-overview"] });
     },
   });
 
-  // Grade Override mutation
   const overrideMutation = useMutation({
     mutationFn: async ({ score, reason }) => {
-      const res = await api.post(`/submissions/${selectedSubmissionId}/override`, {
-        total_score: parseFloat(score),
-        override_reason: reason,
-      });
+      const res = await api.post(
+        `/submissions/${selectedSubmissionId}/override`,
+        {
+          total_score: parseFloat(score),
+          override_reason: reason,
+        }
+      );
       return res.data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["evaluation", selectedSubmissionId] });
-      queryClient.invalidateQueries({ queryKey: ["exam-submissions", activeExamId] });
-      queryClient.invalidateQueries({ queryKey: ["submission-detail", selectedSubmissionId] });
+      queryClient.invalidateQueries({
+        queryKey: ["evaluation", selectedSubmissionId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["exam-submissions", activeExamId],
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["submission-detail", selectedSubmissionId],
+      });
       queryClient.invalidateQueries({ queryKey: ["teacher-all-submissions"] });
       setOverrideScore("");
       setOverrideReason("");
       setOverrideError("");
     },
     onError: (err) => {
-      setOverrideError(friendlyError(err, "Score could not be updated. Please try again."));
+      setOverrideError(
+        friendlyError(err, "Score could not be updated. Please try again.")
+      );
     },
   });
-
-  const [overrideFieldErrors, setOverrideFieldErrors] = useState({});
-  const overrideRefs = {
-    score: useRef(null),
-    reason: useRef(null),
-  };
 
   const handleOverrideSubmit = (e) => {
     e.preventDefault();
     setOverrideError("");
     const nextErrors = {};
-    if (overrideScore === "" || isNaN(overrideScore) || Number(overrideScore) < 0) {
+    if (
+      overrideScore === "" ||
+      isNaN(overrideScore) ||
+      Number(overrideScore) < 0
+    ) {
       nextErrors.score = "Enter a valid score.";
-    } else if (exam?.total_marks != null && Number(overrideScore) > Number(exam.total_marks)) {
+    } else if (
+      exam?.total_marks != null &&
+      Number(overrideScore) > Number(exam.total_marks)
+    ) {
       nextErrors.score = `Score cannot exceed ${exam.total_marks} marks.`;
     }
     if (!overrideReason.trim()) {
@@ -332,7 +365,10 @@ const Results = () => {
       return;
     }
     setOverrideFieldErrors({});
-    overrideMutation.mutate({ score: overrideScore, reason: overrideReason.trim() });
+    overrideMutation.mutate({
+      score: overrideScore,
+      reason: overrideReason.trim(),
+    });
   };
 
   const openPerformanceDetails = (assessment) => {
@@ -340,7 +376,6 @@ const Results = () => {
       navigate(`/assignments/${assessment.id}`);
       return;
     }
-
     setSelectedSubmissionId(null);
     setSelectedExamId(assessment.id);
     setExpandedExamId(null);
@@ -349,9 +384,12 @@ const Results = () => {
 
   const getQuestionScore = (q) => {
     if (!evaluation) return 0;
-    const mcqEval = evaluation.mcq_results?.find(m => m.question_id === q.id);
-    const subjEvals = evaluation.criterion_scores?.filter(c => q.rubrics?.some(r => r.id === c.criterion_id)) || [];
-    
+    const mcqEval = evaluation.mcq_results?.find((m) => m.question_id === q.id);
+    const subjEvals =
+      evaluation.criterion_scores?.filter((c) =>
+        q.rubrics?.some((r) => r.id === c.criterion_id)
+      ) || [];
+
     if (mcqEval) {
       return mcqEval.is_correct ? q.marks : 0;
     } else if (subjEvals.length > 0) {
@@ -360,119 +398,125 @@ const Results = () => {
     return 0;
   };
 
-  // Detailed breakdown view (either Teacher or Student looking at evaluation)
   if (selectedSubmissionId) {
     const activeQuestion = questions[activeQuestionIndex];
-    const activeQuestionScore = activeQuestion ? getQuestionScore(activeQuestion) : 0;
-    const activeStudAns = activeQuestion ? activeSubmissionObj?.answers?.find(a => a.question_id === activeQuestion.id) : null;
-    const activeMcqEval = activeQuestion ? evaluation?.mcq_results?.find(m => m.question_id === activeQuestion.id) : null;
-    const activeSubjEvals = activeQuestion ? evaluation?.criterion_scores?.filter(c => activeQuestion.rubrics?.some(r => r.id === c.criterion_id)) : [];
+    const activeQuestionScore = activeQuestion
+      ? getQuestionScore(activeQuestion)
+      : 0;
+    const activeStudAns = activeQuestion
+      ? activeSubmissionObj?.answers?.find(
+          (a) => a.question_id === activeQuestion.id
+        )
+      : null;
+    const activeMcqEval = activeQuestion
+      ? evaluation?.mcq_results?.find((m) => m.question_id === activeQuestion.id)
+      : null;
+    const activeSubjEvals = activeQuestion
+      ? evaluation?.criterion_scores?.filter((c) =>
+          activeQuestion.rubrics?.some((r) => r.id === c.criterion_id)
+        ) || []
+      : [];
 
     const isPending = activeSubmissionObj?.status !== "evaluated";
     const gradingFailed = activeSubmissionObj?.status === "grading_failed";
     const needsReview = Boolean(evaluation?.needs_review);
 
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        {/* Navigation/Header Bar */}
-        <div style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 12,
-          padding: "16px 24px",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button
+      <div className="flex flex-col gap-5 animate-fade-in">
+        <Card padding="sm" className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setSelectedSubmissionId(null);
                 setOverrideError("");
               }}
-              style={{
-                display: "flex", alignItems: "center", justifyContent: "center",
-                background: "#F7F8FC", border: "1px solid #E2E8F0", borderRadius: 8,
-                padding: "8px 12px", fontSize: 13, fontWeight: 600, color: "#4A5568",
-                cursor: "pointer", gap: 6, transition: "all 0.2s"
-              }}
-              onMouseEnter={e => e.currentTarget.style.background = "#EBF4FF"}
-              onMouseLeave={e => e.currentTarget.style.background = "#F7F8FC"}
+              className="shrink-0"
             >
-              <ChevronLeft size={16} /> Back
-            </button>
-            <div>
-              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                <h1 style={{ fontSize: 18, fontWeight: 700, color: "#1A202C" }}>{exam?.title || "Exam Results"}</h1>
-                {exam?.subject && (
-                  <span style={{ fontSize: 12, background: "#EBF4FF", color: "#4A90E2", padding: "2px 8px", borderRadius: 12, fontWeight: 600 }}>
-                    {exam.subject}
-                  </span>
-                )}
+              <ChevronLeft size={16} />
+              Back
+            </Button>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1
+                  className="text-lg font-bold text-[var(--color-text)] m-0 truncate"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {exam?.title || "Exam Results"}
+                </h1>
+                {exam?.subject && <Badge tone="primary">{exam.subject}</Badge>}
               </div>
               {activeSubmissionObj?.student && (
-                <p style={{ fontSize: 12, color: "#718096", marginTop: 2 }}>
-                  Student: <strong>{activeSubmissionObj.student?.user?.full_name}</strong> ({activeSubmissionObj.student?.roll_number})
+                <p className="text-xs text-[var(--color-text-muted)] mt-0.5 mb-0">
+                  Student:{" "}
+                  <strong className="text-[var(--color-text-secondary)]">
+                    {activeSubmissionObj.student?.user?.full_name}
+                  </strong>{" "}
+                  <span style={{ fontFamily: "var(--font-mono)" }}>
+                    ({activeSubmissionObj.student?.roll_number})
+                  </span>
                 </p>
               )}
             </div>
           </div>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            {activeSubmissionObj?.status === "evaluated" && activeSubmissionObj.total_score !== null && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, background: "#F0FFF4", border: "1px solid #C6F6D5", padding: "6px 16px", borderRadius: 8 }}>
-                <Award size={18} color="#38A169" />
-                <span style={{ fontSize: 14, color: "#2F855A", fontWeight: 500 }}>Grade Score:</span>
-                <span style={{ fontSize: 18, fontWeight: 800, color: "#38A169" }}>{activeSubmissionObj.total_score}</span>
-                <span style={{ fontSize: 12, color: "#718096" }}>/ {exam?.total_marks} marks</span>
-              </div>
-            )}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {activeSubmissionObj?.status === "evaluated" &&
+              activeSubmissionObj.total_score !== null && (
+                <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-[var(--radius-full)] bg-[var(--color-success-soft)] border border-[var(--color-success-border)]">
+                  <Award size={16} className="text-[var(--color-success)]" />
+                  <span className="text-xs font-medium text-[var(--color-success)]">
+                    Score
+                  </span>
+                  <span className="text-base font-bold text-[var(--color-success)] tabular-nums">
+                    {activeSubmissionObj.total_score}
+                  </span>
+                  <span className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                    / {exam?.total_marks}
+                  </span>
+                </div>
+              )}
             {isPending && !gradingFailed && (
-              <span style={{
-                background: "#EBF4FF", color: "#4A90E2", border: "1px solid #BEE3F8",
-                fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 8
-              }}>
-                Awaiting Evaluation
-              </span>
+              <Badge tone="info">Awaiting Evaluation</Badge>
             )}
             {gradingFailed && <SubmissionStatusBadge status="grading_failed" />}
-            {needsReview && <SubmissionStatusBadge status="evaluated" needsReview />}
+            {needsReview && (
+              <SubmissionStatusBadge status="evaluated" needsReview />
+            )}
           </div>
-        </div>
+        </Card>
 
-        {/* A grading outage used to be invisible: the submission sat at
-            "submitted" with no score and nothing told anyone. */}
         {gradingFailed && (
-          <div style={{
-            padding: "14px 18px", background: "#FFF5F5", border: "1px solid #FED7D7",
-            borderRadius: 8, color: "#C53030", fontSize: 13, lineHeight: 1.6,
-            display: "flex", gap: 10, alignItems: "flex-start"
-          }}>
-            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <strong>Automatic grading could not complete.</strong> The AI provider was
-              unreachable or rejected the request. Nothing has been scored.
+          <div className="p-4 rounded-[var(--radius-md)] bg-[var(--color-danger-soft)] border border-[var(--color-danger-border)] text-[var(--color-danger)] text-sm flex items-start gap-3">
+            <AlertTriangle size={18} className="shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <strong className="font-semibold">
+                Automatic grading could not complete.
+              </strong>{" "}
+              The AI provider was unreachable or rejected the request. Nothing
+              has been scored.
               {isTeacher && " Retry grading, or set the score manually below."}
               {isTeacher && (
-                <div style={{ marginTop: 10 }}>
-                  <button
-                    type="button"
+                <div className="mt-3 flex flex-wrap items-center gap-3">
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    loading={regradeMutation.isPending}
                     onClick={() => regradeMutation.mutate()}
-                    disabled={regradeMutation.isPending}
-                    style={{
-                      display: "inline-flex", alignItems: "center", gap: 6,
-                      padding: "7px 14px", borderRadius: 6, border: "1px solid #FC8181",
-                      background: "#FFFFFF", color: "#C53030", fontSize: 12,
-                      fontWeight: 600, cursor: regradeMutation.isPending ? "wait" : "pointer",
-                    }}
                   >
-                    <RefreshCw size={13} className={regradeMutation.isPending ? "spin" : undefined} />
-                    {regradeMutation.isPending ? "Retrying…" : "Retry grading"}
-                  </button>
+                    <RefreshCw
+                      size={14}
+                      className={regradeMutation.isPending ? "spin" : undefined}
+                    />
+                    {regradeMutation.isPending ? "Retrying..." : "Retry grading"}
+                  </Button>
                   {regradeMutation.isError && (
-                    <span style={{ marginLeft: 10, fontSize: 12 }}>
-                      {friendlyError(regradeMutation.error, "Grading could not be restarted.")}
+                    <span className="text-xs">
+                      {friendlyError(
+                        regradeMutation.error,
+                        "Grading could not be restarted."
+                      )}
                     </span>
                   )}
                 </div>
@@ -482,361 +526,316 @@ const Results = () => {
         )}
 
         {needsReview && (
-          <div style={{
-            padding: "14px 18px", background: "#FFFAF0", border: "1px solid #FBD38D",
-            borderRadius: 8, color: "#C05621", fontSize: 13, lineHeight: 1.6,
-            display: "flex", gap: 10, alignItems: "flex-start"
-          }}>
-            <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <strong>This result needs your review.</strong>{" "}
-              {evaluation?.review_reason || "Part of this submission could not be assessed automatically."}
-            </div>
-          </div>
+          <ErrorNotice
+            tone="warning"
+            message={`This result needs your review. ${
+              evaluation?.review_reason ||
+              "Part of this submission could not be assessed automatically."
+            }`}
+          />
         )}
 
-        {/* Loading Spinner for Evaluation */}
-        {(submissionObjLoading || evaluationLoading || questionsLoading) ? (
-          <Spinner />
+        {submissionObjLoading || evaluationLoading || questionsLoading ? (
+          <LoadingState label="Loading evaluation breakdown..." />
         ) : isPending ? (
-          /* Awaiting Evaluation Template */
-          <div style={{
-            background: "#FFFFFF",
-            border: "1px solid #E2E8F0",
-            borderRadius: 12,
-            padding: "48px 24px",
-            textAlign: "center",
-            boxShadow: "0 4px 6px rgba(0,0,0,0.05)"
-          }}>
-            <Clock size={48} color="#A0AEC0" strokeWidth={1.5} style={{ margin: "0 auto 16px", display: "block" }} />
-            <h2 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", marginBottom: 8 }}>Awaiting Evaluation</h2>
-            <p style={{ fontSize: 14, color: "#718096", maxWidth: 460, margin: "0 auto 24px", lineHeight: 1.6 }}>
-              This submission has no final score yet. Results will appear here once it is evaluated.
-            </p>
+          <Card className="py-12 px-6 flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-[var(--radius-lg)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] flex items-center justify-center text-[var(--color-text-muted)]">
+              <Clock size={28} strokeWidth={1.75} />
+            </div>
+            <div>
+              <h2
+                className="text-xl font-bold text-[var(--color-text)] m-0"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                Awaiting Evaluation
+              </h2>
+              <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-0 max-w-md leading-relaxed">
+                This submission has no final score yet. Results will appear here
+                once it is evaluated.
+              </p>
+            </div>
+
             {isTeacher && activeSubmissionObj?.status !== "in_progress" && (
-              <div style={{ maxWidth: 480, margin: "0 auto 24px", padding: 20, textAlign: "left", border: "1px solid #E2E8F0", borderRadius: 8 }}>
-                <h3 style={{ fontSize: 15, fontWeight: 700, color: "#1A202C", margin: "0 0 6px" }}>Manual Evaluation</h3>
-                <p style={{ fontSize: 13, color: "#718096", margin: "0 0 16px", lineHeight: 1.5 }}>
-                  Review the student's work, enter a final score, and record why you assigned it.
-                  {exam?.total_marks != null ? ` Maximum: ${exam.total_marks} marks.` : ""}
+              <Card
+                padding="md"
+                className="w-full max-w-md text-left bg-[var(--color-surface-subtle)] mt-2"
+              >
+                <h3
+                  className="text-sm font-bold text-[var(--color-text)] m-0"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Manual Evaluation
+                </h3>
+                <p className="text-xs text-[var(--color-text-muted)] mt-1 mb-4 leading-relaxed">
+                  Review the student's work, enter a final score, and record why
+                  you assigned it.
+                  {exam?.total_marks != null
+                    ? ` Maximum: ${exam.total_marks} marks.`
+                    : ""}
                 </p>
                 {overrideError && (
-                  <div role="alert" style={{ padding: "8px 12px", borderRadius: 6, marginBottom: 12, background: "#FFF5F5", border: "1px solid #FED7D7", fontSize: 12, color: "#C53030" }}>
-                    {overrideError}
+                  <div className="mb-3">
+                    <ErrorNotice message={overrideError} compact />
                   </div>
                 )}
                 {overrideMutation.isSuccess && (
-                  <div role="status" style={{ padding: "8px 12px", borderRadius: 6, marginBottom: 12, background: "#F0FFF4", border: "1px solid #C6F6D5", fontSize: 12, color: "#276749" }}>
-                    Manual grade saved.
+                  <div className="mb-3">
+                    <ErrorNotice
+                      tone="success"
+                      message="Manual grade saved."
+                      compact
+                    />
                   </div>
                 )}
-                <form onSubmit={handleOverrideSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                  <div>
-                    <label htmlFor="manual-grade-score" style={labelStyle}>Final Score</label>
-                    <input
+                <form
+                  onSubmit={handleOverrideSubmit}
+                  noValidate
+                  className="flex flex-col gap-3"
+                >
+                  <FormField
+                    label="Final Score"
+                    htmlFor="manual-grade-score"
+                    error={overrideFieldErrors.score}
+                  >
+                    <Input
                       id="manual-grade-score"
                       ref={overrideRefs.score}
                       type="number"
                       min="0"
                       max={exam?.total_marks}
                       step="0.1"
-                      placeholder={`Score out of ${exam?.total_marks ?? "total marks"}`}
+                      placeholder={`Score out of ${
+                        exam?.total_marks ?? "total marks"
+                      }`}
                       value={overrideScore}
                       onChange={(event) => {
                         setOverrideScore(event.target.value);
-                        if (overrideFieldErrors.score) setOverrideFieldErrors((errors) => ({ ...errors, score: undefined }));
+                        if (overrideFieldErrors.score) {
+                          setOverrideFieldErrors((errors) => ({
+                            ...errors,
+                            score: undefined,
+                          }));
+                        }
                       }}
+                      error={Boolean(overrideFieldErrors.score)}
                       aria-invalid={Boolean(overrideFieldErrors.score)}
-                      style={fieldInputStyle(inputStyle, Boolean(overrideFieldErrors.score))}
                     />
-                    <FieldError message={overrideFieldErrors.score} />
-                  </div>
-                  <div>
-                    <label htmlFor="manual-grade-reason" style={labelStyle}>Teacher's Feedback / Reason</label>
-                    <textarea
+                  </FormField>
+                  <FormField
+                    label="Teacher's Feedback / Reason"
+                    htmlFor="manual-grade-reason"
+                    error={overrideFieldErrors.reason}
+                  >
+                    <Textarea
                       id="manual-grade-reason"
                       ref={overrideRefs.reason}
+                      rows={3}
                       value={overrideReason}
                       onChange={(event) => {
                         setOverrideReason(event.target.value);
-                        if (overrideFieldErrors.reason) setOverrideFieldErrors((errors) => ({ ...errors, reason: undefined }));
+                        if (overrideFieldErrors.reason) {
+                          setOverrideFieldErrors((errors) => ({
+                            ...errors,
+                            reason: undefined,
+                          }));
+                        }
                       }}
+                      error={Boolean(overrideFieldErrors.reason)}
                       aria-invalid={Boolean(overrideFieldErrors.reason)}
-                      style={fieldInputStyle({ ...inputStyle, minHeight: 80, resize: "vertical" }, Boolean(overrideFieldErrors.reason))}
                       placeholder="Explain the score awarded"
                     />
-                    <FieldError message={overrideFieldErrors.reason} />
-                  </div>
-                  <button
+                  </FormField>
+                  <Button
                     type="submit"
-                    disabled={overrideMutation.isPending || activeSubmissionObj?.status === "in_progress"}
-                    style={{ width: "100%", padding: "10px 16px", borderRadius: 8, border: "none", background: overrideMutation.isPending ? "#93B8E4" : "#4A90E2", color: "#FFFFFF", fontWeight: 600, cursor: overrideMutation.isPending ? "wait" : "pointer", fontSize: 13 }}
+                    fullWidth
+                    loading={overrideMutation.isPending}
+                    disabled={activeSubmissionObj?.status === "in_progress"}
                   >
-                    {overrideMutation.isPending ? "Saving grade…" : "Save Manual Grade"}
-                  </button>
+                    {overrideMutation.isPending
+                      ? "Saving grade..."
+                      : "Save Manual Grade"}
+                  </Button>
                 </form>
-              </div>
+              </Card>
             )}
-            <button
-              onClick={() => {
-                setSelectedSubmissionId(null);
-              }}
-              style={{
-                padding: "10px 20px", borderRadius: 8, border: "none", background: "#4A90E2", color: "#FFFFFF",
-                fontWeight: 600, cursor: "pointer", fontSize: 14
-              }}
+
+            <Button
+              variant="secondary"
+              onClick={() => setSelectedSubmissionId(null)}
+              className="mt-2"
             >
               Return to Submissions
-            </button>
-          </div>
-        ) : (evaluationError || questionsError) ? (
-          <ErrorMessage message="The feedback for this submission could not be loaded." />
+            </Button>
+          </Card>
+        ) : evaluationError || questionsError ? (
+          <ErrorNotice message="The feedback for this submission could not be loaded." />
         ) : (
-          /* 3-Pane Gradescope Split Screen Layout */
-          <div style={{
-            display: "grid",
-            gridTemplateColumns: "260px minmax(420px, 1fr) 340px",
-            gap: 20,
-            height: "calc(100vh - 190px)",
-            minHeight: "500px",
-            alignItems: "stretch"
-          }}>
-            {/* PANE 1: Question Navigator */}
-            <div style={{
-              background: "#FFFFFF",
-              border: "1px solid #E2E8F0",
-              borderRadius: 12,
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)"
-            }}>
-              <div style={{
-                padding: "14px 16px",
-                background: "#F7F8FC",
-                borderBottom: "1px solid #E2E8F0",
-                fontSize: 13,
-                fontWeight: 700,
-                color: "#4A5568",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                display: "flex",
-                justifyContent: "space-between"
-              }}>
-                <span>Questions Outline</span>
-                <span style={{ fontSize: 11, color: "#718096" }}>{questions.length} total</span>
+          <div
+            className="plixor-grid-3pane"
+            style={{ height: "calc(100vh - 205px)" }}
+          >
+            <Card padding="none" className="flex flex-col overflow-hidden">
+              <div className="px-4 py-3.5 bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] flex items-center justify-between">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  Questions Outline
+                </span>
+                <span className="text-xs text-[var(--color-text-muted)] tabular-nums">
+                  {questions.length} total
+                </span>
               </div>
-              
-              <div style={{ flex: 1, overflowY: "auto", padding: "8px 0" }}>
+              <div className="flex-1 overflow-y-auto p-2 flex flex-col gap-1">
                 {questions.map((q, idx) => {
                   const qScore = getQuestionScore(q);
                   const isActive = activeQuestionIndex === idx;
                   const isFullMarks = qScore === q.marks;
                   const isZeroMarks = qScore === 0;
-                  
-                  let scoreColor = "#D69E2E"; // partial
-                  let scoreBg = "#FFFFF0";
-                  if (isFullMarks) {
-                    scoreColor = "#38A169";
-                    scoreBg = "#F0FFF4";
-                  } else if (isZeroMarks) {
-                    scoreColor = "#E53E3E";
-                    scoreBg = "#FFF5F5";
-                  }
+                  const tone = isFullMarks
+                    ? "success"
+                    : isZeroMarks
+                    ? "danger"
+                    : "warning";
 
                   return (
                     <button
                       key={q.id}
+                      type="button"
                       onClick={() => setActiveQuestionIndex(idx)}
-                      style={{
-                        width: "100%",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        padding: "12px 16px",
-                        border: "none",
-                        borderLeft: isActive ? "4px solid #4A90E2" : "4px solid transparent",
-                        background: isActive ? "#F7F8FC" : "transparent",
-                        textAlign: "left",
-                        cursor: "pointer",
-                        transition: "all 0.15s",
-                        borderBottom: "1px solid #F7F8FC"
-                      }}
-                      onMouseEnter={e => {
-                        if (!isActive) e.currentTarget.style.background = "#F7F8FC";
-                      }}
-                      onMouseLeave={e => {
-                        if (!isActive) e.currentTarget.style.background = "transparent";
-                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-[var(--radius-sm)] text-left transition-all cursor-pointer border ${
+                        isActive
+                          ? "bg-[var(--color-primary-soft)] border-[var(--color-primary-border)]"
+                          : "bg-transparent border-transparent hover:bg-[var(--color-surface-subtle)]"
+                      }`}
                     >
-                      <div style={{ flex: 1, minWidth: 0, paddingRight: 8 }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                          <span style={{ fontSize: 14, fontWeight: isActive ? 700 : 600, color: isActive ? "#4A90E2" : "#1A202C" }}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`text-sm font-bold ${
+                              isActive
+                                ? "text-[var(--color-primary)]"
+                                : "text-[var(--color-text)]"
+                            }`}
+                          >
                             Q{idx + 1}
                           </span>
-                          <span style={{
-                            fontSize: 10,
-                            textTransform: "uppercase",
-                            color: "#718096",
-                            background: "#E2E8F0",
-                            padding: "1px 6px",
-                            borderRadius: 4,
-                            fontWeight: 600
-                          }}>
+                          <Badge tone="neutral">
                             {q.question_type === "mcq" ? "MCQ" : "Subj"}
-                          </span>
+                          </Badge>
                         </div>
-                        <div style={{
-                          fontSize: 12,
-                          color: "#718096",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          marginTop: 2
-                        }}>
+                        <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5">
                           {q.question_text}
                         </div>
                       </div>
-
-                      <div style={{
-                        fontSize: 11,
-                        fontWeight: 700,
-                        color: scoreColor,
-                        background: scoreBg,
-                        padding: "2px 8px",
-                        borderRadius: 12,
-                        border: `1px solid ${scoreColor}20`,
-                        whiteSpace: "nowrap"
-                      }}>
+                      <Badge tone={tone} className="tabular-nums shrink-0">
                         {qScore.toFixed(1)}/{q.marks}
-                      </div>
+                      </Badge>
                     </button>
-                  )
+                  );
                 })}
               </div>
-            </div>
+            </Card>
 
-            {/* PANE 2: Submission Answer Sheet View */}
-            <div style={{
-              background: "#FFFFFF",
-              border: "1px solid #E2E8F0",
-              borderRadius: 12,
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)"
-            }}>
+            <Card padding="none" className="flex flex-col overflow-hidden">
               {activeQuestion ? (
                 <>
-                  <div style={{
-                    padding: "14px 20px",
-                    background: "#F7F8FC",
-                    borderBottom: "1px solid #E2E8F0",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center"
-                  }}>
-                    <span style={{ fontSize: 14, fontWeight: 700, color: "#2D3748" }}>
+                  <div className="px-5 py-3.5 bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[var(--color-text)]">
                       Question {activeQuestionIndex + 1} Answer Sheet
                     </span>
-                    <span style={{ fontSize: 12, color: "#718096", fontWeight: 500 }}>
-                      Weight: {activeQuestion.marks} pts · {activeQuestion.difficulty}
+                    <span className="text-xs font-medium text-[var(--color-text-muted)] tabular-nums">
+                      Weight: {activeQuestion.marks} pts ·{" "}
+                      {activeQuestion.difficulty}
                     </span>
                   </div>
 
-                  <div style={{ flex: 1, overflowY: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 24 }}>
-                    
-                    {/* Question Prompt */}
+                  <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-6">
                     <div>
-                      <h3 style={{ fontSize: 12, fontWeight: 700, color: "#718096", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                        <FileText size={14} /> Question Prompt
-                      </h3>
-                      <div style={{
-                        fontSize: 15,
-                        lineHeight: "1.6",
-                        color: "#2D3748",
-                        background: "#F8FAFC",
-                        border: "1px solid #E2E8F0",
-                        borderRadius: 8,
-                        padding: 16,
-                        whiteSpace: "pre-line"
-                      }}>
+                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-2 flex items-center gap-1.5">
+                        <FileText size={13} />
+                        Question Prompt
+                      </div>
+                      <div className="text-sm leading-relaxed text-[var(--color-text)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-[var(--radius-md)] p-4 whitespace-pre-line">
                         {activeQuestion.question_text}
                       </div>
                     </div>
 
-                    {/* Student Submission Answer */}
                     <div>
-                      <h3 style={{ fontSize: 12, fontWeight: 700, color: "#718096", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                        <BookOpen size={14} /> Student Response
-                      </h3>
+                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-2 flex items-center gap-1.5">
+                        <BookOpen size={13} />
+                        Student Response
+                      </div>
 
                       {activeQuestion.question_type === "mcq" ? (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                          {activeQuestion.options.map(opt => {
-                            const isSelected = activeStudAns?.selected_option_id === opt.id;
+                        <div className="flex flex-col gap-2.5">
+                          {activeQuestion.options.map((opt) => {
+                            const isSelected =
+                              activeStudAns?.selected_option_id === opt.id;
                             const isModelCorrect = opt.is_correct;
-                            
-                            let borderStyle = "1px solid #E2E8F0";
-                            let bgStyle = "#FFFFFF";
+
+                            let boxStyle =
+                              "bg-[var(--color-card)] border-[var(--color-border)]";
                             let indicator = null;
 
                             if (isSelected) {
-                              borderStyle = "2px solid #4A90E2";
+                              boxStyle =
+                                "bg-[var(--color-primary-soft)] border-[var(--color-primary)]";
                             }
                             if (isModelCorrect) {
-                              bgStyle = "#F0FFF4";
-                              borderStyle = "1px solid #C6F6D5";
-                              indicator = <span style={{ color: "#38A169", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}><Check size={12} /> Correct Answer</span>;
+                              boxStyle =
+                                "bg-[var(--color-success-soft)] border-[var(--color-success-border)]";
+                              indicator = (
+                                <Badge tone="success">
+                                  <Check size={12} />
+                                  Correct Answer
+                                </Badge>
+                              );
                             }
                             if (isSelected && !isModelCorrect) {
-                              bgStyle = "#FFF5F5";
-                              borderStyle = "1px solid #FED7D7";
-                              indicator = <span style={{ color: "#E53E3E", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}><X size={12} /> Your Answer (Incorrect)</span>;
+                              boxStyle =
+                                "bg-[var(--color-danger-soft)] border-[var(--color-danger-border)]";
+                              indicator = (
+                                <Badge tone="danger">
+                                  <X size={12} />
+                                  Your Answer (Incorrect)
+                                </Badge>
+                              );
                             } else if (isSelected && isModelCorrect) {
-                              indicator = <span style={{ color: "#38A169", fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", gap: 4 }}><Check size={12} /> Your Answer (Correct)</span>;
+                              indicator = (
+                                <Badge tone="success">
+                                  <Check size={12} />
+                                  Your Answer (Correct)
+                                </Badge>
+                              );
                             }
 
                             return (
                               <div
                                 key={opt.id}
-                                style={{
-                                  padding: "12px 16px",
-                                  borderRadius: 8,
-                                  border: borderStyle,
-                                  background: bgStyle,
-                                  display: "flex",
-                                  justifyContent: "space-between",
-                                  alignItems: "center"
-                                }}
+                                className={`px-4 py-3 rounded-[var(--radius-md)] border flex flex-wrap items-center justify-between gap-2 ${boxStyle}`}
                               >
-                                <span style={{ fontSize: 13, color: "#1A202C", fontWeight: isSelected ? 600 : 400 }}>{opt.option_text}</span>
+                                <span
+                                  className={`text-sm text-[var(--color-text)] ${
+                                    isSelected ? "font-semibold" : "font-normal"
+                                  }`}
+                                >
+                                  {opt.option_text}
+                                </span>
                                 {indicator}
                               </div>
-                            )
+                            );
                           })}
                         </div>
                       ) : (
-                        <div style={{
-                          fontSize: 14,
-                          lineHeight: "1.6",
-                          color: "#1A202C",
-                          background: "#FFFFFF",
-                          border: "1px solid #E2E8F0",
-                          borderRadius: 8,
-                          padding: 16,
-                          minHeight: 120,
-                          whiteSpace: "pre-line",
-                          overflowWrap: "anywhere",
-                          wordBreak: "break-word",
-                          boxShadow: "inset 0 1px 2px rgba(0,0,0,0.02)"
-                        }}>
+                        <div className="text-sm leading-relaxed text-[var(--color-text)] bg-[var(--color-card)] border border-[var(--color-border)] rounded-[var(--radius-md)] p-4 min-h-[120px] whitespace-pre-line break-words">
                           {activeStudAns?.answer_text ? (
                             activeStudAns.answer_text
                           ) : activeStudAns?.attachment ? (
-                            <span style={{ color: "#A0AEC0", fontStyle: "italic" }}>Answered by uploaded document — see below.</span>
+                            <span className="text-[var(--color-text-muted)] italic">
+                              Answered by uploaded document — see below.
+                            </span>
                           ) : (
-                            <span style={{ color: "#A0AEC0", fontStyle: "italic" }}>No answer submitted for this question.</span>
+                            <span className="text-[var(--color-text-muted)] italic">
+                              No answer submitted for this question.
+                            </span>
                           )}
                         </div>
                       )}
@@ -850,24 +849,16 @@ const Results = () => {
                       )}
                     </div>
 
-                    {/* Collapsible Model Answer */}
                     {activeQuestion.model_answer && (
                       <div>
-                        <h3 style={{ fontSize: 12, fontWeight: 700, color: "#718096", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 8, display: "flex", alignItems: "center", gap: 6 }}>
-                          <Check size={14} color="#38A169" /> Reference / Model Answer
-                        </h3>
-                        <div style={{
-                          fontSize: 14,
-                          lineHeight: "1.6",
-                          color: "#276749",
-                          background: "#F0FFF4",
-                          border: "1px solid #C6F6D5",
-                          borderRadius: 8,
-                          padding: 16,
-                          whiteSpace: "pre-line",
-                          overflowWrap: "anywhere",
-                          wordBreak: "break-word"
-                        }}>
+                        <div className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-2 flex items-center gap-1.5">
+                          <Check
+                            size={13}
+                            className="text-[var(--color-success)]"
+                          />
+                          Reference / Model Answer
+                        </div>
+                        <div className="text-sm leading-relaxed text-[var(--color-success)] bg-[var(--color-success-soft)] border border-[var(--color-success-border)] rounded-[var(--radius-md)] p-4 whitespace-pre-line break-words">
                           {activeQuestion.model_answer}
                         </div>
                       </div>
@@ -875,486 +866,455 @@ const Results = () => {
                   </div>
                 </>
               ) : (
-                <div style={{ display: "flex", alignItems: "center", justifyContent: "center", flex: 1, color: "#718096" }}>
+                <div className="flex-1 flex items-center justify-center p-8 text-sm text-[var(--color-text-muted)]">
                   Select a question to view answer sheet.
                 </div>
               )}
-            </div>
+            </Card>
 
-            {/* PANE 3: Rubric Checklist & Feedback / Actions */}
-            <div style={{
-              background: "#FFFFFF",
-              border: "1px solid #E2E8F0",
-              borderRadius: 12,
-              display: "flex",
-              flexDirection: "column",
-              overflow: "hidden",
-              boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)"
-            }}>
-              <div style={{
-                padding: "14px 20px",
-                background: "#F7F8FC",
-                borderBottom: "1px solid #E2E8F0",
-                fontSize: 13,
-                fontWeight: 700,
-                color: "#4A5568",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em"
-              }}>
-                Rubric & Feedback
+            <Card padding="none" className="flex flex-col overflow-hidden">
+              <div className="px-5 py-3.5 bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)]">
+                  Rubric & Feedback
+                </span>
               </div>
 
-              <div style={{ flex: 1, overflowY: "auto", padding: 20, display: "flex", flexDirection: "column", gap: 20 }}>
-                
-                {/* Question Score Badge */}
-                <div style={{
-                  background: "#F8FAFC",
-                  border: "1px solid #E2E8F0",
-                  borderRadius: 8,
-                  padding: 16,
-                  textAlign: "center"
-                }}>
-                  <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>
+              <div className="flex-1 overflow-y-auto p-5 flex flex-col gap-5">
+                <div className="p-4 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-center">
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1">
                     Question Score
                   </div>
-                  <div style={{ fontSize: 28, fontWeight: 800, color: "#4A90E2" }}>
-                    {activeQuestionScore.toFixed(1)} <span style={{ fontSize: 14, color: "#718096", fontWeight: 500 }}>/ {activeQuestion?.marks} pts</span>
+                  <div
+                    className="text-3xl font-bold text-[var(--color-primary)] tabular-nums"
+                    style={{ fontFamily: "var(--font-display)" }}
+                  >
+                    {activeQuestionScore.toFixed(1)}{" "}
+                    <span className="text-sm font-medium text-[var(--color-text-muted)]">
+                      / {activeQuestion?.marks} pts
+                    </span>
                   </div>
                 </div>
 
-                {/* Rubrics Checklist */}
                 {activeQuestion?.question_type === "subjective" && (
                   <div>
-                    <h4 style={{ fontSize: 12, fontWeight: 700, color: "#4A5568", marginBottom: 10, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-2.5 mt-0">
                       Rubric Criteria Checklist
                     </h4>
-                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                      {activeQuestion.rubrics && activeQuestion.rubrics.length > 0 ? (
-                        activeQuestion.rubrics.map(rub => {
-                          const evalScore = activeSubjEvals.find(c => c.criterion_id === rub.id);
-                          const isApplied = evalScore !== undefined;
-                          const scoreValue = evalScore ? evalScore.score : 0;
-                          
-                          return (
-                            <div key={rub.id} style={{
-                              border: `1px solid ${isApplied ? "#C6F6D5" : "#E2E8F0"}`,
-                              background: isApplied ? "#F0FFF4" : "#FFFFFF",
-                              borderRadius: 8,
-                              padding: 12,
-                              transition: "all 0.2s"
-                            }}>
-                              <div style={{ display: "flex", alignItems: "flex-start", gap: 8, justifyContent: "space-between" }}>
-                                <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                                  <div style={{
-                                    width: 18, height: 18, borderRadius: 4,
-                                    border: `2px solid ${isApplied ? "#38A169" : "#CBD5E0"}`,
-                                    display: "flex", alignItems: "center", justifyContent: "center",
-                                    background: isApplied ? "#38A169" : "transparent",
-                                    color: "#FFFFFF", marginTop: 2, flexShrink: 0
-                                  }}>
-                                    {isApplied && <Check size={12} strokeWidth={3} />}
-                                  </div>
-                                  <div>
-                                    <div style={{ fontSize: 13, fontWeight: 600, color: isApplied ? "#276749" : "#2D3748" }}>
-                                      {rub.criterion_name}
+                    <div className="flex flex-col gap-2.5">
+                      {activeQuestion.rubrics &&
+                      activeQuestion.rubrics.length > 0
+                        ? activeQuestion.rubrics.map((rub) => {
+                            const evalScore = activeSubjEvals.find(
+                              (c) => c.criterion_id === rub.id
+                            );
+                            const isApplied = evalScore !== undefined;
+                            const scoreValue = evalScore ? evalScore.score : 0;
+
+                            return (
+                              <div
+                                key={rub.id}
+                                className={`p-3 rounded-[var(--radius-md)] border transition-colors ${
+                                  isApplied
+                                    ? "bg-[var(--color-success-soft)] border-[var(--color-success-border)]"
+                                    : "bg-[var(--color-card)] border-[var(--color-border)]"
+                                }`}
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="flex items-start gap-2.5 min-w-0">
+                                    <div
+                                      className={`w-4 h-4 rounded-[4px] border flex items-center justify-center shrink-0 mt-0.5 ${
+                                        isApplied
+                                          ? "bg-[var(--color-success)] border-[var(--color-success)] text-[var(--color-primary-text)]"
+                                          : "border-[var(--color-border-strong)]"
+                                      }`}
+                                    >
+                                      {isApplied && (
+                                        <Check size={11} strokeWidth={3} />
+                                      )}
                                     </div>
-                                    <div style={{ fontSize: 11, color: "#718096", marginTop: 2 }}>
-                                      {rub.description}
+                                    <div className="min-w-0">
+                                      <div
+                                        className={`text-xs font-semibold ${
+                                          isApplied
+                                            ? "text-[var(--color-success)]"
+                                            : "text-[var(--color-text)]"
+                                        }`}
+                                      >
+                                        {rub.criterion_name}
+                                      </div>
+                                      <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5 leading-snug">
+                                        {rub.description}
+                                      </div>
                                     </div>
                                   </div>
+                                  <span
+                                    className={`text-xs font-bold tabular-nums whitespace-nowrap shrink-0 ${
+                                      isApplied
+                                        ? "text-[var(--color-success)]"
+                                        : "text-[var(--color-text-muted)]"
+                                    }`}
+                                  >
+                                    {scoreValue.toFixed(1)} / {rub.marks}
+                                  </span>
                                 </div>
-                                <span style={{ fontSize: 12, fontWeight: 700, color: isApplied ? "#38A169" : "#A0AEC0", whiteSpace: "nowrap" }}>
-                                  {scoreValue.toFixed(1)} / {rub.marks} pts
+
+                                {isApplied && evalScore.feedback && (
+                                  <div className="mt-2.5 p-2.5 rounded-[var(--radius-sm)] bg-[var(--color-card)] border border-[var(--color-border)] text-xs text-[var(--color-text-secondary)] flex items-start gap-2 leading-relaxed">
+                                    <MessageSquare
+                                      size={12}
+                                      className="text-[var(--color-success)] shrink-0 mt-0.5"
+                                    />
+                                    <span>{evalScore.feedback}</span>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        : activeSubjEvals.map((ce) => (
+                            <div
+                              key={ce.id}
+                              className="p-3 rounded-[var(--radius-md)] bg-[var(--color-success-soft)] border border-[var(--color-success-border)]"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-semibold text-[var(--color-success)]">
+                                  Evaluation Point
+                                </span>
+                                <span className="text-xs font-bold text-[var(--color-success)] tabular-nums">
+                                  {ce.score} pts
                                 </span>
                               </div>
-
-                              {isApplied && evalScore.feedback && (
-                                <div style={{
-                                  marginTop: 10,
-                                  background: "#FFFFFF",
-                                  borderLeft: "3px solid #38A169",
-                                  padding: "6px 10px",
-                                  fontSize: 12,
-                                  color: "#4A5568",
-                                  borderRadius: "0 4px 4px 0",
-                                  display: "flex",
-                                  gap: 6,
-                                  alignItems: "flex-start"
-                                }}>
-                                  <MessageSquare size={12} style={{ marginTop: 2, color: "#38A169", flexShrink: 0 }} />
-                                  <span>{evalScore.feedback}</span>
-                                </div>
-                              )}
+                              <div className="mt-1.5 text-xs text-[var(--color-text-secondary)] leading-relaxed">
+                                {ce.feedback}
+                              </div>
                             </div>
-                          )
-                        })
-                      ) : (
-                        activeSubjEvals.map(ce => (
-                          <div key={ce.id} style={{
-                            border: "1px solid #C6F6D5",
-                            background: "#F0FFF4",
-                            borderRadius: 8,
-                            padding: 12
-                          }}>
-                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                              <span style={{ fontSize: 13, fontWeight: 600, color: "#276749" }}>Evaluation Point</span>
-                              <span style={{ fontSize: 12, fontWeight: 700, color: "#38A169" }}>{ce.score} pts</span>
-                            </div>
-                            <div style={{ marginTop: 6, fontSize: 12, color: "#4A5568" }}>{ce.feedback}</div>
-                          </div>
-                        ))
-                      )}
+                          ))}
                     </div>
                   </div>
                 )}
 
-                {/* MCQ AI Explanation */}
                 {activeQuestion?.question_type === "mcq" && activeMcqEval && (
                   <div>
-                    <h4 style={{ fontSize: 12, fontWeight: 700, color: "#4A5568", marginBottom: 8, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-2 mt-0">
                       AI Explanation
                     </h4>
-                    <div style={{
-                      background: "#EBF4FF",
-                      border: "1px solid #BEE3F8",
-                      borderRadius: 8,
-                      padding: 12,
-                      fontSize: 12,
-                      color: "#2B6CB0",
-                      lineHeight: "1.5",
-                      display: "flex",
-                      gap: 8,
-                      alignItems: "flex-start"
-                    }}>
-                      <Info size={14} style={{ marginTop: 2, flexShrink: 0 }} />
+                    <div className="p-3 rounded-[var(--radius-md)] bg-[var(--color-info-soft)] border border-[var(--color-info-border)] text-xs text-[var(--color-info)] leading-relaxed flex items-start gap-2">
+                      <Info size={14} className="shrink-0 mt-0.5" />
                       <span>{activeMcqEval.explanation}</span>
                     </div>
                   </div>
                 )}
 
-                {/* Teacher Score Override actions */}
                 {isTeacher && (
-                  <div style={{
-                    marginTop: "auto",
-                    borderTop: "1px solid #E2E8F0",
-                    paddingTop: 16
-                  }}>
-                    <h4 style={{ fontSize: 12, fontWeight: 700, color: "#4A5568", marginBottom: 12, textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                  <div className="mt-auto pt-4 border-t border-[var(--color-border)]">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-secondary)] mb-3 mt-0">
                       Grade Adjustment
                     </h4>
-                    
+
                     {overrideError && (
-                      <div style={{
-                        padding: "8px 12px", borderRadius: 6, marginBottom: 12,
-                        background: "#FFF5F5", border: "1px solid #FED7D7",
-                        fontSize: 12, color: "#E53E3E", display: "flex", gap: 6, alignItems: "center"
-                      }}>
-                        <AlertCircle size={14} /> {overrideError}
+                      <div className="mb-3 p-2.5 rounded-[var(--radius-sm)] bg-[var(--color-danger-soft)] border border-[var(--color-danger-border)] text-xs text-[var(--color-danger)] flex items-center gap-1.5">
+                        <AlertCircle size={14} className="shrink-0" />
+                        <span>{overrideError}</span>
                       </div>
                     )}
                     {overrideMutation.isSuccess && (
-                      <div style={{
-                        padding: "8px 12px", borderRadius: 6, marginBottom: 12,
-                        background: "#F0FFF4", border: "1px solid #C6F6D5",
-                        fontSize: 12, color: "#38A169", display: "flex", gap: 6, alignItems: "center"
-                      }}>
-                        <Check size={14} /> Adjusted grade saved!
+                      <div className="mb-3 p-2.5 rounded-[var(--radius-sm)] bg-[var(--color-success-soft)] border border-[var(--color-success-border)] text-xs text-[var(--color-success)] flex items-center gap-1.5">
+                        <Check size={14} className="shrink-0" />
+                        <span>Adjusted grade saved!</span>
                       </div>
                     )}
 
-                    <form onSubmit={handleOverrideSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                      <div>
-                        <label style={labelStyle}>Adjusted Final Score</label>
-                        <input
+                    <form
+                      onSubmit={handleOverrideSubmit}
+                      noValidate
+                      className="flex flex-col gap-3"
+                    >
+                      <FormField
+                        label="Adjusted Final Score"
+                        error={overrideFieldErrors.score}
+                      >
+                        <Input
                           ref={overrideRefs.score}
                           type="number"
                           step="0.1"
                           placeholder="e.g. 42.5"
                           value={overrideScore}
-                          onChange={e => {
+                          onChange={(e) => {
                             setOverrideScore(e.target.value);
-                            if (overrideFieldErrors.score) setOverrideFieldErrors(p => ({ ...p, score: undefined }));
+                            if (overrideFieldErrors.score) {
+                              setOverrideFieldErrors((p) => ({
+                                ...p,
+                                score: undefined,
+                              }));
+                            }
                           }}
+                          error={Boolean(overrideFieldErrors.score)}
                           aria-invalid={Boolean(overrideFieldErrors.score)}
-                          style={fieldInputStyle(inputStyle, Boolean(overrideFieldErrors.score))}
                         />
-                        <FieldError message={overrideFieldErrors.score} />
-                      </div>
-                      <div>
-                        <label style={labelStyle}>Justification / Reason</label>
-                        <textarea
+                      </FormField>
+                      <FormField
+                        label="Justification / Reason"
+                        error={overrideFieldErrors.reason}
+                      >
+                        <Textarea
                           ref={overrideRefs.reason}
+                          rows={3}
                           placeholder="Reason for overriding the AI grading..."
                           value={overrideReason}
-                          onChange={e => {
+                          onChange={(e) => {
                             setOverrideReason(e.target.value);
-                            if (overrideFieldErrors.reason) setOverrideFieldErrors(p => ({ ...p, reason: undefined }));
+                            if (overrideFieldErrors.reason) {
+                              setOverrideFieldErrors((p) => ({
+                                ...p,
+                                reason: undefined,
+                              }));
+                            }
                           }}
+                          error={Boolean(overrideFieldErrors.reason)}
                           aria-invalid={Boolean(overrideFieldErrors.reason)}
-                          style={fieldInputStyle({ ...inputStyle, height: 70, resize: "none" }, Boolean(overrideFieldErrors.reason))}
                         />
-                        <FieldError message={overrideFieldErrors.reason} />
-                      </div>
-                      <button
+                      </FormField>
+                      <Button
                         type="submit"
-                        disabled={overrideMutation.isPending}
-                        style={{
-                          width: "100%",
-                          padding: "10px 16px",
-                          borderRadius: 8,
-                          border: "none",
-                          background: overrideMutation.isPending ? "#93B8E4" : "#4A90E2",
-                          color: "#FFFFFF",
-                          fontWeight: 600,
-                          cursor: overrideMutation.isPending ? "not-allowed" : "pointer",
-                          fontSize: 13,
-                          transition: "background 0.2s"
-                        }}
-                        onMouseEnter={e => {
-                          if (!overrideMutation.isPending) e.currentTarget.style.background = "#2C5F8A";
-                        }}
-                        onMouseLeave={e => {
-                          if (!overrideMutation.isPending) e.currentTarget.style.background = "#4A90E2";
-                        }}
+                        fullWidth
+                        loading={overrideMutation.isPending}
                       >
-                        {overrideMutation.isPending ? "Saving..." : "Override Grade"}
-                      </button>
+                        {overrideMutation.isPending
+                          ? "Saving..."
+                          : "Override Grade"}
+                      </Button>
                     </form>
                   </div>
                 )}
-                
-                {/* If grade is overridden and user is student */}
+
                 {isStudent && evaluation?.is_overridden && (
-                  <div style={{
-                    marginTop: "auto",
-                    background: "#FFFFF0",
-                    border: "1px solid #FEFCBF",
-                    borderRadius: 8,
-                    padding: 12,
-                    fontSize: 12,
-                    color: "#744210"
-                  }}>
-                    <div style={{ fontWeight: 700, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
-                      <AlertTriangle size={14} /> Teacher Adjustment Applied
+                  <div className="mt-auto p-3.5 rounded-[var(--radius-md)] bg-[var(--color-warning-soft)] border border-[var(--color-warning-border)] text-xs text-[var(--color-warning)]">
+                    <div className="font-bold mb-1 flex items-center gap-1.5">
+                      <AlertTriangle size={14} />
+                      Teacher Adjustment Applied
                     </div>
                     <span>Reason: {evaluation.override_reason}</span>
                   </div>
                 )}
-
               </div>
-            </div>
+            </Card>
           </div>
         )}
       </div>
     );
   }
+
   if (isStudent) {
     return (
-      <div>
-        <div style={{ marginBottom: 28 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: "#1A202C" }}>My Results</h1>
-          <p style={{ fontSize: 14, color: "#718096", marginTop: 4 }}>
-            View your past exam submissions and detailed grading reports.
+      <div className="flex flex-col gap-6 animate-fade-in">
+        <div>
+          <h1
+            className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] m-0 tracking-tight"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            My Results
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] mt-1 mb-0">
+            View your past exam and assignment submissions with detailed grading
+            reports.
           </p>
         </div>
 
         {mySubmissionsLoading ? (
-          <Spinner />
+          <LoadingState label="Loading your results..." />
         ) : mySubmissionsError ? (
-          <ErrorMessage message="Your results could not be loaded right now." />
+          <ErrorNotice message="Your results could not be loaded right now." />
         ) : mySubmissions.length > 0 ? (
-          <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Exam", "Subject", "Date Submitted", "Status", "Score", ""].map((h) => (
-                    <th key={h} style={{ textAlign: "left", padding: "14px 18px", fontSize: 11, fontWeight: 600, textTransform: "uppercase", color: "#718096", background: "#F7F8FC", borderBottom: "1px solid #E2E8F0" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {mySubmissions.map(sub => {
-                  const isEval = sub.status === "evaluated";
-                  return (
-                    <tr key={sub.id} style={{ transition: "background 0.15s" }} onMouseEnter={e => e.currentTarget.style.background = "#F8FAFC"} onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 600, color: "#1A202C" }}>
-                        {sub.assignment?.title || sub.exam?.title}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
-                        {sub.assignment ? "Assignment" : sub.exam?.subject}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
-                        {new Date(sub.submitted_at || sub.started_at).toLocaleDateString()}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0" }}>
-                        <SubmissionStatusBadge status={sub.status} />
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 700, color: "#1A202C" }}>
-                        {sub.status === "evaluated" && sub.total_score !== null
-                          ? `${sub.total_score} / ${sub.assignment?.total_marks ?? sub.exam?.total_marks}`
-                          : sub.status === "submitted" ? "Marking…" : "—"}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
-                        <button
-                          onClick={() => {
-                            if (sub.assignment_id) {
-                              navigate(`/assignments/${sub.assignment_id}`);
-                              return;
-                            }
-                            setSelectedSubmissionId(sub.id);
-                            setSelectedExamId(sub.exam_id);
-                          }}
-                          style={{
-                            background: "#EBF4FF", border: "none", color: "#4A90E2",
-                            padding: "6px 12px", borderRadius: 6, fontSize: 13, fontWeight: 600,
-                            cursor: "pointer", transition: "all 0.2s", display: "inline-flex", alignItems: "center", gap: 4
-                          }}
-                          onMouseEnter={e => {
-                             e.currentTarget.style.background = "#4A90E2";
-                             e.currentTarget.style.color = "#FFFFFF";
-                            }}
-                            onMouseLeave={e => {
-                              e.currentTarget.style.background = "#EBF4FF";
-                              e.currentTarget.style.color = "#4A90E2";
-                            }}
-                        >
-                          View Feedback <ArrowRight size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>Assessment</TableHeader>
+                <TableHeader>Subject</TableHeader>
+                <TableHeader>Date Submitted</TableHeader>
+                <TableHeader>Status</TableHeader>
+                <TableHeader>Score</TableHeader>
+                <TableHeader align="right" />
+              </tr>
+            </TableHead>
+            <TableBody>
+              {mySubmissions.map((sub, index) => (
+                <TableRow
+                  key={sub.id ?? `assignment-${sub.assignment_id}-${index}`}
+                >
+                  <TableCell className="font-semibold">
+                    {sub.assignment?.title || sub.exam?.title}
+                  </TableCell>
+                  <TableCell className="text-[var(--color-text-secondary)]">
+                    {sub.assignment ? "Assignment" : sub.exam?.subject}
+                  </TableCell>
+                  <TableCell
+                    numeric
+                    className="text-[var(--color-text-secondary)]"
+                  >
+                    {new Date(
+                      sub.submitted_at || sub.started_at
+                    ).toLocaleDateString()}
+                  </TableCell>
+                  <TableCell>
+                    <SubmissionStatusBadge status={sub.status} />
+                  </TableCell>
+                  <TableCell numeric className="font-bold">
+                    {sub.status === "evaluated" && sub.total_score !== null
+                      ? `${sub.total_score} / ${
+                          sub.assignment?.total_marks ?? sub.exam?.total_marks
+                        }`
+                      : sub.status === "submitted"
+                      ? "Marking..."
+                      : "—"}
+                  </TableCell>
+                  <TableCell align="right">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        if (sub.assignment_id) {
+                          navigate(`/assignments/${sub.assignment_id}`);
+                          return;
+                        }
+                        setSelectedSubmissionId(sub.id);
+                        setSelectedExamId(sub.exam_id);
+                      }}
+                    >
+                      View Feedback
+                      <ArrowRight size={14} />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         ) : (
-          <div style={{ textAlign: "center", padding: "48px 0", background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, color: "#718096" }}>
-            No submissions recorded yet. Take an exam to see your results!
-          </div>
+          <EmptyState
+            icon={Award}
+            title="No submissions recorded yet"
+            description="Complete an exam or assignment to view your grades and AI feedback here."
+          />
         )}
       </div>
     );
   }
 
-  // TEACHER: Submissions list for specific activeExamId
   if (isTeacher && activeExamId) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-        {/* Navigation & Header */}
-        <div style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 12,
-          padding: "16px 24px",
-          boxShadow: "0 1px 3px rgba(0,0,0,0.05)"
-        }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-            <button
+      <div className="flex flex-col gap-5 animate-fade-in">
+        <Card
+          padding="sm"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4"
+        >
+          <div className="flex items-center gap-3.5 min-w-0">
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => {
                 setSelectedExamId(null);
                 navigate("/results");
               }}
-              style={{
-                display: "flex", alignItems: "center", justifyContent: "center",
-                background: "#F7F8FC", border: "1px solid #E2E8F0", borderRadius: 8,
-                padding: "8px 12px", fontSize: 13, fontWeight: 600, color: "#4A5568",
-                cursor: "pointer", gap: 6, transition: "all 0.2s"
-              }}
-              onMouseEnter={e => e.currentTarget.style.background = "#EBF4FF"}
-              onMouseLeave={e => e.currentTarget.style.background = "#F7F8FC"}
+              className="shrink-0"
             >
-              <ChevronLeft size={16} /> Back to Exams
-            </button>
-            <div>
-              <h1 style={{ fontSize: 18, fontWeight: 700, color: "#1A202C" }}>{exam?.title || "Exam Submissions"}</h1>
-              <p style={{ fontSize: 12, color: "#718096", marginTop: 2 }}>
-                Class submissions list for <strong>{exam?.subject}</strong>
+              <ChevronLeft size={16} />
+              Back to Exams
+            </Button>
+            <div className="min-w-0">
+              <h1
+                className="text-lg font-bold text-[var(--color-text)] m-0 truncate"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {exam?.title || "Exam Submissions"}
+              </h1>
+              <p className="text-xs text-[var(--color-text-muted)] mt-0.5 mb-0">
+                Class submissions list for{" "}
+                <strong className="text-[var(--color-text-secondary)]">
+                  {exam?.subject}
+                </strong>
               </p>
             </div>
           </div>
-          <div style={{ display: "flex", gap: 16 }}>
-            <span style={{ fontSize: 12, background: "#F7F8FC", border: "1px solid #E2E8F0", borderRadius: 8, padding: "6px 14px", fontWeight: 600 }}>
-              Total Weight: {exam?.total_marks} pts
-            </span>
-          </div>
-        </div>
+          <Badge tone="neutral" className="tabular-nums self-start sm:self-auto">
+            Total Weight: {exam?.total_marks} pts
+          </Badge>
+        </Card>
 
         {examSubmissionsLoading ? (
-          <Spinner />
+          <LoadingState label="Loading submissions..." />
         ) : examSubmissionsError ? (
-          <ErrorMessage message="Submissions for this exam could not be loaded." />
+          <ErrorNotice message="Submissions for this exam could not be loaded." />
         ) : examSubmissions.length > 0 ? (
-          <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Student Name", "Roll Number", "Warnings", "Status", "Score", ""].map((h) => (
-                    <th key={h} style={{ textAlign: "left", padding: "14px 18px", fontSize: 11, fontWeight: 600, textTransform: "uppercase", color: "#718096", background: "#F7F8FC", borderBottom: "1px solid #E2E8F0" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {examSubmissions.map((sub) => {
-                  const isEval = sub.status === "evaluated";
-                  return (
-                    <tr
-                      key={sub.id}
-                      onClick={() => {
-                        setSelectedSubmissionId(sub.id);
-                      }}
-                      style={{ transition: "background 0.15s", cursor: "pointer" }}
-                      onMouseEnter={e => e.currentTarget.style.background = "#F8FAFC"}
-                      onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>Student Name</TableHeader>
+                <TableHeader>Roll Number</TableHeader>
+                <TableHeader>Warnings</TableHeader>
+                <TableHeader>Status</TableHeader>
+                <TableHeader>Score</TableHeader>
+                <TableHeader align="right" />
+              </tr>
+            </TableHead>
+            <TableBody>
+              {examSubmissions.map((sub) => (
+                <TableRow
+                  key={sub.id}
+                  onClick={() => setSelectedSubmissionId(sub.id)}
+                >
+                  <TableCell className="font-semibold">
+                    {sub.student?.user?.full_name}
+                  </TableCell>
+                  <TableCell
+                    className="text-[var(--color-text-secondary)]"
+                    style={{ fontFamily: "var(--font-mono)" }}
+                  >
+                    {sub.student?.roll_number}
+                  </TableCell>
+                  <TableCell numeric>
+                    <span
+                      className={`font-semibold ${
+                        sub.warning_count > 0
+                          ? "text-[var(--color-danger)]"
+                          : "text-[var(--color-text-muted)]"
+                      }`}
                     >
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 600, color: "#1A202C" }}>
-                        {sub.student?.user?.full_name}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
-                        {sub.student?.roll_number}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13 }}>
-                        <span style={{ color: sub.warning_count > 0 ? "#E53E3E" : "#A0AEC0", fontWeight: 600 }}>
-                          {sub.warning_count}
-                        </span>
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0" }}>
-                        <SubmissionStatusBadge status={sub.status} />
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 700, color: "#1A202C" }}>
-                        {sub.total_score !== null ? `${sub.total_score} / ${exam?.total_marks}` : "—"}
-                      </td>
-                      <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
-                        <button
-                          style={{
-                            background: "none", border: "none", color: "#4A90E2",
-                            fontSize: 13, fontWeight: 600, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4
-                          }}
-                        >
-                          View Evaluation <ArrowRight size={14} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      {sub.warning_count}
+                    </span>
+                  </TableCell>
+                  <TableCell>
+                    <SubmissionStatusBadge status={sub.status} />
+                  </TableCell>
+                  <TableCell numeric className="font-bold">
+                    {sub.total_score !== null
+                      ? `${sub.total_score} / ${exam?.total_marks}`
+                      : "—"}
+                  </TableCell>
+                  <TableCell align="right">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-[var(--color-primary)]"
+                    >
+                      View Evaluation
+                      <ArrowRight size={14} />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         ) : (
-          <div style={{ textAlign: "center", padding: "48px 0", background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, color: "#718096" }}>
-            No submissions recorded yet for this exam.
-          </div>
+          <EmptyState
+            icon={FileText}
+            title="No submissions yet"
+            description="Student submissions will appear here once they finish this exam."
+          />
         )}
       </div>
     );
   }
 
-  // TEACHER: General performance dashboard (all exams with average stats & pass rate)
   if (isTeacher) {
-    // The server computes these in one grouped query; the client only formats.
-    const examStats = overview.map(row => ({
+    const examStats = overview.map((row) => ({
       id: row.exam_id,
       assessment_type: row.assessment_type,
       title: row.title,
@@ -1365,99 +1325,113 @@ const Results = () => {
       avg: row.evaluated_submissions ? row.average_score.toFixed(1) : "—",
       high: row.evaluated_submissions ? row.highest_score.toFixed(1) : "—",
       low: row.evaluated_submissions ? row.lowest_score.toFixed(1) : "—",
-      passRate: row.evaluated_submissions ? `${row.pass_rate.toFixed(0)}%` : "—",
+      passRate: row.evaluated_submissions
+        ? `${row.pass_rate.toFixed(0)}%`
+        : "—",
     }));
 
     return (
-      <div>
-        <div style={{ marginBottom: 28 }}>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: "#1A202C" }}>Class Performance</h1>
-          <p style={{ fontSize: 14, color: "#718096", marginTop: 4 }}>
-            Monitor grades, class averages, and pass rate analytics across all sections and examinations.
+      <div className="flex flex-col gap-6 animate-fade-in">
+        <div>
+          <h1
+            className="text-2xl sm:text-3xl font-bold text-[var(--color-text)] m-0 tracking-tight"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Class Performance
+          </h1>
+          <p className="text-sm text-[var(--color-text-muted)] mt-1 mb-0">
+            Monitor grades, class averages, and pass rate analytics across all
+            sections and assessments.
           </p>
         </div>
 
         {overviewLoading ? (
-          <Spinner />
+          <LoadingState label="Loading performance analytics..." />
         ) : overviewError ? (
-          <ErrorMessage message="Class performance could not be loaded right now." />
+          <ErrorNotice message="Class performance could not be loaded right now." />
         ) : examStats.length > 0 ? (
-          <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, boxShadow: "0 4px 6px -1px rgba(0,0,0,0.05)", overflow: "hidden" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Exam Name", "Subject", "Total Submissions", "Average Score", "Highest Score", "Lowest Score", "Pass Rate (>=50%)", ""].map(h => (
-                    <th key={h} style={{ textAlign: "left", padding: "14px 18px", fontSize: 11, fontWeight: 600, textTransform: "uppercase", color: "#718096", background: "#F7F8FC", borderBottom: "1px solid #E2E8F0" }}>{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {examStats.map(ex => (
-                  <tr
-                    key={ex.id}
-                    style={{ transition: "background 0.15s" }}
-                    onMouseEnter={e => e.currentTarget.style.background = "#F8FAFC"}
-                    onMouseLeave={e => e.currentTarget.style.background = "transparent"}
-                  >
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 600, color: "#1A202C" }}>
-                      {ex.title}
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#4A5568" }}>
+          <Table>
+            <TableHead>
+              <tr>
+                <TableHeader>Assessment</TableHeader>
+                <TableHeader>Subject</TableHeader>
+                <TableHeader>Submissions</TableHeader>
+                <TableHeader>Average</TableHeader>
+                <TableHeader>Highest</TableHeader>
+                <TableHeader>Lowest</TableHeader>
+                <TableHeader>Pass Rate</TableHeader>
+                <TableHeader align="right" />
+              </tr>
+            </TableHead>
+            <TableBody>
+              {examStats.map((ex) => {
+                const passTone =
+                  ex.passRate === "—"
+                    ? "neutral"
+                    : parseFloat(ex.passRate) >= 70
+                    ? "success"
+                    : "warning";
+
+                return (
+                  <TableRow key={ex.id}>
+                    <TableCell className="font-semibold">{ex.title}</TableCell>
+                    <TableCell className="text-[var(--color-text-secondary)]">
                       {ex.subject}
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, color: "#1A202C" }}>
-                      {ex.count} submissions
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, fontWeight: 600, color: "#4A90E2" }}>
+                    </TableCell>
+                    <TableCell numeric>{ex.count} submissions</TableCell>
+                    <TableCell
+                      numeric
+                      className="font-semibold text-[var(--color-primary)]"
+                    >
                       {ex.avg !== "—" ? `${ex.avg} / ${ex.total_marks}` : "—"}
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, fontWeight: 600, color: "#38A169" }}>
+                    </TableCell>
+                    <TableCell
+                      numeric
+                      className="font-semibold text-[var(--color-success)]"
+                    >
                       {ex.high !== "—" ? `${ex.high} / ${ex.total_marks}` : "—"}
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 13, fontWeight: 600, color: "#E53E3E" }}>
+                    </TableCell>
+                    <TableCell
+                      numeric
+                      className="font-semibold text-[var(--color-danger)]"
+                    >
                       {ex.low !== "—" ? `${ex.low} / ${ex.total_marks}` : "—"}
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", fontSize: 14, fontWeight: 700, color: "#1A202C" }}>
-                      <span style={{
-                        padding: "4px 10px", borderRadius: 12, fontSize: 12,
-                        background: ex.passRate === "—" ? "#F7F8FC" : parseFloat(ex.passRate) >= 70 ? "#F0FFF4" : "#FFFFF0",
-                        color: ex.passRate === "—" ? "#718096" : parseFloat(ex.passRate) >= 70 ? "#38A169" : "#D69E2E"
-                      }}>
-                        {ex.passRate}
-                      </span>
-                    </td>
-                    <td style={{ padding: "14px 18px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
-                      <button
-                        type="button"
+                    </TableCell>
+                    <TableCell numeric>
+                      <Badge tone={passTone}>{ex.passRate}</Badge>
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => openPerformanceDetails(ex)}
-                        style={{
-                          background: "#EBF4FF", border: "none", color: "#4A90E2",
-                          padding: "6px 12px", borderRadius: 6, fontSize: 13, fontWeight: 600,
-                          cursor: "pointer", transition: "all 0.2s", display: "inline-flex", alignItems: "center", gap: 4
-                        }}
                       >
-                        Details <ArrowRight size={14} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        Details
+                        <ArrowRight size={14} />
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
         ) : (
-          <div style={{ textAlign: "center", padding: "48px 0", background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 12, color: "#718096" }}>
-            No exams created yet. Exams performance will show here once you create exams.
-          </div>
+          <EmptyState
+            icon={BarChart3}
+            title="No assessments created yet"
+            description="Class performance metrics will appear here once you create exams or assignments."
+          />
         )}
       </div>
     );
   }
 
-  // Fallback default empty state
   return (
-    <div style={{ textAlign: "center", padding: 48, color: "#718096" }}>
-      Access denied. You must be logged in as a student or teacher to view results.
-    </div>
+    <EmptyState
+      icon={ShieldAlert}
+      title="Access denied"
+      description="You must be signed in as a student or teacher to view results."
+    />
   );
 };
 

@@ -1,11 +1,28 @@
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import {
+  AlertTriangle,
+  ShieldCheck,
+  CheckCircle2,
+  PartyPopper,
+  ArrowLeft,
+  ArrowRight,
+} from "lucide-react";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
 import { formatDateTime } from "../lib/dates";
 import AnswerAttachment from "../components/AnswerAttachment";
-import { AlertTriangle, ShieldCheck, CheckCircle2, PartyPopper, X } from "lucide-react";
+import ErrorNotice from "../components/ErrorNotice";
+import {
+  Badge,
+  Button,
+  Card,
+  LoadingState,
+  Modal,
+  Navbar,
+  Textarea,
+} from "../components/ui";
 
 const TakeExam = () => {
   const { id: examId } = useParams();
@@ -36,12 +53,17 @@ const TakeExam = () => {
       return res.data;
     },
   });
-  const scheduledStartAt = exam?.start_time ? new Date(exam.start_time).getTime() : NaN;
-  const scheduledEndAt = exam?.end_time ? new Date(exam.end_time).getTime() : NaN;
+  const scheduledStartAt = exam?.start_time
+    ? new Date(exam.start_time).getTime()
+    : NaN;
+  const scheduledEndAt = exam?.end_time
+    ? new Date(exam.end_time).getTime()
+    : NaN;
   const secondsUntilStart = Number.isFinite(scheduledStartAt)
     ? Math.max(0, Math.ceil((scheduledStartAt - clockNow) / 1000))
     : 0;
-  const examWindowExpired = Number.isFinite(scheduledEndAt) && clockNow > scheduledEndAt;
+  const examWindowExpired =
+    Number.isFinite(scheduledEndAt) && clockNow > scheduledEndAt;
 
   const { data: questions = [], isLoading: questionsLoading } = useQuery({
     queryKey: ["exam-questions", examId],
@@ -60,13 +82,15 @@ const TakeExam = () => {
     onSuccess: (data) => {
       setSubmissionId(data.submission_id);
       setExamStarted(true);
-
       const deadline = new Date(data.expires_at).getTime();
       setExpiresAt(deadline);
       setTimeLeft(Math.max(0, Math.round((deadline - Date.now()) / 1000)));
       setStartError("");
     },
-    onError: (error) => setStartError(friendlyError(error, "The exam could not be started. Please retry.")),
+    onError: (error) =>
+      setStartError(
+        friendlyError(error, "Couldn't start the exam. Please try again.")
+      ),
   });
 
   const saveAnswerMutation = useMutation({
@@ -90,7 +114,7 @@ const TakeExam = () => {
     onSuccess: (data) => {
       setWarnings(data.warning_count);
       if (data.warning_count >= 2) {
-        handleAutoSubmit("Anti-cheat violation limit reached.", true);
+        handleAutoSubmit("Exam submitted after leaving the page too many times.", true);
       }
     },
   });
@@ -111,17 +135,14 @@ const TakeExam = () => {
       }
       setConfirmSubmit(false);
       setSubmitError("");
-
-      // Native alert()/confirm() block every browser event until dismissed.
-      // During a fullscreen-locked exam that is actively harmful: the dialog
-      // can drop fullscreen and register as a proctoring violation against a
-      // student who did nothing wrong.
       if (data.isViolation || isViolationSubmit) {
         setAutoSubmitReason(
-          "Your exam was submitted automatically because the integrity limit was reached."
+          "Your exam was submitted automatically after repeated warning alerts."
         );
       } else if (data.isAutoSubmit) {
-        setAutoSubmitReason("Time expired, so your exam was submitted automatically.");
+        setAutoSubmitReason(
+          "Time's up — your exam was submitted automatically."
+        );
       } else {
         setShowSubmitModal(true);
       }
@@ -129,23 +150,26 @@ const TakeExam = () => {
     onError: (error) => {
       setConfirmSubmit(false);
       setSubmitError(
-        friendlyError(error, "Your exam could not be handed in. Please try again.")
+        friendlyError(
+          error,
+          "Couldn't submit your exam. Please try again."
+        )
       );
     },
   });
-
-  const handleStartExam = () => {
-    if (startMutation.isPending || examStarted) return;
-    startRequestedRef.current = true;
-    startMutation.mutate();
-    enterFullscreen();
-  };
 
   const enterFullscreen = () => {
     const el = document.documentElement;
     if (el.requestFullscreen) {
       el.requestFullscreen().catch(() => {});
     }
+  };
+
+  const handleStartExam = () => {
+    if (startMutation.isPending || examStarted) return;
+    startRequestedRef.current = true;
+    startMutation.mutate();
+    enterFullscreen();
   };
 
   useEffect(() => {
@@ -165,7 +189,9 @@ const TakeExam = () => {
       !Number.isFinite(scheduledEndAt) ||
       clockNow < scheduledStartAt ||
       clockNow > scheduledEndAt
-    ) return;
+    ) {
+      return;
+    }
 
     startRequestedRef.current = true;
     enterFullscreen();
@@ -207,7 +233,10 @@ const TakeExam = () => {
     if (!examStarted || !submissionId || !expiresAt) return;
 
     timerRef.current = setInterval(() => {
-      const remaining = Math.max(0, Math.round((expiresAt - Date.now()) / 1000));
+      const remaining = Math.max(
+        0,
+        Math.round((expiresAt - Date.now()) / 1000)
+      );
       setTimeLeft(remaining);
       if (remaining <= 0) {
         clearInterval(timerRef.current);
@@ -258,7 +287,11 @@ const TakeExam = () => {
     const handleKeyDown = (e) => {
       if (
         e.ctrlKey &&
-        (e.key === "c" || e.key === "v" || e.key === "a" || e.key === "x" || e.key === "i")
+        (e.key === "c" ||
+          e.key === "v" ||
+          e.key === "a" ||
+          e.key === "x" ||
+          e.key === "i")
       ) {
         e.preventDefault();
         setWarningMsg("Copy/Paste/Select All disabled.");
@@ -307,207 +340,198 @@ const TakeExam = () => {
 
   if (autoSubmitReason) {
     return (
-      <div style={{
-        minHeight: "100vh", background: "#F7F8FC", display: "flex",
-        flexDirection: "column", alignItems: "center", justifyContent: "center",
-        padding: 24, fontFamily: "'Inter', sans-serif", textAlign: "center",
-      }}>
-        <AlertTriangle size={48} color="#E53E3E" strokeWidth={1.75} style={{ marginBottom: 16 }} />
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", marginBottom: 12 }}>
-          Exam submitted
-        </h2>
-        <p style={{ fontSize: 14, color: "#718096", maxWidth: 440, lineHeight: 1.6, marginBottom: 24 }}>
-          {autoSubmitReason} Your answers were saved and sent for grading.
-        </p>
-        <button
-          type="button"
-          onClick={() => navigate("/dashboard", { replace: true })}
-          style={{
-            padding: "12px 24px", borderRadius: 8, border: "none", background: "#4A90E2",
-            color: "#FFFFFF", fontSize: 14, fontWeight: 600, cursor: "pointer",
-          }}
-        >
-          Go to Dashboard
-        </button>
+      <div className="min-h-screen flex items-center justify-center p-6 bg-transparent">
+        <Card padding="lg" className="w-full max-w-md text-center">
+          <div className="w-14 h-14 mx-auto mb-5 rounded-[var(--radius-full)] bg-[var(--color-danger-soft)] text-[var(--color-danger)] flex items-center justify-center">
+            <AlertTriangle size={28} />
+          </div>
+          <h2
+            className="text-xl font-bold text-[var(--color-text)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Exam submitted
+          </h2>
+          <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-2.5 mb-6">
+            {autoSubmitReason} Your answers were saved and sent for grading.
+          </p>
+          <Button onClick={() => navigate("/dashboard", { replace: true })}>
+            Go to dashboard
+          </Button>
+        </Card>
       </div>
     );
   }
 
   if (isViolationSubmit) {
     return (
-      <div style={{
-        minHeight: "100vh",
-        background: "#F7F8FC",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        fontFamily: "'Inter', sans-serif",
-        textAlign: "center"
-      }}>
-        <AlertTriangle size={48} color="#E53E3E" strokeWidth={1.75} style={{ marginBottom: 16 }} />
-        <h2 style={{ fontSize: 20, fontWeight: 700, color: "#E53E3E", marginBottom: 12 }}>Exam Terminated</h2>
-        <p style={{ fontSize: 14, color: "#718096", maxWidth: 440, lineHeight: 1.6 }}>
-          Exam auto-submitted due to violations. Redirecting to dashboard...
-        </p>
+      <div className="min-h-screen flex items-center justify-center p-6 bg-transparent">
+        <Card padding="lg" className="w-full max-w-md text-center">
+          <div className="w-14 h-14 mx-auto mb-5 rounded-[var(--radius-full)] bg-[var(--color-danger-soft)] text-[var(--color-danger)] flex items-center justify-center">
+            <AlertTriangle size={28} />
+          </div>
+          <h2
+            className="text-xl font-bold text-[var(--color-danger)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Exam terminated
+          </h2>
+          <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-2.5 mb-0">
+            Your exam was submitted automatically due to integrity violations.
+          </p>
+        </Card>
       </div>
     );
   }
 
   if (!examStarted) {
     return (
-      <div style={{
-        minHeight: "100vh",
-        background: "#F7F8FC",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 24,
-        fontFamily: "'Inter', sans-serif",
-      }}>
-        <div style={{
-          maxWidth: 560,
-          width: "100%",
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 12,
-          boxShadow: "0 4px 20px rgba(0,0,0,0.08)",
-          padding: 40,
-          textAlign: "center",
-        }}>
-          <div style={{
-            width: 64, height: 64, borderRadius: "50%",
-            background: "#EBF4FF", display: "flex", alignItems: "center", justifyContent: "center",
-            margin: "0 auto 24px", fontSize: 28,
-          }}>
-            <ShieldCheck size={30} color="#4A90E2" strokeWidth={1.75} />
-          </div>
-          <h1 style={{ fontSize: 24, fontWeight: 700, color: "#1A202C", marginBottom: 8 }}>
-            {exam?.title}
-          </h1>
-          <p style={{ fontSize: 14, color: "#718096", marginBottom: 24 }}>{exam?.subject}</p>
+      <div className="min-h-screen flex flex-col bg-transparent">
+        <Navbar
+          left={
+            <Button
+              variant="navbar"
+              size="sm"
+              onClick={() => navigate("/dashboard")}
+            >
+              <ArrowLeft size={15} />
+              Dashboard
+            </Button>
+          }
+        />
+        <div className="flex-1 flex items-center justify-center p-5 sm:p-8">
+          <Card padding="lg" className="w-full max-w-xl text-center">
+            <div className="w-16 h-16 mx-auto mb-5 rounded-[var(--radius-full)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center">
+              <ShieldCheck size={30} />
+            </div>
+            <h1
+              className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text)] m-0"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              {exam?.title}
+            </h1>
+            <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-6">
+              {exam?.subject}
+            </p>
 
-          <div style={{
-            display: "flex", justifyContent: "center", gap: 32, marginBottom: 24,
-            padding: "16px 0", borderTop: "1px solid #E2E8F0", borderBottom: "1px solid #E2E8F0",
-          }}>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Duration</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: "#1A202C" }}>{exam?.duration_minutes} min</div>
-            </div>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Total Marks</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: "#1A202C" }}>{exam?.total_marks}</div>
-            </div>
-            <div style={{ textAlign: "center" }}>
-              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Max Warnings</div>
-              <div style={{ fontSize: 18, fontWeight: 700, color: "#E53E3E" }}>2</div>
-            </div>
-          </div>
-
-          <div style={{
-            display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12,
-            textAlign: "left", marginBottom: 20,
-          }}>
-            <div>
-              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Starts</div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam?.start_time)}</div>
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 4 }}>Ends</div>
-              <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam?.end_time)}</div>
-            </div>
-          </div>
-
-          {secondsUntilStart > 0 && !examWindowExpired && (
-            <div style={{ background: "#EBF4FF", border: "1px solid #BBD7F5", borderRadius: 8, padding: "16px 20px", marginBottom: 20 }}>
-              <div style={{ fontSize: 12, color: "#2C5F8A", fontWeight: 600, textTransform: "uppercase", marginBottom: 6 }}>Exam starts in</div>
-              <div role="timer" aria-live="off" style={{ fontSize: 32, lineHeight: 1.2, fontWeight: 700, color: "#1A202C", fontVariantNumeric: "tabular-nums" }}>
-                {formatCountdown(secondsUntilStart)}
+            <div className="grid grid-cols-3 gap-4 py-4 border-y border-[var(--color-border)] mb-5">
+              <div>
+                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                  Duration
+                </div>
+                <div className="text-lg font-bold text-[var(--color-text)] tabular-nums mt-1">
+                  {exam?.duration_minutes} min
+                </div>
               </div>
-              <div style={{ fontSize: 12, color: "#4A5568", marginTop: 6 }}>The exam will begin automatically. Your duration starts at the scheduled time.</div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                  Total marks
+                </div>
+                <div className="text-lg font-bold text-[var(--color-text)] tabular-nums mt-1">
+                  {exam?.total_marks}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                  Max warnings
+                </div>
+                <div className="text-lg font-bold text-[var(--color-danger)] tabular-nums mt-1">
+                  2
+                </div>
+              </div>
             </div>
-          )}
-          {examWindowExpired && (
-            <div role="alert" style={{ background: "#FFF5F5", border: "1px solid #FED7D7", borderRadius: 8, padding: 14, marginBottom: 20, color: "#9B2C2C", fontSize: 13 }}>
-              This exam window has ended.
-            </div>
-          )}
-          {startError && <p role="alert" style={{ color: "#C53030", fontSize: 13, marginBottom: 16 }}>{startError}</p>}
 
-          <div style={{
-            background: "#FFF5F5",
-            border: "1px solid #FED7D7",
-            borderRadius: 8,
-            padding: "16px 20px",
-            textAlign: "left",
-            marginBottom: 24,
-          }}>
-            <div style={{ fontSize: 14, fontWeight: 600, color: "#E53E3E", marginBottom: 10 }}>
-              <AlertTriangle size={15} style={{ verticalAlign: "-2px", marginRight: 6 }} />Academic Integrity Rules
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mb-5">
+              <div className="p-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
+                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                  Starts
+                </div>
+                <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] tabular-nums mt-0.5">
+                  {formatDateTime(exam?.start_time)}
+                </div>
+              </div>
+              <div className="p-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
+                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                  Ends
+                </div>
+                <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] tabular-nums mt-0.5">
+                  {formatDateTime(exam?.end_time)}
+                </div>
+              </div>
             </div>
-            <ul style={{ listStyleType: "disc", paddingLeft: 20, display: "flex", flexDirection: "column", gap: 6 }}>
-              {[
-                "Examination locks to fullscreen mode.",
-                "Exiting fullscreen or switching tabs triggers a warning.",
-                "Copy, Paste, Cut, Select All are disabled.",
-                "After 2 warnings, exam is auto-submitted.",
-                "Your answers are auto-saved every 30 seconds.",
-              ].map((rule) => (
-                <li key={rule} style={{ fontSize: 13, color: "#4A5568", lineHeight: 1.5 }}>{rule}</li>
-              ))}
-            </ul>
-          </div>
 
-          <button
-            onClick={handleStartExam}
-            disabled={secondsUntilStart > 0 || examWindowExpired || startMutation.isPending}
-            style={{
-              width: "100%",
-              padding: "14px 16px",
-              borderRadius: 8,
-              border: "none",
-              background: secondsUntilStart > 0 || examWindowExpired || startMutation.isPending ? "#A0AEC0" : "#4A90E2",
-              color: "#FFFFFF",
-              fontSize: 16,
-              fontWeight: 700,
-              cursor: secondsUntilStart > 0 || examWindowExpired || startMutation.isPending ? "not-allowed" : "pointer",
-              transition: "background 0.2s",
-            }}
-            onMouseEnter={(e) => e.target.style.background = "#2C5F8A"}
-            onMouseLeave={(e) => e.target.style.background = "#4A90E2"}
-          >
-            {examWindowExpired
-              ? "Exam window ended"
-              : startMutation.isPending
-                ? "Starting exam…"
-                : startError
-                  ? "Retry start"
-                  : secondsUntilStart > 0
-                    ? "Waiting for start time"
-                    : "I Understand — Begin Exam"}
-          </button>
+            {secondsUntilStart > 0 && !examWindowExpired && (
+              <div className="p-4 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] border border-[var(--color-primary-border)] mb-5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-1">
+                  Exam starts in
+                </div>
+                <div
+                  role="timer"
+                  aria-live="off"
+                  className="text-3xl font-extrabold text-[var(--color-text)] font-mono tabular-nums"
+                >
+                  {formatCountdown(secondsUntilStart)}
+                </div>
+                <div className="text-xs text-[var(--color-text-secondary)] mt-1.5">
+                  The exam begins automatically when the scheduled window opens.
+                </div>
+              </div>
+            )}
+
+            {examWindowExpired && (
+              <div className="mb-5 text-left">
+                <ErrorNotice message="This exam window has ended." compact />
+              </div>
+            )}
+
+            {startError && (
+              <div className="mb-5 text-left">
+                <ErrorNotice message={startError} compact />
+              </div>
+            )}
+
+            <div className="p-4 sm:p-5 rounded-[var(--radius-md)] bg-[var(--color-danger-soft)] border border-[var(--color-danger-border)] text-left mb-6">
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--color-danger)] mb-2.5">
+                <AlertTriangle size={15} />
+                Academic integrity rules
+              </div>
+              <ul className="list-disc pl-5 m-0 space-y-1.5 text-xs sm:text-sm text-[var(--color-text-secondary)] leading-relaxed">
+                <li>Examination runs in fullscreen mode.</li>
+                <li>Exiting fullscreen or switching tabs triggers a warning.</li>
+                <li>Copy, paste, cut, and select-all shortcuts are disabled.</li>
+                <li>After 2 warnings, the exam is submitted automatically.</li>
+                <li>Your answers auto-save every 30 seconds.</li>
+              </ul>
+            </div>
+
+            <Button
+              size="lg"
+              fullWidth
+              loading={startMutation.isPending}
+              disabled={
+                secondsUntilStart > 0 ||
+                examWindowExpired ||
+                startMutation.isPending
+              }
+              onClick={handleStartExam}
+            >
+              {examWindowExpired
+                ? "Exam window ended"
+                : startMutation.isPending
+                  ? "Starting exam..."
+                  : startError
+                    ? "Retry start"
+                    : secondsUntilStart > 0
+                      ? "Waiting for start time"
+                      : "I understand — begin exam"}
+            </Button>
+          </Card>
         </div>
       </div>
     );
   }
 
   if (questionsLoading) {
-    return (
-      <div style={{
-        minHeight: "100vh", background: "#F7F8FC",
-        display: "flex", alignItems: "center", justifyContent: "center",
-      }}>
-        <div style={{
-          width: 40, height: 40,
-          border: "3px solid #E2E8F0",
-          borderTopColor: "#4A90E2",
-          borderRadius: "50%",
-          animation: "spin 0.8s linear infinite",
-        }} />
-      </div>
-    );
+    return <LoadingState label="Loading exam questions..." fullScreen />;
   }
 
   const currentQuestion = questions[currentQuestionIdx];
@@ -519,229 +543,171 @@ const TakeExam = () => {
   ).length;
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "#F7F8FC",
-      fontFamily: "'Inter', sans-serif",
-    }}>
-      <div style={{
-        position: "sticky", top: 0, zIndex: 50,
-        background: "#FFFFFF",
-        borderBottom: "1px solid #E2E8F0",
-        boxShadow: "0 1px 4px rgba(0,0,0,0.06)",
-        padding: "0 24px",
-        height: 60,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-      }}>
-        <div>
-          <div style={{ fontSize: 15, fontWeight: 700, color: "#1A202C" }}>{exam?.title}</div>
-          <div style={{ fontSize: 12, color: "#718096" }}>
-            Question {currentQuestionIdx + 1} of {questions.length}
-          </div>
-        </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          {warningMsg && (
-            <div style={{
-              display: "flex", alignItems: "center", gap: 6,
-              padding: "4px 12px", borderRadius: 6,
-              background: "#FFF5F5", border: "1px solid #FED7D7",
-              fontSize: 12, fontWeight: 600, color: "#E53E3E",
-            }}>
-              <AlertTriangle size={13} /> {warnings}/2 Warnings
+    <div className="min-h-screen flex flex-col bg-transparent">
+      <Navbar
+        left={
+          <div className="min-w-0">
+            <div
+              className="text-sm sm:text-base font-bold truncate"
+              style={{
+                color: "var(--color-navbar-text)",
+                fontFamily: "var(--font-display)",
+              }}
+            >
+              {exam?.title}
             </div>
-          )}
-          <div style={{
-            textAlign: "right",
-            padding: "6px 16px",
-            borderRadius: 8,
-            background: isTimeLow ? "#FFF5F5" : "#F7F8FC",
-            border: `1px solid ${isTimeLow ? "#FED7D7" : "#E2E8F0"}`,
-          }}>
-            <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, letterSpacing: "0.05em" }}>
-              Time Left
-            </div>
-            <div style={{
-              fontSize: 20, fontWeight: 700, fontFamily: "monospace",
-              color: isTimeLow ? "#E53E3E" : "#1A202C",
-            }}>
-              {formatTime(timeLeft)}
+            <div
+              className="text-xs tabular-nums"
+              style={{ color: "var(--color-navbar-muted)" }}
+            >
+              Question {currentQuestionIdx + 1} of {questions.length} ·{" "}
+              {answeredCount} answered
             </div>
           </div>
-        </div>
-      </div>
+        }
+        right={
+          <div className="flex items-center gap-2 sm:gap-3">
+            {warningMsg && (
+              <Badge tone="danger" className="hidden sm:inline-flex">
+                <AlertTriangle size={12} />
+                {warnings}/2 Warnings
+              </Badge>
+            )}
+            <div
+              className={`px-3 sm:px-4 py-1.5 rounded-[var(--radius-sm)] border text-right ${
+                isTimeLow
+                  ? "bg-[var(--color-danger-soft)] border-[var(--color-danger-border)] text-[var(--color-danger)]"
+                  : "bg-[var(--color-surface-subtle)] border-[var(--color-border)] text-[var(--color-text)]"
+              }`}
+            >
+              <div className="text-[10px] font-semibold uppercase tracking-wider opacity-75">
+                Time left
+              </div>
+              <div className="text-base sm:text-lg font-bold font-mono tabular-nums leading-none mt-0.5">
+                {formatTime(timeLeft)}
+              </div>
+            </div>
+          </div>
+        }
+      />
 
-      <div style={{
-        maxWidth: 1100,
-        margin: "0 auto",
-        padding: 24,
-        display: "grid",
-        gridTemplateColumns: "1fr 200px",
-        gap: 24,
-        alignItems: "start",
-      }}>
-        <div style={{
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-          padding: 28,
-        }}>
-          <div style={{
-            display: "flex", gap: 8, marginBottom: 16, fontSize: 12, color: "#718096",
-          }}>
-            <span style={{ padding: "2px 8px", borderRadius: 4, background: "#F7F8FC", fontWeight: 600 }}>
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 plixor-exam-grid">
+        <Card padding="lg" className="space-y-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone="primary" className="tabular-nums">
               {currentQuestion?.marks} marks
-            </span>
-            <span style={{ padding: "2px 8px", borderRadius: 4, background: "#F7F8FC", fontWeight: 600, textTransform: "capitalize" }}>
+            </Badge>
+            <Badge tone="neutral" className="capitalize">
               {currentQuestion?.difficulty}
-            </span>
-            <span style={{ padding: "2px 8px", borderRadius: 4, background: "#F7F8FC", fontWeight: 600 }}>
+            </Badge>
+            <Badge tone="info">
               {currentQuestion?.question_type === "mcq" ? "MCQ" : "Subjective"}
-            </span>
+            </Badge>
           </div>
 
-          <h3 style={{ fontSize: 18, fontWeight: 600, color: "#1A202C", lineHeight: 1.6, marginBottom: 24 }}>
+          <h2
+            className="text-lg sm:text-xl font-semibold text-[var(--color-text)] leading-relaxed m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
             {currentQuestion?.question_text}
-          </h3>
+          </h2>
 
           {currentQuestion?.question_type === "mcq" ? (
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div className="flex flex-col gap-2.5">
               {currentQuestion.options.map((opt) => {
-                const isSelected = localAnswers[currentQuestion.id]?.optId === opt.id;
+                const isSelected =
+                  localAnswers[currentQuestion.id]?.optId === opt.id;
                 return (
-                  <div
+                  <button
                     key={opt.id}
-                    onClick={() => handleOptionSelect(currentQuestion.id, opt.id)}
-                    style={{
-                      padding: "14px 16px",
-                      borderRadius: 8,
-                      border: `2px solid ${isSelected ? "#4A90E2" : "#E2E8F0"}`,
-                      background: isSelected ? "#EBF4FF" : "#FFFFFF",
-                      cursor: "pointer",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                      transition: "all 0.2s",
-                    }}
-                    onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#93B8E4"; }}
-                    onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.borderColor = "#E2E8F0"; }}
+                    type="button"
+                    onClick={() =>
+                      handleOptionSelect(currentQuestion.id, opt.id)
+                    }
+                    className={`w-full text-left px-4 py-3.5 rounded-[var(--radius-md)] border-2 flex items-center justify-between gap-4 cursor-pointer transition-all ${
+                      isSelected
+                        ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
+                        : "border-[var(--color-border)] bg-[var(--color-card)] hover:border-[var(--color-primary-border)]"
+                    }`}
                   >
-                    <span style={{ fontSize: 14, color: "#1A202C" }}>{opt.option_text}</span>
-                    <div style={{
-                      width: 20, height: 20, borderRadius: "50%",
-                      border: `2px solid ${isSelected ? "#4A90E2" : "#E2E8F0"}`,
-                      display: "flex", alignItems: "center", justifyContent: "center",
-                      flexShrink: 0,
-                    }}>
-                      {isSelected && <div style={{ width: 10, height: 10, borderRadius: "50%", background: "#4A90E2" }} />}
-                    </div>
-                  </div>
+                    <span className="text-sm text-[var(--color-text)] leading-relaxed">
+                      {opt.option_text}
+                    </span>
+                    <span
+                      className={`w-5 h-5 rounded-[var(--radius-full)] border-2 shrink-0 flex items-center justify-center ${
+                        isSelected
+                          ? "border-[var(--color-primary)]"
+                          : "border-[var(--color-border-strong)]"
+                      }`}
+                    >
+                      {isSelected && (
+                        <span className="w-2.5 h-2.5 rounded-[var(--radius-full)] bg-[var(--color-primary)]" />
+                      )}
+                    </span>
+                  </button>
                 );
               })}
             </div>
           ) : (
-            <>
-              <textarea
-              value={localAnswers[currentQuestion?.id]?.text || ""}
-              onChange={(e) => handleTextChange(currentQuestion.id, e.target.value)}
-              onBlur={() => handleTextBlur(currentQuestion.id)}
-              style={{
-                width: "100%",
-                height: 240,
-                padding: 16,
-                border: "1px solid #E2E8F0",
-                borderRadius: 8,
-                fontSize: 14,
-                color: "#1A202C",
-                background: "#FFFFFF",
-                outline: "none",
-                resize: "none",
-                lineHeight: 1.7,
-                fontFamily: "'Inter', sans-serif",
-                transition: "border-color 0.2s",
-              }}
-              placeholder="Write your answer here..."
-              onFocus={(e) => e.target.style.borderColor = "#4A90E2"}
+            <div>
+              <Textarea
+                rows={10}
+                value={localAnswers[currentQuestion?.id]?.text || ""}
+                onChange={(e) =>
+                  handleTextChange(currentQuestion.id, e.target.value)
+                }
+                onBlur={() => handleTextBlur(currentQuestion.id)}
+                placeholder="Write your answer here..."
               />
               <AnswerAttachment
                 submissionId={submissionId}
                 questionId={currentQuestion.id}
                 onAttachmentChange={(hasFile) =>
-                  setAttachedQuestionIds((prev) => ({ ...prev, [currentQuestion.id]: hasFile }))
+                  setAttachedQuestionIds((prev) => ({
+                    ...prev,
+                    [currentQuestion.id]: hasFile,
+                  }))
                 }
               />
-            </>
+            </div>
           )}
 
-          <div style={{
-            display: "flex", justifyContent: "space-between", alignItems: "center",
-            borderTop: "1px solid #E2E8F0", paddingTop: 20, marginTop: 24,
-          }}>
-            <button
-              onClick={() => setCurrentQuestionIdx((prev) => Math.max(0, prev - 1))}
+          <div className="flex items-center justify-between gap-3 pt-5 border-t border-[var(--color-border)]">
+            <Button
+              variant="secondary"
               disabled={currentQuestionIdx === 0}
-              style={{
-                display: "flex", alignItems: "center", gap: 6,
-                padding: "10px 20px", borderRadius: 6,
-                border: "1px solid #E2E8F0", background: "#FFFFFF",
-                color: currentQuestionIdx === 0 ? "#A0AEC0" : "#4A5568",
-                fontSize: 14, fontWeight: 600,
-                cursor: currentQuestionIdx === 0 ? "not-allowed" : "pointer",
-                opacity: currentQuestionIdx === 0 ? 0.5 : 1,
-              }}
+              onClick={() =>
+                setCurrentQuestionIdx((prev) => Math.max(0, prev - 1))
+              }
             >
-              ← Previous
-            </button>
+              <ArrowLeft size={15} />
+              Previous
+            </Button>
             {currentQuestionIdx < questions.length - 1 ? (
-              <button
+              <Button
                 onClick={() => setCurrentQuestionIdx((prev) => prev + 1)}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "10px 20px", borderRadius: 6, border: "none",
-                  background: "#4A90E2", color: "#FFFFFF",
-                  fontSize: 14, fontWeight: 600, cursor: "pointer",
-                  transition: "background 0.2s",
-                }}
-                onMouseEnter={(e) => e.target.style.background = "#2C5F8A"}
-                onMouseLeave={(e) => e.target.style.background = "#4A90E2"}
               >
-                Next →
-              </button>
+                Next
+                <ArrowRight size={15} />
+              </Button>
             ) : (
-              <button
+              <Button
+                variant="success"
+                loading={submitMutation.isPending}
                 onClick={handleManualSubmit}
-                disabled={submitMutation.isPending}
-                style={{
-                  display: "flex", alignItems: "center", gap: 6,
-                  padding: "10px 24px", borderRadius: 6, border: "none",
-                  background: "#38A169", color: "#FFFFFF",
-                  fontSize: 14, fontWeight: 700, cursor: "pointer",
-                  transition: "background 0.2s",
-                }}
-                onMouseEnter={(e) => e.target.style.background = "#2F855A"}
-                onMouseLeave={(e) => e.target.style.background = "#38A169"}
               >
-                <CheckCircle2 size={15} /> Submit Exam
-              </button>
+                <CheckCircle2 size={15} />
+                Submit exam
+              </Button>
             )}
           </div>
-        </div>
+        </Card>
 
-        <div style={{
-          background: "#FFFFFF",
-          border: "1px solid #E2E8F0",
-          borderRadius: 8,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-          padding: 16,
-          position: "sticky",
-          top: 84,
-        }}>
-          <div style={{ fontSize: 13, fontWeight: 600, color: "#1A202C", marginBottom: 12 }}>
+        <Card padding="sm" className="lg:sticky lg:top-24">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)] mb-3">
             Questions
           </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 6 }}>
+          <div className="grid grid-cols-5 lg:grid-cols-4 gap-2">
             {questions.map((q, idx) => {
               const isAnswered =
                 localAnswers[q.id]?.optId ||
@@ -751,131 +717,102 @@ const TakeExam = () => {
               return (
                 <button
                   key={q.id}
+                  type="button"
                   onClick={() => setCurrentQuestionIdx(idx)}
-                  style={{
-                    width: "100%",
-                    height: 36,
-                    borderRadius: 6,
-                    border: `1px solid ${isCurrent ? "#4A90E2" : isAnswered ? "#C6F6D5" : "#E2E8F0"}`,
-                    background: isCurrent ? "#EBF4FF" : isAnswered ? "#F0FFF4" : "#FFFFFF",
-                    color: isCurrent ? "#4A90E2" : isAnswered ? "#38A169" : "#718096",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    cursor: "pointer",
-                    transition: "all 0.15s",
-                  }}
+                  className={`h-9 rounded-[var(--radius-sm)] border text-xs font-bold tabular-nums cursor-pointer transition-all ${
+                    isCurrent
+                      ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-text)]"
+                      : isAnswered
+                        ? "border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success)]"
+                        : "border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] hover:border-[var(--color-border-strong)]"
+                  }`}
                 >
                   {idx + 1}
                 </button>
               );
             })}
           </div>
-        </div>
-      </div>
+        </Card>
+      </main>
 
-      {confirmSubmit && (
-        <div style={{
-          position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex",
-          alignItems: "center", justifyContent: "center", zIndex: 10000,
-          fontFamily: "'Inter', sans-serif",
-        }}>
-          <div style={{
-            background: "#FFFFFF", borderRadius: 12, padding: 28, maxWidth: 420, width: "90%",
-            boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1)",
-          }}>
-            <h2 style={{ fontSize: 18, fontWeight: 700, color: "#1A202C", marginBottom: 10 }}>
-              Submit your exam?
-            </h2>
-            <p style={{ fontSize: 14, color: "#4A5568", lineHeight: 1.6, marginBottom: 8 }}>
-              You have answered {answeredCount} of {questions.length} questions.
-            </p>
-            <p style={{ fontSize: 13, color: "#718096", lineHeight: 1.6, marginBottom: 22 }}>
-              You cannot return to this exam once it is submitted.
-            </p>
-            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
-              <button
-                type="button"
-                onClick={() => setConfirmSubmit(false)}
-                disabled={submitMutation.isPending}
-                style={{
-                  padding: "10px 18px", borderRadius: 6, border: "1px solid #E2E8F0",
-                  background: "#FFFFFF", color: "#4A5568", fontSize: 14, fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                Keep working
-              </button>
-              <button
-                type="button"
-                onClick={() => submitMutation.mutate({})}
-                disabled={submitMutation.isPending}
-                style={{
-                  padding: "10px 18px", borderRadius: 6, border: "none",
-                  background: "#38A169", color: "#FFFFFF", fontSize: 14, fontWeight: 700,
-                  cursor: submitMutation.isPending ? "wait" : "pointer",
-                }}
-              >
-                {submitMutation.isPending ? "Submitting…" : "Submit exam"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Modal
+        open={confirmSubmit}
+        onClose={() => !submitMutation.isPending && setConfirmSubmit(false)}
+        title="Submit your exam?"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={submitMutation.isPending}
+              onClick={() => setConfirmSubmit(false)}
+            >
+              Keep working
+            </Button>
+            <Button
+              variant="success"
+              loading={submitMutation.isPending}
+              onClick={() => submitMutation.mutate({})}
+            >
+              {submitMutation.isPending ? "Submitting..." : "Submit exam"}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--color-text)] leading-relaxed m-0">
+          You have answered{" "}
+          <strong className="tabular-nums">{answeredCount}</strong> of{" "}
+          <strong className="tabular-nums">{questions.length}</strong>{" "}
+          questions.
+        </p>
+        <p className="text-sm text-[var(--color-text-muted)] leading-relaxed mt-2 mb-0">
+          You cannot return to this exam once it is submitted.
+        </p>
+      </Modal>
 
       {submitError && (
-        <div style={{
-          position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)",
-          zIndex: 10001, padding: "14px 18px", background: "#FFF5F5",
-          border: "1px solid #FED7D7", borderRadius: 8, color: "#C53030",
-          fontSize: 13, fontWeight: 500, boxShadow: "0 10px 15px -3px rgba(0,0,0,0.1)",
-          display: "flex", alignItems: "center", gap: 10, maxWidth: 480,
-        }}>
-          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-          <span>{submitError}</span>
-          <button
-            type="button"
-            onClick={() => setSubmitError("")}
-            style={{ border: "none", background: "transparent", color: "#C53030", cursor: "pointer" }}
-          >
-            <X size={15} />
-          </button>
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[140] w-[calc(100%-2rem)] max-w-md shadow-[var(--shadow-lg)]">
+          <ErrorNotice
+            message={submitError}
+            compact
+            onDismiss={() => setSubmitError("")}
+          />
         </div>
       )}
 
-      {showSubmitModal && (
-        <div style={{
-          position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-          background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center",
-          justifyContent: "center", zIndex: 10000, fontFamily: "'Inter', sans-serif"
-        }}>
-          <div style={{
-            background: "#FFFFFF", borderRadius: 12, padding: 32,
-            maxWidth: 420, width: "90%", textAlign: "center",
-            boxShadow: "0 20px 25px -5px rgba(0,0,0,0.1), 0 10px 10px -5px rgba(0,0,0,0.04)"
-          }}>
-            <PartyPopper size={48} color="#38A169" strokeWidth={1.75} style={{ margin: "0 auto 16px" }} />
-            <h2 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", marginBottom: 12 }}>Submission Successful!</h2>
-            <p style={{ fontSize: 14, color: "#718096", marginBottom: 24, lineHeight: 1.5 }}>
-              Your exam has been submitted successfully.
-            </p>
-            <button
-              onClick={() => {
-                setShowSubmitModal(false);
-                navigate("/dashboard");
-              }}
-              style={{
-                width: "100%", padding: "12px 16px", borderRadius: 8, border: "none",
-                background: "#4A90E2", color: "#FFFFFF", fontSize: 14, fontWeight: 600,
-                cursor: "pointer", transition: "background 0.2s"
-              }}
-              onMouseEnter={e => e.currentTarget.style.background = "#2C5F8A"}
-              onMouseLeave={e => e.currentTarget.style.background = "#4A90E2"}
-            >
-              Go to Dashboard
-            </button>
+      <Modal
+        open={showSubmitModal}
+        onClose={() => {
+          setShowSubmitModal(false);
+          navigate("/dashboard");
+        }}
+        size="sm"
+        ariaLabel="Submission successful"
+      >
+        <div className="text-center py-2">
+          <div className="w-16 h-16 mx-auto mb-5 rounded-[var(--radius-full)] bg-[var(--color-success-soft)] text-[var(--color-success)] flex items-center justify-center">
+            <PartyPopper size={30} />
           </div>
+          <h2
+            className="text-xl font-bold text-[var(--color-text)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Submission successful
+          </h2>
+          <p className="text-sm text-[var(--color-text-secondary)] mt-2 mb-6 leading-relaxed">
+            Your exam has been submitted and saved for evaluation.
+          </p>
+          <Button
+            fullWidth
+            onClick={() => {
+              setShowSubmitModal(false);
+              navigate("/dashboard");
+            }}
+          >
+            Go to dashboard
+          </Button>
         </div>
-      )}
+      </Modal>
     </div>
   );
 };

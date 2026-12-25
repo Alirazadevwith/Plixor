@@ -1,12 +1,28 @@
-import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Info, RefreshCw, X } from "lucide-react";
 
-const TONES = {
-  error:   { bg: "#FFF5F5", border: "#FED7D7", color: "#C53030" },
-  warning: { bg: "#FFFAF0", border: "#FBD38D", color: "#C05621" },
+const TONE_MAP = {
+  error: {
+    container:
+      "bg-[var(--color-danger-soft)] border-[var(--color-danger-border)] text-[var(--color-danger)]",
+    Icon: AlertTriangle,
+  },
+  warning: {
+    container:
+      "bg-[var(--color-warning-soft)] border-[var(--color-warning-border)] text-[var(--color-warning)]",
+    Icon: AlertTriangle,
+  },
+  success: {
+    container:
+      "bg-[var(--color-success-soft)] border-[var(--color-success-border)] text-[var(--color-success)]",
+    Icon: CheckCircle2,
+  },
+  info: {
+    container:
+      "bg-[var(--color-info-soft)] border-[var(--color-info-border)] text-[var(--color-info)]",
+    Icon: Info,
+  },
 };
 
-// One shape for every error the user sees, so a failure on the results page
-// looks like a failure on the exams page rather than something improvised.
 const ErrorNotice = ({
   message,
   tone = "error",
@@ -15,50 +31,25 @@ const ErrorNotice = ({
   title,
   compact = false,
 }) => {
-  const t = TONES[tone] || TONES.error;
+  const { container, Icon } = TONE_MAP[tone] || TONE_MAP.error;
 
   return (
     <div
       role="alert"
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: 11,
-        padding: compact ? "11px 14px" : "14px 18px",
-        background: t.bg,
-        border: `1px solid ${t.border}`,
-        borderRadius: 8,
-        color: t.color,
-        fontSize: 13,
-        lineHeight: 1.6,
-      }}
+      className={`flex items-start gap-3 border rounded-[var(--radius-md)] text-[13px] leading-relaxed ${compact ? "px-3.5 py-2.5" : "px-4 py-3.5"} ${container}`}
     >
-      <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {title && (
-          <div style={{ fontWeight: 600, marginBottom: 2 }}>{title}</div>
-        )}
+      <Icon size={16} className="shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        {title && <div className="font-semibold mb-0.5">{title}</div>}
         <div>{message}</div>
         {onRetry && (
           <button
             type="button"
             onClick={onRetry}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 6,
-              marginTop: 10,
-              padding: "6px 12px",
-              borderRadius: 6,
-              border: `1px solid ${t.border}`,
-              background: "#FFFFFF",
-              color: t.color,
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className="inline-flex items-center gap-1.5 mt-2.5 px-3 py-1.5 rounded-[var(--radius-sm)] border border-current/25 bg-[var(--color-card)] text-current text-xs font-semibold cursor-pointer transition-opacity hover:opacity-85"
           >
-            <RefreshCw size={12} /> Try again
+            <RefreshCw size={12} />
+            Try again
           </button>
         )}
       </div>
@@ -67,14 +58,7 @@ const ErrorNotice = ({
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss"
-          style={{
-            border: "none",
-            background: "transparent",
-            color: t.color,
-            cursor: "pointer",
-            flexShrink: 0,
-            padding: 0,
-          }}
+          className="border-0 bg-transparent text-current cursor-pointer shrink-0 p-0.5 rounded-[var(--radius-xs)] hover:opacity-75"
         >
           <X size={15} />
         </button>

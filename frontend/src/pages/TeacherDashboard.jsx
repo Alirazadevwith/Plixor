@@ -1,33 +1,81 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
+import {
+  FileText,
+  Users,
+  ChevronRight,
+  Pencil,
+  BarChart3,
+  TrendingUp,
+  ArrowRight,
+  ClipboardCheck,
+  CheckCircle2,
+  FileEdit,
+} from "lucide-react";
 import api from "../api/api";
 import { formatDateTime } from "../lib/dates";
-import { FileText, Users, ChevronRight, Pencil, BarChart3, TrendingUp, ArrowRight } from "lucide-react";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
+import {
+  Badge,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  EmptyState,
+  SkeletonGrid,
+  SkeletonRows,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../components/ui";
 
-const examStatusStyles = {
-  draft: { background: "#FFFFF0", color: "#D69E2E", label: "Draft" },
-  active: { background: "#EBF4FF", color: "#4A90E2", label: "Active" },
-  completed: { background: "#F0FFF4", color: "#38A169", label: "Completed" },
-  evaluated: { background: "#F0FFF4", color: "#38A169", label: "Evaluated" },
+const EXAM_STATUS = {
+  draft: { tone: "warning", label: "Draft" },
+  active: { tone: "primary", label: "Active" },
+  completed: { tone: "success", label: "Completed" },
+  evaluated: { tone: "success", label: "Evaluated" },
 };
 
-const StatValue = ({ label, value, loading, first = false, centered = false }) => (
-  <div style={{
-    flex: 1,
-    minWidth: 0,
-    paddingLeft: first ? 0 : 16,
-    borderLeft: first ? "none" : "1px solid #E2E8F0",
-    textAlign: centered ? "center" : "left",
-  }}>
-    <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", color: "#718096", lineHeight: 1.4, marginBottom: 5 }}>
-      {label}
-    </div>
-    <div style={{ fontSize: 26, lineHeight: 1, fontWeight: 700, color: "#1A202C" }}>
-      {loading ? <div style={{ width: 34, height: 22, borderRadius: 4, margin: centered ? "0 auto" : 0 }} className="skeleton" /> : value}
-    </div>
-  </div>
-);
+const KpiCard = ({ label, value, icon: Icon, loading, tone = "primary" }) => {
+  const iconTone =
+    tone === "success"
+      ? "bg-[var(--color-success-soft)] text-[var(--color-success)]"
+      : tone === "warning"
+        ? "bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
+        : tone === "info"
+          ? "bg-[var(--color-info-soft)] text-[var(--color-info)]"
+          : "bg-[var(--color-primary-soft)] text-[var(--color-primary)]";
+
+  return (
+    <Card padding="sm" className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-1">
+          {label}
+        </div>
+        <div
+          className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text)] tabular-nums leading-none"
+          style={{ fontFamily: "var(--font-display)" }}
+        >
+          {loading ? (
+            <div className="h-7 w-12 rounded-[var(--radius-xs)] skeleton" />
+          ) : (
+            value
+          )}
+        </div>
+      </div>
+      <div
+        className={`w-11 h-11 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 ${iconTone}`}
+      >
+        <Icon size={20} />
+      </div>
+    </Card>
+  );
+};
 
 const TeacherDashboard = () => {
   const navigate = useNavigate();
@@ -54,7 +102,10 @@ const TeacherDashboard = () => {
   const evaluatedCount = exams.filter((e) => e.status === "evaluated").length;
 
   const { data: evaluationQueue = [], isLoading: queueLoading } = useQuery({
-    queryKey: ["teacher-evaluation-queue", exams.map((exam) => exam.id).join(",")],
+    queryKey: [
+      "teacher-evaluation-queue",
+      exams.map((exam) => exam.id).join(","),
+    ],
     queryFn: async () => {
       const response = await api.get("/submissions/queue");
       return response.data;
@@ -67,170 +118,229 @@ const TeacherDashboard = () => {
     .slice(0, 5);
 
   return (
-    <>
-      <div style={{
-        display: "grid",
-        gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))",
-        gap: 1,
-        background: "#E2E8F0",
-        border: "1px solid #E2E8F0",
-        borderRadius: 8,
-        overflow: "hidden",
-        boxShadow: "0 1px 3px rgba(0,0,0,0.06)",
-        marginBottom: 28,
-      }}>
-        <section style={{ padding: "17px 20px", background: "#FFFFFF" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, color: "#2F67D8" }}>
-            <FileText size={17} />
-            <h3 style={{ margin: 0, color: "#1A202C", fontSize: 12, fontWeight: 700 }}>Exams</h3>
-          </div>
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <StatValue label="Active" value={activeCount} loading={examsLoading} first />
-            <StatValue label="Drafts" value={pendingCount} loading={examsLoading} />
-            <StatValue label="Evaluated" value={evaluatedCount} loading={examsLoading} />
-          </div>
-        </section>
-        <section style={{ padding: "17px 20px", background: "#FFFFFF" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, color: "#8B5CF6" }}>
-            <Users size={17} />
-            <h3 style={{ margin: 0, color: "#1A202C", fontSize: 12, fontWeight: 700 }}>Sections</h3>
-          </div>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "center", padding: "0 12px 6px" }}>
-            <StatValue label="Active sections" value={sections.length} loading={sectionsLoading} first centered />
-          </div>
-        </section>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          label="Active exams"
+          value={activeCount}
+          icon={FileText}
+          loading={examsLoading}
+          tone="primary"
+        />
+        <KpiCard
+          label="Draft exams"
+          value={pendingCount}
+          icon={FileEdit}
+          loading={examsLoading}
+          tone="warning"
+        />
+        <KpiCard
+          label="Evaluated exams"
+          value={evaluatedCount}
+          icon={CheckCircle2}
+          loading={examsLoading}
+          tone="success"
+        />
+        <KpiCard
+          label="Active sections"
+          value={sections.length}
+          icon={Users}
+          loading={sectionsLoading}
+          tone="info"
+        />
       </div>
 
-      <div style={{
-        background: "#FFFFFF",
-        border: "1px solid #E2E8F0",
-        borderRadius: 10,
-        boxShadow: "0 1px 3px rgba(0,0,0,0.08)",
-        overflow: "hidden",
-        marginBottom: 28,
-      }}>
-        <div style={{ padding: "24px 28px", borderBottom: "1px solid #E2E8F0" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <h3 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", margin: 0 }}>Evaluation queue</h3>
-            <Link to="/submissions" style={{ display: "inline-flex", alignItems: "center", gap: 6, color: "#4A90E2", fontSize: 13, fontWeight: 600, textDecoration: "none" }}>
-              View submissions <ChevronRight size={16} />
-            </Link>
-          </div>
-          <p style={{ margin: "8px 0 0", color: "#718096", fontSize: 14 }}>Answer sheets waiting for your review</p>
-        </div>
-
-        {queueLoading ? (
-          <div style={{ padding: 28 }}><div className="skeleton" style={{ height: 120, borderRadius: 8 }} /></div>
-        ) : evaluationQueue.length > 0 ? (
-          <div style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse" }}>
-              <thead>
-                <tr>
-                  {["Student", "Assessment", "Submitted", "Status", ""].map((heading) => (
-                    <th key={heading} style={{ textAlign: "left", padding: "14px 28px", fontSize: 12, fontWeight: 700, color: "#1A202C", borderBottom: "1px solid #E2E8F0", background: "#FFFFFF" }}>{heading}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {evaluationQueue.slice(0, 5).map((submission) => (
-                  <tr key={submission.id}>
-                    <td style={{ padding: "14px 28px", fontSize: 14, fontWeight: 600, color: "#1A202C", borderBottom: "1px solid #E2E8F0" }}>{submission.student?.user?.full_name || "Student"}</td>
-                    <td style={{ padding: "14px 28px", fontSize: 13, color: "#718096", borderBottom: "1px solid #E2E8F0" }}>{submission.exam?.title}</td>
-                    <td style={{ padding: "14px 28px", fontSize: 13, color: "#1A202C", borderBottom: "1px solid #E2E8F0" }}>{submission.submitted_at ? new Date(submission.submitted_at).toLocaleDateString() : "—"}</td>
-                    <td style={{ padding: "14px 28px", borderBottom: "1px solid #E2E8F0" }}>
-                      <SubmissionStatusBadge status={submission.status} />
-                    </td>
-                    <td style={{ padding: "14px 28px", borderBottom: "1px solid #E2E8F0", textAlign: "right" }}>
-                      <button type="button" onClick={() => navigate(`/results/${submission.exam_id}?submission=${submission.id}`)} style={{ border: 0, borderRadius: 6, background: "#EBF4FF", color: "#4A90E2", padding: "7px 12px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>Review</button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div style={{ minHeight: 150, display: "flex", alignItems: "center", justifyContent: "center", color: "#718096", fontSize: 14 }}>No submissions waiting for review.</div>
-        )}
-      </div>
-
-      <div style={{ background: "#FFFFFF", border: "1px solid #E2E8F0", borderRadius: 8, overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, padding: "16px 20px", borderBottom: "1px solid #E2E8F0" }}>
+      <Card padding="none">
+        <CardHeader>
           <div>
-            <h3 style={{ fontSize: 16, fontWeight: 700, color: "#1A202C", margin: 0 }}>Exams</h3>
-            <p style={{ margin: "4px 0 0", color: "#718096", fontSize: 12 }}>Recently created assessments</p>
+            <CardTitle>Evaluation queue</CardTitle>
+            <CardDescription>Answer sheets waiting for your review</CardDescription>
           </div>
-          <Link to="/exams" style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "#2F67D8", fontSize: 12, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>All exams <ChevronRight size={15} /></Link>
-        </div>
-        {examsLoading ? (
-          <div style={{ padding: "12px 20px" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12 }}>
-                {[0, 1].map((item) => <div key={item} className="skeleton" style={{ height: 238, borderRadius: 8 }} />)}
-              </div>
+          <Link to="/submissions">
+            <Button variant="ghost" size="sm">
+              View submissions
+              <ChevronRight size={15} />
+            </Button>
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {queueLoading ? (
+            <SkeletonRows count={3} height={48} />
+          ) : evaluationQueue.length > 0 ? (
+            <Table>
+              <TableHead>
+                <TableRow>
+                  <TableHeader>Student</TableHeader>
+                  <TableHeader>Assessment</TableHeader>
+                  <TableHeader>Submitted</TableHeader>
+                  <TableHeader>Status</TableHeader>
+                  <TableHeader align="right">Action</TableHeader>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {evaluationQueue.slice(0, 5).map((submission) => (
+                  <TableRow key={submission.id}>
+                    <TableCell className="font-semibold">
+                      {submission.student?.user?.full_name || "Student"}
+                    </TableCell>
+                    <TableCell className="text-[var(--color-text-secondary)]">
+                      {submission.exam?.title}
+                    </TableCell>
+                    <TableCell numeric className="text-[var(--color-text-secondary)]">
+                      {submission.submitted_at
+                        ? new Date(submission.submitted_at).toLocaleDateString()
+                        : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <SubmissionStatusBadge status={submission.status} />
+                    </TableCell>
+                    <TableCell align="right">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          navigate(
+                            `/results/${submission.exam_id}?submission=${submission.id}`
+                          )
+                        }
+                      >
+                        Review
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          ) : (
+            <EmptyState
+              icon={ClipboardCheck}
+              title="All caught up"
+              description="No submissions are currently waiting for your review."
+            />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card padding="none">
+        <CardHeader>
+          <div>
+            <CardTitle>Recent exams</CardTitle>
+            <CardDescription>Recently created assessments</CardDescription>
           </div>
-        ) : recentExams.length > 0 ? (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))", gap: 12, padding: "16px 20px" }}>
+          <Link to="/exams">
+            <Button variant="ghost" size="sm">
+              All exams
+              <ChevronRight size={15} />
+            </Button>
+          </Link>
+        </CardHeader>
+        <CardContent>
+          {examsLoading ? (
+            <SkeletonGrid count={2} height={220} />
+          ) : recentExams.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {recentExams.slice(0, 2).map((exam) => {
-                const statusStyle = examStatusStyles[exam.status] || examStatusStyles.draft;
+                const statusInfo = EXAM_STATUS[exam.status] || EXAM_STATUS.draft;
                 return (
-                  <article
+                  <Card
                     key={exam.id}
-                    style={{ minWidth: 0, minHeight: 238, padding: 16, border: "1px solid #E2E8F0", borderRadius: 8, background: "#FFFFFF", display: "flex", flexDirection: "column", justifyContent: "space-between", transition: "box-shadow 0.2s, border-color 0.2s" }}
-                    onMouseEnter={(event) => { event.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,0.07)"; event.currentTarget.style.borderColor = "#CBD5E1"; }}
-                    onMouseLeave={(event) => { event.currentTarget.style.boxShadow = "none"; event.currentTarget.style.borderColor = "#E2E8F0"; }}
+                    interactive
+                    className="flex flex-col justify-between gap-4"
                   >
                     <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                        <span style={{ padding: "3px 9px", borderRadius: 12, fontSize: 10, fontWeight: 600, background: statusStyle.background, color: statusStyle.color }}>{statusStyle.label}</span>
-                        <span style={{ fontSize: 10, fontWeight: 600, color: "#718096", textTransform: "uppercase" }}>{exam.exam_type}</span>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <Badge tone={statusInfo.tone}>{statusInfo.label}</Badge>
+                        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
+                          {exam.exam_type}
+                        </span>
                       </div>
-                      <Link to="/exams" style={{ display: "block", color: "#1A202C", fontSize: 16, fontWeight: 700, textDecoration: "none", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{exam.title}</Link>
-                      <p style={{ margin: "4px 0 14px", color: "#718096", fontSize: 12 }}>{exam.subject}</p>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, borderTop: "1px solid #E2E8F0", paddingTop: 12 }}>
+                      <Link
+                        to="/exams"
+                        className="block text-base font-bold text-[var(--color-text)] hover:text-[var(--color-primary)] transition-colors truncate"
+                        style={{ fontFamily: "var(--font-display)" }}
+                      >
+                        {exam.title}
+                      </Link>
+                      <p className="text-xs text-[var(--color-text-muted)] mt-1 mb-0">
+                        {exam.subject}
+                      </p>
+
+                      <div className="grid grid-cols-2 gap-3 border-t border-[var(--color-border)] pt-3.5 mt-4">
                         <div>
-                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Duration</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1A202C" }}>{exam.duration_minutes} min</div>
+                          <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                            Duration
+                          </div>
+                          <div className="text-sm font-bold text-[var(--color-text)] tabular-nums mt-0.5">
+                            {exam.duration_minutes} min
+                          </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Marks</div>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: "#1A202C" }}>{exam.total_marks}</div>
+                          <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                            Marks
+                          </div>
+                          <div className="text-sm font-bold text-[var(--color-text)] tabular-nums mt-0.5">
+                            {exam.total_marks}
+                          </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Starts</div>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.start_time)}</div>
+                          <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                            Starts
+                          </div>
+                          <div className="text-xs font-semibold text-[var(--color-text-secondary)] tabular-nums mt-0.5">
+                            {formatDateTime(exam.start_time)}
+                          </div>
                         </div>
                         <div>
-                          <div style={{ fontSize: 10, color: "#718096", textTransform: "uppercase", fontWeight: 600, marginBottom: 3 }}>Ends</div>
-                          <div style={{ fontSize: 12, fontWeight: 600, color: "#1A202C" }}>{formatDateTime(exam.end_time)}</div>
+                          <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+                            Ends
+                          </div>
+                          <div className="text-xs font-semibold text-[var(--color-text-secondary)] tabular-nums mt-0.5">
+                            {formatDateTime(exam.end_time)}
+                          </div>
                         </div>
                       </div>
                     </div>
+
                     {exam.status === "draft" ? (
-                      <Link to="/exams" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7, marginTop: 14, padding: "9px 10px", border: "1px solid #D5E4F7", borderRadius: 6, color: "#2F67D8", fontSize: 11, fontWeight: 600, textDecoration: "none" }}>
-                        <Pencil size={13} /> Build Questions <ArrowRight size={13} />
+                      <Link to="/exams" className="w-full">
+                        <Button variant="outline" size="sm" fullWidth>
+                          <Pencil size={13} />
+                          Build questions
+                          <ArrowRight size={13} />
+                        </Button>
                       </Link>
                     ) : (
-                      <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                        <Link to={`/results/${exam.id}`} style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "9px 6px", border: "1px solid #D5E4F7", borderRadius: 6, color: "#2F67D8", fontSize: 10, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
-                          <BarChart3 size={13} /> Submissions
+                      <div className="grid grid-cols-2 gap-2">
+                        <Link to={`/results/${exam.id}`}>
+                          <Button variant="outline" size="sm" fullWidth>
+                            <BarChart3 size={13} />
+                            Submissions
+                          </Button>
                         </Link>
-                        <Link to={`/analytics/${exam.id}`} style={{ flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5, padding: "9px 6px", border: "1px solid #E7DDF8", borderRadius: 6, color: "#7650B5", fontSize: 10, fontWeight: 600, textDecoration: "none", whiteSpace: "nowrap" }}>
-                          <TrendingUp size={13} /> Analytics
+                        <Link to={`/analytics/${exam.id}`}>
+                          <Button variant="secondary" size="sm" fullWidth>
+                            <TrendingUp size={13} />
+                            Analytics
+                          </Button>
                         </Link>
                       </div>
                     )}
-                  </article>
+                  </Card>
                 );
               })}
-          </div>
-        ) : (
-          <div style={{ minHeight: 112, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, color: "#718096", fontSize: 13 }}>
-            <FileText size={18} color="#8A9AB0" />
-            <span>No exams created yet.</span>
-            <Link to="/exams" style={{ color: "#2F67D8", fontSize: 12, fontWeight: 600, textDecoration: "none" }}>Create exam</Link>
-          </div>
-        )}
-      </div>
-    </>
+            </div>
+          ) : (
+            <EmptyState
+              icon={FileText}
+              title="No exams created yet"
+              description="Create your first examination to start adding questions and rubrics."
+              actionLabel="Create exam"
+              onAction={() => navigate("/exams")}
+            />
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 };
 

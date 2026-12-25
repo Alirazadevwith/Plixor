@@ -1,10 +1,7 @@
 import { Component } from "react";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Home, RotateCw } from "lucide-react";
+import { Button, Card } from "./ui";
 
-// Without this, any render error unmounts the whole tree and the student or
-// teacher is left looking at a blank white page with no indication that
-// anything went wrong -- during a timed exam, with no way to tell whether
-// their answers were saved.
 class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -16,9 +13,6 @@ class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error, info) {
-    // Kept in the console rather than sent anywhere: this project has no
-    // error-reporting service configured, and inventing one would be worse
-    // than leaving the trace where a developer will look for it.
     console.error("Unhandled UI error:", error, info?.componentStack);
   }
 
@@ -26,45 +20,36 @@ class ErrorBoundary extends Component {
     if (!this.state.error) return this.props.children;
 
     return (
-      <div style={{
-        minHeight: "100vh", background: "#F7F8FC", display: "flex",
-        flexDirection: "column", alignItems: "center", justifyContent: "center",
-        padding: 24, fontFamily: "'Inter', sans-serif", textAlign: "center",
-      }}>
-        <AlertTriangle size={44} color="#E53E3E" strokeWidth={1.75} style={{ marginBottom: 16 }} />
-        <h1 style={{ fontSize: 20, fontWeight: 700, color: "#1A202C", marginBottom: 10 }}>
-          Something went wrong
-        </h1>
-        <p style={{ fontSize: 14, color: "#718096", maxWidth: 460, lineHeight: 1.6, marginBottom: 8 }}>
-          This page failed to load. Any answers you had already saved are safe —
-          the exam autosaves as you work.
-        </p>
-        <p style={{ fontSize: 12, color: "#A0AEC0", marginBottom: 24 }}>
-          {this.state.error?.message}
-        </p>
-        <div style={{ display: "flex", gap: 10 }}>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            style={{
-              padding: "11px 22px", borderRadius: 8, border: "none", background: "#4A90E2",
-              color: "#FFFFFF", fontSize: 14, fontWeight: 600, cursor: "pointer",
-            }}
+      <div className="min-h-screen bg-[var(--color-bg)] flex items-center justify-center p-6">
+        <Card className="w-full max-w-md text-center" padding="lg">
+          <div className="w-14 h-14 mx-auto mb-5 rounded-[var(--radius-lg)] bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[var(--color-danger-border)] flex items-center justify-center">
+            <AlertTriangle size={26} strokeWidth={1.9} />
+          </div>
+          <h1
+            className="text-xl font-bold text-[var(--color-text)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
           >
-            Reload the page
-          </button>
-          <button
-            type="button"
-            onClick={() => { window.location.href = "/dashboard"; }}
-            style={{
-              padding: "11px 22px", borderRadius: 8, border: "1px solid #E2E8F0",
-              background: "#FFFFFF", color: "#4A5568", fontSize: 14, fontWeight: 600,
-              cursor: "pointer",
-            }}
-          >
-            Go to Dashboard
-          </button>
-        </div>
+            Something went wrong
+          </h1>
+          <p className="text-sm text-[var(--color-text-secondary)] mt-2.5 mb-0 leading-relaxed">
+            We hit a snag loading this page. Your saved work is safe.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
+            <Button onClick={() => window.location.reload()}>
+              <RotateCw size={15} />
+              Reload page
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                window.location.href = "/dashboard";
+              }}
+            >
+              <Home size={15} />
+              Go to dashboard
+            </Button>
+          </div>
+        </Card>
       </div>
     );
   }
