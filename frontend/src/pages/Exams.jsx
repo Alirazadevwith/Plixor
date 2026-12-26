@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import { formatDateTime } from "../lib/dates";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
@@ -74,7 +74,11 @@ const Exams = () => {
     refetchInterval: 15000,
   });
 
-  const { data: mySubmissions = [] } = useQuery({
+  const {
+    data: mySubmissions = [],
+    error: mySubmissionsError,
+    refetch: refetchMySubmissions,
+  } = useQuery({
     queryKey: ["my-submissions"],
     queryFn: async () => (await api.get("/submissions/my")).data,
     enabled: isStudent,
@@ -259,6 +263,8 @@ const Exams = () => {
 
       {examsLoading ? (
         <SkeletonGrid count={3} height={290} />
+      ) : isMissingStudentRecord(mySubmissionsError) ? (
+        <EmptyState preset="noSection" onAction={() => refetchMySubmissions()} />
       ) : exams.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {exams.map((exam) => {
@@ -412,14 +418,7 @@ const Exams = () => {
         </div>
       ) : (
         <EmptyState
-          icon={FileText}
-          title="No examinations yet"
-          description={
-            isTeacher
-              ? "Create your first exam to author questions, attach rubrics, and schedule sessions."
-              : "No exams have been published to your sections yet."
-          }
-          actionLabel={isTeacher ? "New exam" : undefined}
+          preset={isTeacher ? "teacherExams" : "studentExams"}
           onAction={isTeacher ? () => setShowCreateModal(true) : undefined}
         />
       )}

@@ -138,6 +138,8 @@ const Sections = () => {
     },
   });
 
+  const [linkedNotice, setLinkedNotice] = useState(null);
+
   const addStudentMutation = useMutation({
     mutationFn: async (stud) => {
       const res = await api.post(`/sections/${showStudentsModal}/students`, {
@@ -150,7 +152,15 @@ const Sections = () => {
       });
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (student) => {
+      setLinkedNotice(
+        student.linked_account
+          ? {
+              sectionId: showStudentsModal,
+              name: student.user?.full_name,
+            }
+          : null
+      );
       queryClient.invalidateQueries({
         queryKey: ["students", showStudentsModal],
       });
@@ -393,10 +403,7 @@ const Sections = () => {
         </div>
       ) : (
         <EmptyState
-          icon={Users}
-          title="No sections yet"
-          description="Create your first classroom section to enroll students and assign assessments."
-          actionLabel="Create Section"
+          preset="sections"
           onAction={() => setShowCreateModal(true)}
         />
       )}
@@ -503,6 +510,15 @@ const Sections = () => {
         }
       >
         <div className="flex flex-col gap-5">
+          {linkedNotice?.sectionId === showStudentsModal && (
+            <div
+              role="status"
+              className="px-3.5 py-2.5 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] text-xs leading-relaxed"
+            >
+              {linkedNotice.name} already had an account and has been added.
+              Their name and password are unchanged.
+            </div>
+          )}
           {showAddStudent && (
             <div className="p-4 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] flex flex-col gap-4">
               {studentError && (
@@ -549,6 +565,7 @@ const Sections = () => {
                 <FormField
                   label="Password"
                   error={studentFieldErrors.password}
+                  hint="Not used if the student already has an account."
                 >
                   <Input
                     ref={studentRefs.password}
@@ -682,7 +699,11 @@ const Sections = () => {
                       {student.user?.email}
                     </TableCell>
                     <TableCell>
-                      {student.temporary_password ? (
+                      {student.linked_account ? (
+                        <span className="text-xs text-[var(--color-text-muted)] whitespace-nowrap">
+                          Set by student
+                        </span>
+                      ) : student.temporary_password ? (
                         <div className="flex items-center gap-2 min-w-[120px]">
                           <span
                             className="min-w-[72px] max-w-[120px] truncate text-xs text-[var(--color-text)]"
@@ -756,10 +777,7 @@ const Sections = () => {
             </Table>
           ) : (
             <EmptyState
-              icon={Users}
-              title="No students enrolled"
-              description="Use Add Student or import a CSV roster to populate this section."
-              actionLabel="Add Student"
+              preset="sectionStudents"
               onAction={() => setShowAddStudent(true)}
             />
           )}

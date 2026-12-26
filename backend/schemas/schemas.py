@@ -126,6 +126,7 @@ class StudentSummaryResponse(SafeResponseModel):
 
 class StudentResponse(StudentSummaryResponse):
     temporary_password: Optional[str] = None
+    linked_account: bool = False
 
 
 class MCQOptionCreate(BaseModel):

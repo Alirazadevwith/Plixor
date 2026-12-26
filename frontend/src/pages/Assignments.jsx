@@ -6,7 +6,7 @@ import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import {
   Badge,
   Button,
@@ -326,10 +326,7 @@ const TeacherAssignments = () => {
 
       {assignments.data?.length === 0 && (
         <EmptyState
-          icon={NotebookPen}
-          title="No assignments yet"
-          description="Create an assignment to collect documents and evaluate work with a rubric."
-          actionLabel="New assignment"
+          preset="teacherAssignments"
           onAction={() => setShowForm(true)}
         />
       )}
@@ -396,7 +393,11 @@ const StudentAssignments = () => {
         </p>
       </div>
 
-      {available.isError && (
+      {isMissingStudentRecord(available.error) && (
+        <EmptyState preset="noSection" onAction={() => available.refetch()} />
+      )}
+
+      {available.isError && !isMissingStudentRecord(available.error) && (
         <ErrorNotice
           message={friendlyError(
             available.error,
@@ -409,11 +410,7 @@ const StudentAssignments = () => {
       {available.isLoading && <SkeletonRows count={3} height={84} />}
 
       {available.data?.length === 0 && (
-        <EmptyState
-          icon={NotebookPen}
-          title="Nothing due right now"
-          description="Published assignments for your sections will appear here."
-        />
+        <EmptyState preset="studentAssignments" />
       )}
 
       <div className="grid gap-3.5">

@@ -15,7 +15,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import api from "../api/api";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import { formatDateTime } from "../lib/dates";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import {
@@ -136,6 +136,8 @@ const StudentDashboard = () => {
   const {
     data: studentAvailableExams = [],
     isLoading: studentAvailableLoading,
+    error: studentAvailableError,
+    refetch: refetchStudentAvailable,
   } = useQuery({
     queryKey: ["student-available-exams"],
     queryFn: async () => {
@@ -267,6 +269,11 @@ const StudentDashboard = () => {
         <CardContent>
           {studentAvailableLoading ? (
             <SkeletonGrid count={2} height={190} />
+          ) : isMissingStudentRecord(studentAvailableError) ? (
+            <EmptyState
+              preset="noSection"
+              onAction={() => refetchStudentAvailable()}
+            />
           ) : totalUpcoming > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {studentAvailableExams.map((exam) => {
@@ -370,11 +377,7 @@ const StudentDashboard = () => {
               ))}
             </div>
           ) : (
-            <EmptyState
-              icon={Inbox}
-              title="No active assessments"
-              description="When your instructor publishes an exam or assignment, it will appear here."
-            />
+            <EmptyState preset="activeAssessments" />
           )}
         </CardContent>
       </Card>
@@ -441,11 +444,7 @@ const StudentDashboard = () => {
               </TableBody>
             </Table>
           ) : (
-            <EmptyState
-              icon={FolderOpen}
-              title="No previous records yet"
-              description="Your submitted exams and feedback will appear here once completed."
-            />
+            <EmptyState preset="submissionHistory" />
           )}
         </CardContent>
       </Card>

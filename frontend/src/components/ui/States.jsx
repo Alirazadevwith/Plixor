@@ -1,6 +1,9 @@
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "./Button";
 import { BrandLoader } from "./BrandLogo";
+import ErrorNotice from "../ErrorNotice";
+import { EMPTY_STATES } from "../../lib/emptyStates";
+import friendlyError from "../../lib/errors";
 
 export const LoadingState = ({ label = "Loading...", fullScreen = false }) => {
   if (fullScreen) {
@@ -38,38 +41,61 @@ export const SkeletonRows = ({ count = 4, height = 52 }) => (
   </div>
 );
 
-export const EmptyState = ({
-  icon: Icon = Inbox,
-  title = "Nothing here yet",
-  description,
-  actionLabel,
-  onAction,
-  className = "",
-}) => (
-  <div
-    className={`flex flex-col items-center justify-center text-center py-12 px-6 bg-[var(--color-card)] border border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] ${className}`}
-  >
-    <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4">
-      <Icon size={22} />
-    </div>
-    <h3
-      className="text-base font-bold text-[var(--color-text)] m-0"
-      style={{ fontFamily: "var(--font-display)" }}
+export const EmptyState = ({ preset, bare = false, onAction, className = "" }) => {
+  const {
+    icon: Icon = Inbox,
+    title = "Nothing here yet",
+    description,
+    actionLabel,
+  } = EMPTY_STATES[preset] || {};
+  const frame = bare
+    ? "border-0 bg-transparent py-8"
+    : "py-12 bg-[var(--color-card)] border border-dashed border-[var(--color-border-strong)]";
+
+  return (
+    <div
+      className={`flex flex-col items-center justify-center text-center px-6 rounded-[var(--radius-lg)] ${frame} ${className}`}
     >
-      {title}
-    </h3>
-    {description && (
-      <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-0 max-w-sm leading-relaxed">
-        {description}
-      </p>
-    )}
-    {actionLabel && onAction && (
-      <Button onClick={onAction} className="mt-5" size="sm">
-        {actionLabel}
-      </Button>
-    )}
-  </div>
-);
+      <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4">
+        <Icon size={22} />
+      </div>
+      <h3
+        className="text-base font-bold text-[var(--color-text)] m-0"
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        {title}
+      </h3>
+      {description && (
+        <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-0 max-w-sm leading-relaxed">
+          {description}
+        </p>
+      )}
+      {actionLabel && onAction && (
+        <Button onClick={onAction} className="mt-5" size="sm">
+          {actionLabel}
+        </Button>
+      )}
+    </div>
+  );
+};
+
+export const ListState = ({ query, preset, bare, onAction, children }) => {
+  if (query.isLoading) {
+    return <LoadingState />;
+  }
+  if (query.isError) {
+    return (
+      <ErrorNotice
+        message={friendlyError(query.error, "This list could not be loaded.")}
+        onRetry={() => query.refetch()}
+      />
+    );
+  }
+  if (!query.data?.length) {
+    return <EmptyState preset={preset} bare={bare} onAction={onAction} />;
+  }
+  return children;
+};
 
 export const ErrorState = ({
   title = "Unable to load content",

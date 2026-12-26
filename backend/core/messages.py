@@ -52,6 +52,10 @@ class Messages:
     CANNOT_DELETE_SELF = "You cannot delete your own admin account."
     NO_RESULT_YET = "This exam has not been graded yet."
     NO_ATTACHMENT = "No document was attached to this answer."
+    OWN_PASSWORD = (
+        "This student manages their own password. "
+        "They can use Forgot password on the sign-in page."
+    )
     FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
 
     # --- sitting an exam ---

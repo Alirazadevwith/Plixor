@@ -60,4 +60,7 @@ export function friendlyError(error, fallback = GENERIC) {
   }
 }
 
+export const isMissingStudentRecord = (error) =>
+  error?.response?.headers?.["x-student-record-missing"] === "true";
+
 export default friendlyError;

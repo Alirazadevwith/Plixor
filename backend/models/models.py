@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 from sqlalchemy import (
+    false,
     String,
     Boolean,
     Integer,
@@ -96,6 +97,9 @@ class Student(Base):
     department: Mapped[str] = mapped_column(String(255), nullable=False)
     semester: Mapped[str] = mapped_column(String(255), nullable=False)
     temporary_password: Mapped[str | None] = mapped_column(EncryptedText, nullable=True)
+    linked_account: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
 
     user: Mapped["User"] = relationship()
     section: Mapped["Section"] = relationship()
@@ -103,11 +107,11 @@ class Student(Base):
 
 class FlashcardDeck(Base):
     __tablename__ = "flashcard_decks"
-    __table_args__ = (Index("ix_flashcard_decks_student_created", "student_id", "created_at"),)
+    __table_args__ = (Index("ix_flashcard_decks_user_created", "user_id", "created_at"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    student_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("students.id", ondelete="CASCADE"), nullable=False
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -116,7 +120,6 @@ class FlashcardDeck(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )
 
-    student: Mapped["Student"] = relationship()
     cards: Mapped[List["Flashcard"]] = relationship(
         "Flashcard",
         back_populates="deck",

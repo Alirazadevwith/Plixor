@@ -9,6 +9,7 @@ import {
   Button,
   Card,
   EmptyState,
+  LoadingState,
   Modal,
   SkeletonGrid,
 } from "../components/ui";
@@ -108,7 +109,7 @@ const Flashcards = () => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.doc,.docx,.txt"
+          accept=".pdf,.docx,.txt"
           onChange={handleFile}
           className="hidden"
         />
@@ -123,6 +124,8 @@ const Flashcards = () => {
 
       {isLoading ? (
         <SkeletonGrid count={3} height={196} />
+      ) : decks.length === 0 && generateDeck.isPending ? (
+        <LoadingState label="Creating your flashcards..." />
       ) : decks.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {decks.map((deck) => (
@@ -168,10 +171,7 @@ const Flashcards = () => {
         </div>
       ) : (
         <EmptyState
-          icon={Layers3}
-          title="No flashcard decks yet"
-          description="Upload a PDF, document, or text file to automatically generate a study deck."
-          actionLabel="Upload Material"
+          preset="flashcardDecks"
           onAction={() => fileInputRef.current?.click()}
         />
       )}

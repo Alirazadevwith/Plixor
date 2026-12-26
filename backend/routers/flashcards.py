@@ -7,9 +7,9 @@ from sqlalchemy.orm import selectinload
 
 from core.config import settings
 from core.database import get_db
-from core.dependencies import get_current_student
+from core.dependencies import require_student
 from core.messages import Messages, upload_message
-from models.models import Flashcard, FlashcardDeck, Student
+from models.models import Flashcard, FlashcardDeck, User
 from models.enums import ExtractionStatus
 from routers.uploads import read_within_limit
 from services.ai_service import ai_service
@@ -20,13 +20,13 @@ router = APIRouter(prefix="/flashcards", tags=["flashcards"])
 
 @router.get("/decks")
 async def list_decks(
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
         select(FlashcardDeck)
         .options(selectinload(FlashcardDeck.cards))
-        .where(FlashcardDeck.student_id == student.id)
+        .where(FlashcardDeck.user_id == current_user.id)
         .order_by(FlashcardDeck.created_at.desc())
     )
     decks = result.scalars().unique().all()
@@ -45,7 +45,7 @@ async def list_decks(
 @router.post("/generate")
 async def generate_deck(
     file: UploadFile = File(...),
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     data = await read_within_limit(file, settings.MAX_UPLOAD_BYTES)
@@ -63,7 +63,7 @@ async def generate_deck(
 
     filename = (file.filename or "Study material").rsplit(".", 1)[0].strip() or "Study flashcards"
     deck = FlashcardDeck(
-        student_id=student.id,
+        user_id=current_user.id,
         title=filename,
         source_filename=file.filename or "study-material",
         source_text=extracted.text,
@@ -93,13 +93,13 @@ async def generate_deck(
 @router.get("/decks/{deck_id}")
 async def get_deck(
     deck_id: uuid.UUID,
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
         select(FlashcardDeck)
         .options(selectinload(FlashcardDeck.cards))
-        .where(FlashcardDeck.id == deck_id, FlashcardDeck.student_id == student.id)
+        .where(FlashcardDeck.id == deck_id, FlashcardDeck.user_id == current_user.id)
     )
     deck = result.scalar_one_or_none()
     if deck is None:
@@ -120,13 +120,13 @@ async def get_deck(
 @router.delete("/decks/{deck_id}")
 async def delete_deck(
     deck_id: uuid.UUID,
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     result = await db.execute(
         select(FlashcardDeck).where(
             FlashcardDeck.id == deck_id,
-            FlashcardDeck.student_id == student.id,
+            FlashcardDeck.user_id == current_user.id,
         )
     )
     deck = result.scalar_one_or_none()

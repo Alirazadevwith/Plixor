@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -23,6 +23,7 @@ import {
   FormField,
   Input,
   LoadingState,
+  EmptyState,
   Table,
   TableBody,
   TableCell,
@@ -136,6 +137,7 @@ const BriefCard = ({ assignment, onError }) => {
 
 const TeacherView = ({ assignment, refetchAssignment }) => {
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [overrideFor, setOverrideFor] = useState(null);
@@ -302,6 +304,18 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
     onError: (err) =>
       setError(friendlyError(err, "The score could not be changed.")),
   });
+
+  const addCriterion = () =>
+    setCriteria([
+      ...criteria,
+      {
+        criterion_name: "",
+        description: "",
+        keywords: "",
+        marks: 1,
+        weight: 1,
+      },
+    ]);
 
   const updateCriterion = (index, field, value) => {
     setCriteria((prev) =>
@@ -513,6 +527,14 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
           </div>
         )}
 
+        {criteria.length === 0 && (
+          <EmptyState
+            preset="rubric"
+            bare
+            onAction={anyGraded ? undefined : addCriterion}
+          />
+        )}
+
         <div className="space-y-2.5">
           {criteria.map((c, i) => (
             <div key={c.id || i} className="plixor-criteria-row">
@@ -551,22 +573,11 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          {!anyGraded ? (
+          {!anyGraded && criteria.length > 0 ? (
             <Button
               variant="secondary"
               size="sm"
-              onClick={() =>
-                setCriteria([
-                  ...criteria,
-                  {
-                    criterion_name: "",
-                    description: "",
-                    keywords: "",
-                    marks: 1,
-                    weight: 1,
-                  },
-                ])
-              }
+              onClick={addCriterion}
             >
               <Plus size={14} />
               Add criterion
@@ -608,7 +619,15 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
           />
         )}
 
-        {roster.data && (
+        {roster.data?.length === 0 && (
+          <EmptyState
+            preset="roster"
+            bare
+            onAction={() => navigate("/sections")}
+          />
+        )}
+
+        {roster.data?.length > 0 && (
           <Table>
             <TableHead>
               <TableRow>

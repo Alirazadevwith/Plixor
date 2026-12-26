@@ -111,6 +111,7 @@ async def get_current_student(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=Messages.NO_STUDENT_RECORD,
+            headers={"X-Student-Record-Missing": "true"},
         )
     return student
 

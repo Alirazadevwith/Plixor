@@ -24,7 +24,7 @@ import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import {
   Badge,
   Button,
@@ -197,6 +197,7 @@ const Results = () => {
     data: mySubmissions = [],
     isLoading: mySubmissionsLoading,
     error: mySubmissionsError,
+    refetch: refetchMySubmissions,
   } = useQuery({
     queryKey: ["my-submissions", "my-results"],
     staleTime: 0,
@@ -1121,8 +1122,13 @@ const Results = () => {
 
         {mySubmissionsLoading ? (
           <LoadingState label="Loading your results..." />
+        ) : isMissingStudentRecord(mySubmissionsError) ? (
+          <EmptyState preset="noSection" onAction={refetchMySubmissions} />
         ) : mySubmissionsError ? (
-          <ErrorNotice message="Your results could not be loaded right now." />
+          <ErrorNotice
+            message="Your results could not be loaded right now."
+            onRetry={() => refetchMySubmissions()}
+          />
         ) : mySubmissions.length > 0 ? (
           <Table>
             <TableHead>
@@ -1188,11 +1194,7 @@ const Results = () => {
             </TableBody>
           </Table>
         ) : (
-          <EmptyState
-            icon={Award}
-            title="No submissions recorded yet"
-            description="Complete an exam or assignment to view your grades and AI feedback here."
-          />
+          <EmptyState preset="myResults" onAction={() => navigate("/exams")} />
         )}
       </div>
     );
@@ -1303,11 +1305,7 @@ const Results = () => {
             </TableBody>
           </Table>
         ) : (
-          <EmptyState
-            icon={FileText}
-            title="No submissions yet"
-            description="Student submissions will appear here once they finish this exam."
-          />
+          <EmptyState preset="examSubmissions" />
         )}
       </div>
     );
@@ -1417,9 +1415,8 @@ const Results = () => {
           </Table>
         ) : (
           <EmptyState
-            icon={BarChart3}
-            title="No assessments created yet"
-            description="Class performance metrics will appear here once you create exams or assignments."
+            preset="classPerformance"
+            onAction={() => navigate("/exams")}
           />
         )}
       </div>
@@ -1427,11 +1424,7 @@ const Results = () => {
   }
 
   return (
-    <EmptyState
-      icon={ShieldAlert}
-      title="Access denied"
-      description="You must be signed in as a student or teacher to view results."
-    />
+    <EmptyState preset="resultsDenied" />
   );
 };
 

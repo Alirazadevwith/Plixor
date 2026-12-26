@@ -212,11 +212,7 @@ const TeacherDashboard = () => {
               </TableBody>
             </Table>
           ) : (
-            <EmptyState
-              icon={ClipboardCheck}
-              title="All caught up"
-              description="No submissions are currently waiting for your review."
-            />
+            <EmptyState preset="evaluationQueue" />
           )}
         </CardContent>
       </Card>
@@ -331,10 +327,7 @@ const TeacherDashboard = () => {
             </div>
           ) : (
             <EmptyState
-              icon={FileText}
-              title="No exams created yet"
-              description="Create your first examination to start adding questions and rubrics."
-              actionLabel="Create exam"
+              preset="dashboardExams"
               onAction={() => navigate("/exams")}
             />
           )}

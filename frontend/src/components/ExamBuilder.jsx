@@ -406,11 +406,7 @@ const ExamBuilder = ({ exam }) => {
         {questionsLoading ? (
           <SkeletonRows count={3} height={68} />
         ) : questions.length === 0 ? (
-          <EmptyState
-            icon={ClipboardList}
-            title="No questions yet"
-            description="Add a question using the panel on the right, or generate a draft set with AI."
-          />
+          <EmptyState preset="questions" />
         ) : (
           <div className="flex flex-col gap-3">
             {questions.map((q, idx) => {
