@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 const SIZE_MAP = {
@@ -28,9 +29,18 @@ export const Modal = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose]);
 
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open]);
+
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -42,7 +52,7 @@ export const Modal = ({
       style={{ background: "var(--color-backdrop)" }}
     >
       <div
-        className={`w-full ${SIZE_MAP[size] || SIZE_MAP.md} max-h-[90vh] flex flex-col bg-[var(--color-card)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)] overflow-hidden`}
+        className={`w-full ${SIZE_MAP[size] || SIZE_MAP.md} max-h-full flex flex-col bg-[var(--color-card)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)] overflow-hidden`}
       >
         {(title || onClose) && (
           <div className="px-5 py-4 sm:px-6 border-b border-[var(--color-border)] flex items-center justify-between gap-4 shrink-0">
@@ -83,7 +93,8 @@ export const Modal = ({
           </div>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

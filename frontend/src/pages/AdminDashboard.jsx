@@ -38,6 +38,7 @@ import {
   Button,
   Card,
   ListState,
+  StatCard,
   FormField,
   Input,
   Select,
@@ -53,14 +54,6 @@ const ROLE_TONE = {
   admin: "info",
   teacher: "primary",
   student: "success",
-};
-
-const KPI_TONE_STYLES = {
-  primary: "bg-[var(--color-primary-soft)] text-[var(--color-primary)]",
-  success: "bg-[var(--color-success-soft)] text-[var(--color-success)]",
-  accent: "bg-[var(--color-accent-alt-soft)] text-[var(--color-accent-alt)]",
-  warning: "bg-[var(--color-warning-soft)] text-[var(--color-warning)]",
-  danger: "bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
 };
 
 const AdminDashboard = () => {
@@ -153,7 +146,7 @@ const AdminDashboard = () => {
       setShowAddUser(false);
     },
     onError: (err) => {
-      const msg = friendlyError(err, "User could not be created.");
+      const msg = friendlyError(err, "We couldn't create the user. Please try again.");
       if (/email/i.test(msg)) {
         setUserFieldErrors({ email: msg });
         focusFirstInvalid({ email: msg }, userRefs);
@@ -172,7 +165,7 @@ const AdminDashboard = () => {
       setActionError("");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "User could not be updated.")),
+      setActionError(friendlyError(err, "We couldn't update the user. Please try again.")),
   });
 
   const resetPasswordMutation = useMutation({
@@ -186,7 +179,7 @@ const AdminDashboard = () => {
       setActionNotice("Password updated.");
     },
     onError: (err) =>
-      setResetError(friendlyError(err, "Password could not be reset.")),
+      setResetError(friendlyError(err, "We couldn't reset the password. Please try again.")),
   });
 
   const deleteUserMutation = useMutation({
@@ -200,7 +193,7 @@ const AdminDashboard = () => {
       setActionNotice("User account deleted.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "User could not be deleted.")),
+      setActionError(friendlyError(err, "We couldn't delete the user. Please try again.")),
   });
 
   const bulkRegradeMutation = useMutation({
@@ -216,7 +209,7 @@ const AdminDashboard = () => {
       );
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Re-grading could not be started.")),
+      setActionError(friendlyError(err, "We couldn't start re-grading. Please try again.")),
   });
 
   const retrySingleMutation = useMutation({
@@ -229,7 +222,7 @@ const AdminDashboard = () => {
       setActionNotice("Submission queued for re-grading.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Submission could not be retried.")),
+      setActionError(friendlyError(err, "We couldn't retry this submission. Please try again.")),
   });
 
   const contentActionMutation = useMutation({
@@ -244,7 +237,7 @@ const AdminDashboard = () => {
       setActionNotice("Updated successfully.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Action could not be completed.")),
+      setActionError(friendlyError(err, "We couldn't complete that action. Please try again.")),
   });
 
   const handleExportCsv = async () => {
@@ -261,7 +254,7 @@ const AdminDashboard = () => {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setActionError(friendlyError(err, "Report could not be exported."));
+      setActionError(friendlyError(err, "We couldn't export the report. Please try again."));
     }
   };
 
@@ -311,7 +304,6 @@ const AdminDashboard = () => {
         ? `${ov.users.teachers} teachers · ${ov.users.students} students · ${ov.users.admins} admins`
         : "Loading...",
       Icon: Users,
-      tone: "primary",
     },
     {
       label: "Sections & Exams",
@@ -320,7 +312,6 @@ const AdminDashboard = () => {
         ? `${ov.academic.active_exams} active exams · ${ov.academic.assignments} assignments`
         : "Loading...",
       Icon: BookOpen,
-      tone: "success",
     },
     {
       label: "Submissions",
@@ -329,7 +320,6 @@ const AdminDashboard = () => {
         ? `${ov.submissions.evaluated} evaluated · ${ov.submissions.pending} pending`
         : "Loading...",
       Icon: CheckCircle2,
-      tone: "accent",
     },
     {
       label: "Grading Queue",
@@ -340,7 +330,6 @@ const AdminDashboard = () => {
         ? `${ov.submissions.grading_failed} failed · ${ov.submissions.needs_review} flagged`
         : "Loading...",
       Icon: AlertTriangle,
-      tone: "warning",
     },
     {
       label: "Proctoring Alerts",
@@ -349,7 +338,6 @@ const AdminDashboard = () => {
         ? `Warning limit: ${ov.system_health.cheating_warning_limit}`
         : "Loading...",
       Icon: ShieldAlert,
-      tone: "danger",
     },
   ];
 
@@ -409,30 +397,14 @@ const AdminDashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        {kpis.map(({ label, value, sub, Icon, tone }) => (
-          <Card key={label} padding="sm" className="p-4 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                {label}
-              </span>
-              <div
-                className={`w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0 ${
-                  KPI_TONE_STYLES[tone] || KPI_TONE_STYLES.primary
-                }`}
-              >
-                <Icon size={16} />
-              </div>
-            </div>
-            <div
-              className="text-2xl font-bold text-[var(--color-text)] tabular-nums"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              {value}
-            </div>
-            <div className="text-[11px] text-[var(--color-text-muted)] leading-snug">
-              {sub}
-            </div>
-          </Card>
+        {kpis.map(({ label, value, sub, Icon }) => (
+          <StatCard
+            key={label}
+            label={label}
+            value={value}
+            sub={sub}
+            icon={Icon}
+          />
         ))}
       </div>
 

@@ -112,7 +112,7 @@ const Exams = () => {
       });
     },
     onError: (err) =>
-      setCreateError(friendlyError(err, "This exam could not be created.")),
+      setCreateError(friendlyError(err, "We couldn't create the exam. Please try again.")),
   });
 
   const [createError, setCreateError] = useState("");
@@ -155,7 +155,7 @@ const Exams = () => {
       queryClient.invalidateQueries({ queryKey: ["exams"] });
     },
     onError: (err) =>
-      setPublishError(friendlyError(err, "This exam could not be published.")),
+      setPublishError(friendlyError(err, "We couldn't publish the exam. Please try again.")),
   });
 
   const handleCreateExam = (e) => {

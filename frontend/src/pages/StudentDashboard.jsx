@@ -2,17 +2,16 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
-  ClipboardList,
-  Clock,
+  ArrowRight,
   BarChart3,
-  Layers3,
   ChevronLeft,
   ChevronRight,
-  Inbox,
-  FolderOpen,
-  ArrowRight,
-  CheckCircle2,
-  BookOpen,
+  ClipboardList,
+  Clock,
+  ClipboardCheck,
+  NotebookPen,
+  Send,
+  Layers,
 } from "lucide-react";
 import api from "../api/api";
 import friendlyError, { isMissingStudentRecord } from "../lib/errors";
@@ -36,41 +35,9 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  StatCard,
+  IconTile,
 } from "../components/ui";
-
-const KpiCard = ({ label, value, icon: Icon, loading, tone = "primary" }) => {
-  const iconTone =
-    tone === "success"
-      ? "bg-[var(--color-success-soft)] text-[var(--color-success)]"
-      : tone === "info"
-        ? "bg-[var(--color-info-soft)] text-[var(--color-info)]"
-        : "bg-[var(--color-primary-soft)] text-[var(--color-primary)]";
-
-  return (
-    <Card padding="sm" className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-1">
-          {label}
-        </div>
-        <div
-          className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text)] tabular-nums leading-none"
-          style={{ fontFamily: "var(--font-display)" }}
-        >
-          {loading ? (
-            <div className="h-7 w-12 rounded-[var(--radius-xs)] skeleton" />
-          ) : (
-            value
-          )}
-        </div>
-      </div>
-      <div
-        className={`w-11 h-11 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 ${iconTone}`}
-      >
-        <Icon size={20} />
-      </div>
-    </Card>
-  );
-};
 
 const StudentDashboard = () => {
   const [uploadError, setUploadError] = useState("");
@@ -99,7 +66,7 @@ const StudentDashboard = () => {
       queryClient.invalidateQueries({ queryKey: ["flashcard-decks"] });
     },
     onError: (error) =>
-      setUploadError(friendlyError(error, "Flashcards could not be generated.")),
+      setUploadError(friendlyError(error, "We couldn't create your flashcards. Please try again.")),
   });
 
   const deleteDeck = useMutation({
@@ -119,7 +86,7 @@ const StudentDashboard = () => {
       setCardFlipped(false);
     } catch (error) {
       setUploadError(
-        friendlyError(error, "This flashcard deck could not be opened.")
+        friendlyError(error, "We couldn't open this deck. Please try again.")
       );
     }
   };
@@ -197,41 +164,35 @@ const StudentDashboard = () => {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
+        <StatCard
           label="Available exams"
           value={studentAvailableExams.length}
           icon={ClipboardList}
           loading={studentAvailableLoading}
-          tone="primary"
         />
-        <KpiCard
+        <StatCard
           label="Completed exams"
           value={completedExamsCount}
-          icon={CheckCircle2}
+          icon={ClipboardCheck}
           loading={mySubmissionsLoading}
-          tone="success"
         />
-        <KpiCard
+        <StatCard
           label="Active assignments"
           value={activeAssignments.length}
-          icon={Layers3}
+          icon={NotebookPen}
           loading={studentAssignmentsLoading}
-          tone="info"
         />
-        <KpiCard
+        <StatCard
           label="Submitted assignments"
           value={completedAssignments.length}
-          icon={BookOpen}
+          icon={Send}
           loading={studentAssignmentsLoading}
-          tone="success"
         />
       </div>
 
       <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4 min-w-0">
-          <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
-            <Layers3 size={22} />
-          </div>
+          <IconTile icon={Layers} />
           <div className="min-w-0">
             <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)]">
               Study corner
@@ -476,7 +437,7 @@ const StudentDashboard = () => {
           <button
             type="button"
             onClick={() => setCardFlipped((flipped) => !flipped)}
-            className={`w-full min-h-[240px] rounded-[var(--radius-lg)] border-2 p-7 text-center flex flex-col items-center justify-center gap-4 cursor-pointer transition-all ${
+            className={`w-full min-h-[min(240px,34vh)] rounded-[var(--radius-lg)] border-2 p-7 text-center flex flex-col items-center justify-center gap-4 cursor-pointer transition-all ${
               cardFlipped
                 ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)]"
                 : "border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] hover:border-[var(--color-primary)]"

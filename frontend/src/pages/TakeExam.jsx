@@ -152,7 +152,7 @@ const TakeExam = () => {
       setSubmitError(
         friendlyError(
           error,
-          "Couldn't submit your exam. Please try again."
+          "We couldn't submit your exam. Please try again."
         )
       );
     },

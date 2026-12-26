@@ -151,6 +151,7 @@ async def process_due_assignments(db: AsyncSession) -> int:
 async def exam_lifecycle_worker() -> None:
     from core.database import AsyncSessionLocal
     from services.ai_service import ai_service
+    from services.grading_queue import grading_queue
 
     while True:
         try:
@@ -159,10 +160,8 @@ async def exam_lifecycle_worker() -> None:
                 await process_due_assignments(db)
                 await db.commit()
 
-            if pending_ids:
-                await asyncio.gather(
-                    *(ai_service.evaluate_submission(submission_id) for submission_id in pending_ids)
-                )
+            for submission_id in pending_ids or []:
+                grading_queue.spawn(ai_service.evaluate_submission(submission_id))
         except asyncio.CancelledError:
             raise
         except Exception:

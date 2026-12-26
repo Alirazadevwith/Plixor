@@ -117,7 +117,7 @@ const TeacherAssignments = () => {
       });
     },
     onError: (err) =>
-      setFormError(friendlyError(err, "This assignment could not be created.")),
+      setFormError(friendlyError(err, "We couldn't create the assignment. Please try again.")),
   });
 
   const submit = (e) => {
@@ -316,7 +316,7 @@ const TeacherAssignments = () => {
         <ErrorNotice
           message={friendlyError(
             assignments.error,
-            "Assignments could not be loaded."
+            "We couldn't load your assignments. Please try again."
           )}
           onRetry={() => assignments.refetch()}
         />
@@ -401,7 +401,7 @@ const StudentAssignments = () => {
         <ErrorNotice
           message={friendlyError(
             available.error,
-            "Assignments could not be loaded."
+            "We couldn't load your assignments. Please try again."
           )}
           onRetry={() => available.refetch()}
         />

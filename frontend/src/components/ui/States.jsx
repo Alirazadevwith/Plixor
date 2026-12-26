@@ -1,6 +1,7 @@
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "./Button";
 import { BrandLoader } from "./BrandLogo";
+import { IconTile } from "./IconTile";
 import ErrorNotice from "../ErrorNotice";
 import { EMPTY_STATES } from "../../lib/emptyStates";
 import friendlyError from "../../lib/errors";
@@ -56,9 +57,7 @@ export const EmptyState = ({ preset, bare = false, onAction, className = "" }) =
     <div
       className={`flex flex-col items-center justify-center text-center px-6 rounded-[var(--radius-lg)] ${frame} ${className}`}
     >
-      <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4">
-        <Icon size={22} />
-      </div>
+      <IconTile icon={Icon} className="mb-4" />
       <h3
         className="text-base font-bold text-[var(--color-text)] m-0"
         style={{ fontFamily: "var(--font-display)" }}
@@ -86,7 +85,7 @@ export const ListState = ({ query, preset, bare, onAction, children }) => {
   if (query.isError) {
     return (
       <ErrorNotice
-        message={friendlyError(query.error, "This list could not be loaded.")}
+        message={friendlyError(query.error, "We couldn't load this list. Please try again.")}
         onRetry={() => query.refetch()}
       />
     );
@@ -98,8 +97,8 @@ export const ListState = ({ query, preset, bare, onAction, children }) => {
 };
 
 export const ErrorState = ({
-  title = "Unable to load content",
-  message = "We ran into a problem while loading this page. Please try again.",
+  title = "Couldn't load this page",
+  message = "Please try again in a moment.",
   onRetry,
 }) => (
   <div

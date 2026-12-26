@@ -1,16 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  FileText,
-  Users,
-  ChevronRight,
-  Pencil,
-  BarChart3,
-  TrendingUp,
   ArrowRight,
-  ClipboardCheck,
-  CheckCircle2,
-  FileEdit,
+  BarChart3,
+  ChevronRight,
+  FileText,
+  Pencil,
+  TrendingUp,
+  Users,
+  FileCheck2,
+  FilePen,
 } from "lucide-react";
 import api from "../api/api";
 import { formatDateTime } from "../lib/dates";
@@ -32,6 +31,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  StatCard,
 } from "../components/ui";
 
 const EXAM_STATUS = {
@@ -39,42 +39,6 @@ const EXAM_STATUS = {
   active: { tone: "primary", label: "Active" },
   completed: { tone: "success", label: "Completed" },
   evaluated: { tone: "success", label: "Evaluated" },
-};
-
-const KpiCard = ({ label, value, icon: Icon, loading, tone = "primary" }) => {
-  const iconTone =
-    tone === "success"
-      ? "bg-[var(--color-success-soft)] text-[var(--color-success)]"
-      : tone === "warning"
-        ? "bg-[var(--color-warning-soft)] text-[var(--color-warning)]"
-        : tone === "info"
-          ? "bg-[var(--color-info-soft)] text-[var(--color-info)]"
-          : "bg-[var(--color-primary-soft)] text-[var(--color-primary)]";
-
-  return (
-    <Card padding="sm" className="flex items-center justify-between gap-4">
-      <div className="min-w-0">
-        <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-1">
-          {label}
-        </div>
-        <div
-          className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text)] tabular-nums leading-none"
-          style={{ fontFamily: "var(--font-display)" }}
-        >
-          {loading ? (
-            <div className="h-7 w-12 rounded-[var(--radius-xs)] skeleton" />
-          ) : (
-            value
-          )}
-        </div>
-      </div>
-      <div
-        className={`w-11 h-11 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 ${iconTone}`}
-      >
-        <Icon size={20} />
-      </div>
-    </Card>
-  );
 };
 
 const TeacherDashboard = () => {
@@ -120,33 +84,29 @@ const TeacherDashboard = () => {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
+        <StatCard
           label="Active exams"
           value={activeCount}
           icon={FileText}
           loading={examsLoading}
-          tone="primary"
         />
-        <KpiCard
+        <StatCard
           label="Draft exams"
           value={pendingCount}
-          icon={FileEdit}
+          icon={FilePen}
           loading={examsLoading}
-          tone="warning"
         />
-        <KpiCard
+        <StatCard
           label="Evaluated exams"
           value={evaluatedCount}
-          icon={CheckCircle2}
+          icon={FileCheck2}
           loading={examsLoading}
-          tone="success"
         />
-        <KpiCard
+        <StatCard
           label="Active sections"
           value={sections.length}
           icon={Users}
           loading={sectionsLoading}
-          tone="info"
         />
       </div>
 

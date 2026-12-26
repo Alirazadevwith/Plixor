@@ -21,9 +21,9 @@ def test_neither_filled_is_none():
     assert resolve_provider(**keys()) is None
 
 
-def test_both_filled_prefers_gemini():
-    """Documented default: Gemini is the stronger grader, so it wins a tie."""
-    assert resolve_provider(**keys(groq="gsk_x", gemini="AIza-x")) == Provider.gemini
+def test_both_filled_prefers_groq():
+    """Documented default: Groq grades, Gemini is the backup."""
+    assert resolve_provider(**keys(groq="gsk_x", gemini="AIza-x")) == Provider.groq
 
 
 def test_whitespace_only_key_counts_as_unset():

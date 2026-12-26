@@ -27,13 +27,14 @@ from schemas.ai_schemas import (
     AIGeneratedRubrics,
     AIGeneratedFlashcardList,
 )
+from services.grading_queue import grading_queue
 from services.llm_provider import (
     invoke_structured,
     NoProviderConfigured,
     Purpose,
     explain_provider_error,
     get_chat_model,
-    resolve_provider,
+    active_provider,
 )
 
 logger = logging.getLogger(__name__)
@@ -128,19 +129,18 @@ class AIService:
     def _explain(exc: Exception, purpose: Purpose) -> str:
         from core.config import settings
 
-        provider = resolve_provider(
-            groq_key=settings.GROQ_API_KEY,
-            gemini_key=settings.GEMINI_API_KEY,
-            override=settings.AI_PROVIDER,
-        )
+        provider = active_provider()
         if provider is None:
             return str(exc)
         return explain_provider_error(exc, provider, purpose)
 
     async def evaluate_submission(self, submission_id: uuid.UUID, db: AsyncSession = None):
         if db is None:
-            async with AsyncSessionLocal() as own_db:
-                await self._evaluate_guarded(submission_id, own_db)
+            async def work():
+                async with AsyncSessionLocal() as own_db:
+                    await self._evaluate_guarded(submission_id, own_db)
+
+            await grading_queue.run(submission_id, work)
             return
         await self._evaluate_guarded(submission_id, db)
 
@@ -353,13 +353,16 @@ class AIService:
         self, assignment_submission_id: uuid.UUID, db: AsyncSession = None
     ):
         if db is None:
-            async with AsyncSessionLocal() as own_db:
-                await self._guard(
-                    assignment_submission_id,
-                    own_db,
-                    self._do_evaluate_assignment,
-                    self._mark_assignment_grading_failed,
-                )
+            async def work():
+                async with AsyncSessionLocal() as own_db:
+                    await self._guard(
+                        assignment_submission_id,
+                        own_db,
+                        self._do_evaluate_assignment,
+                        self._mark_assignment_grading_failed,
+                    )
+
+            await grading_queue.run(assignment_submission_id, work)
             return
         await self._guard(
             assignment_submission_id,

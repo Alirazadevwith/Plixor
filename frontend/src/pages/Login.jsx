@@ -98,7 +98,7 @@ const Login = () => {
         navigate("/dashboard");
       }
     } catch (err) {
-      const msg = friendlyError(err, "Could not sign in. Please try again.");
+      const msg = friendlyError(err, "We couldn't sign you in. Please try again.");
       const status = err?.response?.status;
       if (err?.response?.headers?.["x-verification-required"]) {
         setRecovery({ step: "verify", email: data.email });

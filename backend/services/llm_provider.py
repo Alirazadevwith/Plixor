@@ -1,24 +1,26 @@
 """Which LLM provider runs, and with which model.
 
-The deployment picks a provider by filling exactly one API key in `.env`:
+Keys come from `.env`. Several can be listed, separated by commas:
 
-    GROQ_API_KEY=...     -> Groq (Llama)
-    GEMINI_API_KEY=...   -> Gemini
+    GROQ_API_KEYS=key1,key2,key3,key4,key5
+    GEMINI_API_KEY=...
 
-Leave the other blank. If both are filled Gemini wins, and `AI_PROVIDER`
-overrides that explicitly. Switching providers is an `.env` edit and a
-restart; no code change.
+Groq is used first and Gemini is the backup; `AI_PROVIDER` swaps them. A call
+that hits a limit or a bad key moves to the next key, then to the backup.
 
 Nothing here is required at import time. The app boots, serves login, sections,
 exams and document upload with no key at all; only the AI calls fail, and they
 fail with a message that says which variable to fill.
 """
 
+import asyncio
 import enum
 import logging
+import time
 from typing import Optional
 
 from core.messages import Messages
+from services import key_pool
 
 logger = logging.getLogger(__name__)
 
@@ -42,8 +44,7 @@ class Purpose(str, enum.Enum):
     generation = "generation"
 
 
-# Most capable first -- this is the tie-break order when both keys are set.
-PRECEDENCE = (Provider.gemini, Provider.groq)
+PRECEDENCE = (Provider.groq, Provider.gemini)
 
 ENV_VAR = {
     Provider.gemini: "GEMINI_API_KEY",
@@ -110,6 +111,24 @@ def resolve_provider(
     return None
 
 
+def keys_for(provider: Provider) -> list[str]:
+    from core.config import settings
+
+    single = getattr(settings, ENV_VAR[provider])
+    several = getattr(settings, ENV_VAR[provider] + "S")
+    return [key for key in key_pool.parse_keys(single, several) if _is_set(key)]
+
+
+def active_provider() -> Optional[Provider]:
+    from core.config import settings
+
+    return resolve_provider(
+        groq_key=next(iter(keys_for(Provider.groq)), ""),
+        gemini_key=next(iter(keys_for(Provider.gemini)), ""),
+        override=settings.AI_PROVIDER,
+    )
+
+
 def model_for(provider: Provider, purpose: Purpose) -> str:
     """The configured model id for this provider and purpose."""
     from core.config import settings
@@ -119,14 +138,8 @@ def model_for(provider: Provider, purpose: Purpose) -> str:
 
 def describe_configuration() -> str:
     """One line for the startup log, naming the active provider and models."""
-    from core.config import settings
-
     try:
-        provider = resolve_provider(
-            groq_key=settings.GROQ_API_KEY,
-            gemini_key=settings.GEMINI_API_KEY,
-            override=settings.AI_PROVIDER,
-        )
+        provider = active_provider()
     except ValueError as exc:
         # Startup log line, read by an operator -- not user-facing copy.
         return f"AI provider misconfigured: {exc}"
@@ -140,32 +153,19 @@ def describe_configuration() -> str:
 
     grading = model_for(provider, Purpose.grading)
     generation = model_for(provider, Purpose.generation)
+    backups = [
+        f"{other.value} ({len(keys_for(other))} key(s))"
+        for other in PRECEDENCE
+        if other is not provider and keys_for(other)
+    ]
     return (
-        f"AI provider: {provider.value} "
-        f"(grading={grading}, generation={generation})"
+        f"AI provider: {provider.value} with {len(keys_for(provider))} key(s) "
+        f"(grading={grading}, generation={generation}); "
+        f"backup: {', '.join(backups) or 'none'}"
     )
 
 
-def get_chat_model(purpose: Purpose, **kwargs):
-    """A LangChain chat model for `purpose`, from whichever provider is configured.
-
-    Every provider's client here supports `.with_structured_output()`, which is
-    the only capability the grading pipeline relies on.
-    """
-    from core.config import settings
-
-    provider = resolve_provider(
-        groq_key=settings.GROQ_API_KEY,
-        gemini_key=settings.GEMINI_API_KEY,
-        override=settings.AI_PROVIDER,
-    )
-
-    if provider is None:
-        logger.error(
-            "No AI provider configured: set GEMINI_API_KEY or GROQ_API_KEY."
-        )
-        raise NoProviderConfigured(Messages.GRADING_NOT_CONFIGURED)
-
+def build_client(provider: Provider, purpose: Purpose, key: str, **kwargs):
     model = model_for(provider, purpose)
 
     if provider is Provider.gemini:
@@ -173,8 +173,9 @@ def get_chat_model(purpose: Purpose, **kwargs):
 
         return ChatGoogleGenerativeAI(
             model=model,
-            google_api_key=settings.GEMINI_API_KEY,
+            google_api_key=key,
             timeout=kwargs.pop("timeout", 60),
+            max_retries=kwargs.pop("max_retries", 1),
             **kwargs,
         )
 
@@ -182,11 +183,88 @@ def get_chat_model(purpose: Purpose, **kwargs):
 
     return ChatGroq(
         model_name=model,
-        groq_api_key=settings.GROQ_API_KEY,
+        groq_api_key=key,
         request_timeout=kwargs.pop("request_timeout", 60),
-        max_retries=kwargs.pop("max_retries", 6),
+        max_retries=kwargs.pop("max_retries", 0),
         **kwargs,
     )
+
+
+def candidates(primary: Provider) -> list[tuple[Provider, str]]:
+    ordered: list[tuple[Provider, str]] = []
+    for provider in (primary, *(p for p in PRECEDENCE if p is not primary)):
+        keys = keys_for(provider)
+        if keys:
+            start = key_pool.current_slot.get() % len(keys)
+            ordered += [(provider, key) for key in keys[start:] + keys[:start]]
+    return ordered
+
+
+MAX_WAIT_SECONDS = {Purpose.grading: 600.0, Purpose.generation: 25.0}
+
+
+class FailoverModel:
+    def __init__(self, primary: Provider, purpose: Purpose, schema=None, **kwargs):
+        self.primary = primary
+        self.purpose = purpose
+        self.schema = schema
+        self.kwargs = kwargs
+
+    def with_structured_output(self, schema) -> "FailoverModel":
+        return FailoverModel(self.primary, self.purpose, schema, **self.kwargs)
+
+    async def ainvoke(self, prompt):
+        deadline = time.monotonic() + MAX_WAIT_SECONDS[self.purpose]
+        last_error: Optional[Exception] = None
+
+        while True:
+            options = candidates(self.primary)
+            for provider, key in options:
+                if key_pool.seconds_until_ready(provider.value, key) > 0:
+                    continue
+                client = build_client(provider, self.purpose, key, **dict(self.kwargs))
+                if self.schema is not None:
+                    client = client.with_structured_output(self.schema)
+                try:
+                    return await client.ainvoke(prompt)
+                except Exception as exc:
+                    seconds = key_pool.cooldown_for(exc)
+                    if seconds is None:
+                        raise
+                    last_error = exc
+                    key_pool.cool(provider.value, key, seconds)
+                    logger.warning(
+                        "%s key %s unavailable for %.0fs: %s",
+                        provider.value,
+                        keys_for(provider).index(key) + 1,
+                        seconds,
+                        type(exc).__name__,
+                    )
+
+            wait = min(
+                key_pool.seconds_until_ready(provider.value, key)
+                for provider, key in options
+            )
+            if time.monotonic() + wait > deadline:
+                raise last_error or RuntimeError("429 rate limit: every AI key is busy")
+            await asyncio.sleep(wait + 0.1)
+
+
+def get_chat_model(purpose: Purpose, **kwargs):
+    """A model for `purpose` that fails over across every configured key.
+
+    It supports `.ainvoke()` and `.with_structured_output()`, which is all the
+    grading pipeline relies on.
+    """
+    provider = active_provider()
+
+    if provider is None:
+        logger.error(
+            "No AI provider configured: set GEMINI_API_KEY or GROQ_API_KEY."
+        )
+        raise NoProviderConfigured(Messages.GRADING_NOT_CONFIGURED)
+
+    return FailoverModel(provider, purpose, **kwargs)
 
 
 async def invoke_structured(structured_llm, prompt, attempts: int = 3):

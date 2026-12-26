@@ -45,13 +45,13 @@ import {
 const EXTRACTION_NOTE = {
   ok: null,
   no_text:
-    "No text could be read from this document, so it contributed nothing to the score.",
+    "We couldn't read any text in this file, so it wasn't scored.",
   unsupported:
-    "This file type could not be read, so it contributed nothing to the score.",
+    "This file type isn't supported, so it wasn't scored.",
   too_large:
-    "This file was too large to read, so it contributed nothing to the score.",
+    "This file was too large, so it wasn't scored.",
   failed:
-    "This document could not be opened, so it contributed nothing to the score.",
+    "We couldn't open this file, so it wasn't scored.",
 };
 
 const AttachedDocument = ({ attachment, submissionId, questionId }) => {
@@ -336,7 +336,7 @@ const Results = () => {
     },
     onError: (err) => {
       setOverrideError(
-        friendlyError(err, "Score could not be updated. Please try again.")
+        friendlyError(err, "We couldn't update the score. Please try again.")
       );
     },
   });
@@ -493,10 +493,9 @@ const Results = () => {
             <AlertTriangle size={18} className="shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <strong className="font-semibold">
-                Automatic grading could not complete.
+                Grading didn't finish.
               </strong>{" "}
-              The AI provider was unreachable or rejected the request. Nothing
-              has been scored.
+              No score has been given yet.
               {isTeacher && " Retry grading, or set the score manually below."}
               {isTeacher && (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -516,7 +515,7 @@ const Results = () => {
                     <span className="text-xs">
                       {friendlyError(
                         regradeMutation.error,
-                        "Grading could not be restarted."
+                        "We couldn't restart grading. Please try again."
                       )}
                     </span>
                   )}
@@ -669,7 +668,7 @@ const Results = () => {
             </Button>
           </Card>
         ) : evaluationError || questionsError ? (
-          <ErrorNotice message="The feedback for this submission could not be loaded." />
+          <ErrorNotice message="We couldn't load the feedback. Please try again." />
         ) : (
           <div
             className="plixor-grid-3pane"
@@ -1126,7 +1125,7 @@ const Results = () => {
           <EmptyState preset="noSection" onAction={refetchMySubmissions} />
         ) : mySubmissionsError ? (
           <ErrorNotice
-            message="Your results could not be loaded right now."
+            message="We couldn't load your results. Please try again."
             onRetry={() => refetchMySubmissions()}
           />
         ) : mySubmissions.length > 0 ? (
@@ -1243,7 +1242,7 @@ const Results = () => {
         {examSubmissionsLoading ? (
           <LoadingState label="Loading submissions..." />
         ) : examSubmissionsError ? (
-          <ErrorNotice message="Submissions for this exam could not be loaded." />
+          <ErrorNotice message="We couldn't load the submissions. Please try again." />
         ) : examSubmissions.length > 0 ? (
           <Table>
             <TableHead>
@@ -1346,7 +1345,7 @@ const Results = () => {
         {overviewLoading ? (
           <LoadingState label="Loading performance analytics..." />
         ) : overviewError ? (
-          <ErrorNotice message="Class performance could not be loaded right now." />
+          <ErrorNotice message="We couldn't load class performance. Please try again." />
         ) : examStats.length > 0 ? (
           <Table>
             <TableHead>

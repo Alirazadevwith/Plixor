@@ -57,7 +57,7 @@ async def generate_deck(
         raise HTTPException(status_code=400, detail=extracted.error or upload_message(extracted.status.value))
 
     if len(extracted.text.split()) < 20:
-        raise HTTPException(status_code=400, detail="Add at least 20 words of study material to generate flashcards.")
+        raise HTTPException(status_code=400, detail=Messages.FLASHCARD_TOO_SHORT)
 
     cards = await ai_service.generate_flashcards(extracted.text, num_cards=12)
 

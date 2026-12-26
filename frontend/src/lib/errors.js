@@ -1,62 +1,52 @@
-// Turning a failed request into something worth reading.
-//
-// The server's own messages are already written for the reader, so they are
-// shown as-is. What this adds is the cases the server never gets to answer:
-// the network was down, the request timed out, the session ended. Those used
-// to surface as "Failed to load data" or, worse, advice to check whether a
-// backend was running -- which is not a sentence a teacher should ever meet.
-
 const GENERIC = "Something went wrong. Please try again.";
+
+const fieldMessage = (issue) => {
+  const message = issue?.msg || "";
+  if (/^value error,/i.test(message)) {
+    return message.replace(/^value error,\s*/i, "");
+  }
+  const field = issue?.loc?.[issue.loc.length - 1];
+  return typeof field === "string" && field !== "body"
+    ? `Please check the ${field.replace(/_/g, " ")} and try again.`
+    : "Please check your details and try again.";
+};
 
 export function friendlyError(error, fallback = GENERIC) {
   if (!error) return fallback;
 
-  // No response at all: the request never reached the server.
   if (!error.response) {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return "You're offline. Check your internet connection.";
+    }
     if (error.code === "ECONNABORTED") {
-      return "Request timed out. Check your connection and try again.";
+      return "This is taking too long. Please try again.";
     }
-    const apiBaseUrl = error.config?.baseURL;
-    if (apiBaseUrl) {
-      try {
-        const apiOrigin = new URL(apiBaseUrl, window.location.origin).origin;
-        return `Could not reach the API server at ${apiOrigin}. Check the backend and CORS settings.`;
-      } catch {
-        return "Could not reach the API server. Check the backend URL and CORS settings.";
-      }
-    }
-    return "Could not reach the server. Check your connection and try again.";
+    return "We couldn't connect. Please try again in a moment.";
   }
 
   const { status, data } = error.response;
 
-  // The server explains itself in plain language; pass it through.
   if (typeof data?.detail === "string" && data.detail.trim()) {
-    return data.detail;
+    return data.detail === "Not Found" ? fallback : data.detail;
   }
 
   if (Array.isArray(data?.detail) && data.detail.length > 0) {
-    const first = data.detail[0];
-    if (typeof first?.msg === "string" && first.msg.trim()) {
-      return first.msg.replace(/^Value error,\s*/i, "");
-    }
+    return fieldMessage(data.detail[0]);
   }
 
   switch (status) {
     case 401:
       return "Your session has ended. Please sign in again.";
     case 403:
-      return "You do not have permission to do this.";
+      return "You don't have access to this.";
     case 404:
-      return "This item is no longer available.";
+      return "This is no longer available.";
     case 413:
-      return "File is too large.";
+      return "That file is too large.";
     case 429:
-      return "Too many requests. Please wait a moment and try again.";
+      return "Too many attempts. Please wait a moment.";
     default:
-      return status >= 500
-        ? "Something went wrong. Please try again shortly."
-        : fallback;
+      return status >= 500 ? GENERIC : fallback;
   }
 }
 

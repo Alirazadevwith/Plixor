@@ -105,7 +105,7 @@ const Analytics = () => {
       link.click();
       link.remove();
     } catch (err) {
-      setExportError(friendlyError(err, "The results could not be exported."));
+      setExportError(friendlyError(err, "We couldn't export the results. Please try again."));
     }
   };
 

@@ -42,7 +42,7 @@ const Flashcards = () => {
       queryClient.invalidateQueries({ queryKey: ["flashcard-decks"] });
     },
     onError: (error) =>
-      setUploadError(friendlyError(error, "Flashcards could not be generated.")),
+      setUploadError(friendlyError(error, "We couldn't create your flashcards. Please try again.")),
   });
 
   const deleteDeck = useMutation({
@@ -62,7 +62,7 @@ const Flashcards = () => {
       setCardFlipped(false);
     } catch (error) {
       setUploadError(
-        friendlyError(error, "This flashcard deck could not be opened.")
+        friendlyError(error, "We couldn't open this deck. Please try again.")
       );
     }
   };
@@ -212,7 +212,7 @@ const Flashcards = () => {
           <button
             type="button"
             onClick={() => setCardFlipped((flipped) => !flipped)}
-            className={`w-full min-h-[260px] p-7 rounded-[var(--radius-lg)] border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center text-center ${
+            className={`w-full min-h-[min(260px,34vh)] p-5 sm:p-7 rounded-[var(--radius-lg)] border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center text-center ${
               cardFlipped
                 ? "bg-[var(--color-primary-soft)] border-[var(--color-primary-border)]"
                 : "bg-[var(--color-surface-subtle)] border-[var(--color-border-strong)] hover:border-[var(--color-primary)]"

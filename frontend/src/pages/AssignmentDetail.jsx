@@ -80,7 +80,7 @@ const downloadFile = async (url, fallbackName, onError) => {
     link.click();
     URL.revokeObjectURL(objectUrl);
   } catch (err) {
-    onError(friendlyError(err, "That file could not be downloaded."));
+    onError(friendlyError(err, "We couldn't download the file. Please try again."));
   }
 };
 
@@ -174,7 +174,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       refetchAssignment();
     },
     onError: (err) =>
-      setError(friendlyError(err, "This assignment could not be published.")),
+      setError(friendlyError(err, "We couldn't publish the assignment. Please try again.")),
   });
 
   const closeMutation = useMutation({
@@ -189,7 +189,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       });
     },
     onError: (err) =>
-      setError(friendlyError(err, "This assignment could not be closed.")),
+      setError(friendlyError(err, "We couldn't close the assignment. Please try again.")),
   });
 
   const scheduleMutation = useMutation({
@@ -220,7 +220,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
     },
     onError: (err) =>
-      setError(friendlyError(err, "The deadline could not be updated.")),
+      setError(friendlyError(err, "We couldn't update the deadline. Please try again.")),
   });
 
   const rubricMutation = useMutation({
@@ -237,7 +237,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       refetchAssignment();
     },
     onError: (err) =>
-      setError(friendlyError(err, "The rubric could not be saved.")),
+      setError(friendlyError(err, "We couldn't save the rubric. Please try again.")),
   });
 
   const generateMutation = useMutation({
@@ -250,7 +250,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       refetchAssignment();
     },
     onError: (err) =>
-      setError(friendlyError(err, "A rubric could not be generated.")),
+      setError(friendlyError(err, "We couldn't create the rubric. Please try again.")),
   });
 
   const regradeAllMutation = useMutation({
@@ -266,7 +266,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       });
     },
     onError: (err) =>
-      setError(friendlyError(err, "Re-grading could not be started.")),
+      setError(friendlyError(err, "We couldn't start re-grading. Please try again.")),
   });
 
   const regradeOneMutation = useMutation({
@@ -280,7 +280,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       });
     },
     onError: (err) =>
-      setError(friendlyError(err, "That submission could not be re-graded.")),
+      setError(friendlyError(err, "We couldn't re-grade this submission. Please try again.")),
   });
 
   const overrideMutation = useMutation({
@@ -302,7 +302,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       });
     },
     onError: (err) =>
-      setError(friendlyError(err, "The score could not be changed.")),
+      setError(friendlyError(err, "We couldn't change the score. Please try again.")),
   });
 
   const addCriterion = () =>
@@ -613,7 +613,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
           <ErrorNotice
             message={friendlyError(
               roster.error,
-              "The class list could not be loaded."
+              "We couldn't load the class list. Please try again."
             )}
             onRetry={() => roster.refetch()}
           />
@@ -697,7 +697,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
                               setError(
                                 friendlyError(
                                   err,
-                                  "That document could not be downloaded."
+                                  "We couldn't download the document. Please try again."
                                 )
                               );
                             }
@@ -828,7 +828,7 @@ const StudentView = ({ assignment }) => {
       queryClient.invalidateQueries({ queryKey: ["my-submissions"] });
     },
     onError: (err) =>
-      setError(friendlyError(err, "This could not be turned in.")),
+      setError(friendlyError(err, "We couldn't turn in your work. Please try again.")),
   });
 
   const current = submission.data;
@@ -1007,7 +1007,7 @@ const StudentView = ({ assignment }) => {
 
       {current?.status === "grading_failed" && (
         <ErrorNotice
-          message="Submitted, but auto-grading didn't finish. Your teacher will review it."
+          message="Submitted. Your teacher will review your mark."
           compact
         />
       )}
@@ -1075,7 +1075,7 @@ const AssignmentDetail = () => {
         <ErrorNotice
           message={friendlyError(
             assignment.error,
-            "This assignment could not be loaded."
+            "We couldn't load this assignment. Please try again."
           )}
           onRetry={() => assignment.refetch()}
         />

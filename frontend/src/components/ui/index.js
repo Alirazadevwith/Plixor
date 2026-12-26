@@ -30,3 +30,5 @@ export {
   ListState,
   ErrorState,
 } from "./States";
+export { StatCard } from "./StatCard";
+export { IconTile } from "./IconTile";

@@ -104,7 +104,7 @@ const Sections = () => {
       setNewSection({ name: "", department: "", semester: "" });
     },
     onError: (err) =>
-      setSectionError(friendlyError(err, "This section could not be created.")),
+      setSectionError(friendlyError(err, "We couldn't create the section. Please try again.")),
   });
 
   const updateSectionField = (name, value) => {
@@ -177,7 +177,7 @@ const Sections = () => {
       setShowAddStudent(false);
     },
     onError: (error) => {
-      const msg = friendlyError(error, "This student could not be added.");
+      const msg = friendlyError(error, "We couldn't add this student. Please try again.");
       if (/email/i.test(msg)) {
         setStudentFieldErrors({ email: msg });
         focusFirstInvalid({ email: msg }, studentRefs);
@@ -227,7 +227,7 @@ const Sections = () => {
       return res.data;
     },
     onError: (error) => {
-      setImportStatus(friendlyError(error, "The CSV could not be imported."));
+      setImportStatus(friendlyError(error, "We couldn't import the file. Please try again."));
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({

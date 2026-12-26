@@ -134,7 +134,7 @@ const ExamBuilder = ({ exam }) => {
       queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
     },
     onError: (err) =>
-      setQuestionActionError(friendlyError(err, "Question could not be deleted.")),
+      setQuestionActionError(friendlyError(err, "We couldn't delete the question. Please try again.")),
   });
 
   const generateAiQuestionsMutation = useMutation({
@@ -149,7 +149,7 @@ const ExamBuilder = ({ exam }) => {
       setShowAiGenerate(false);
     },
     onError: (err) =>
-      setAiError(friendlyError(err, "Questions could not be generated.")),
+      setAiError(friendlyError(err, "We couldn't create the questions. Please try again.")),
   });
 
   const generateRubricMutation = useMutation({
@@ -164,7 +164,7 @@ const ExamBuilder = ({ exam }) => {
       queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
     },
     onError: (err) =>
-      setQuestionActionError(friendlyError(err, "Rubric could not be generated.")),
+      setQuestionActionError(friendlyError(err, "We couldn't create the rubric. Please try again.")),
   });
 
   const handleManualAdd = (e) => {
@@ -215,7 +215,7 @@ const ExamBuilder = ({ exam }) => {
       },
       {
         onError: (err) =>
-          setManualError(friendlyError(err, "Question could not be added.")),
+          setManualError(friendlyError(err, "We couldn't add the question. Please try again.")),
       }
     );
   };

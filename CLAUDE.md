@@ -163,9 +163,11 @@ tradeoff for the current scale (see `docs/superpowers/specs/2026-11-16-plixor-cl
 
 ### AI provider selection is config, not code
 
-`services/llm_provider.py` picks Gemini or Groq based on which API key is
-non-empty in `.env` (`GEMINI_API_KEY` / `GROQ_API_KEY`); if both are set,
-Gemini wins unless `AI_PROVIDER` forces one. Model ids are `Settings` fields
+`services/llm_provider.py` uses Groq first and Gemini as the backup (`AI_PROVIDER`
+swaps them), rotating across every key in `GROQ_API_KEY(S)` / `GEMINI_API_KEY(S)`
+when one is limited or rejected. `services/grading_queue.py` grades
+`GRADING_CONCURRENCY` submissions at a time and reloads `submitted` rows at startup.
+Model ids are `Settings` fields
 (`core/config.py`), not hardcoded, because providers rename/retire models.
 Grading is never given a weaker model than generation — this was previously
 inverted and is load-bearing: grading decides a student's actual marks. With

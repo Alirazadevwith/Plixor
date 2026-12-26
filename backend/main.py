@@ -21,10 +21,16 @@ async def lifespan(app: FastAPI):
     silently skip every change after the first deploy."""
     from services.llm_provider import describe_configuration
     from services.exam_lifecycle import exam_lifecycle_worker
+    from services.grading_queue import grading_queue
 
     # Say which provider is live. Without this, a deployment with no key looks
     # healthy until the first student submits and grading quietly does nothing.
     print(describe_configuration(), flush=True)
+    try:
+        waiting = await grading_queue.recover()
+        print(f"Grading queue: {waiting} submission(s) waiting", flush=True)
+    except Exception:
+        logging.getLogger(__name__).exception("Could not reload the grading queue")
     lifecycle_task = asyncio.create_task(exam_lifecycle_worker())
     try:
         yield
@@ -34,6 +40,7 @@ async def lifespan(app: FastAPI):
             await lifecycle_task
         except asyncio.CancelledError:
             pass
+        await grading_queue.stop()
         await engine.dispose()
 
 
