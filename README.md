@@ -314,6 +314,21 @@ python -m scripts.bootstrap_migrations && python -m uvicorn main:app --host 0.0.
 - Refresh `/login` on the frontend
 
 ---
+## Demo data
+
+Fill a database with sample sections, students, exams, assignments and results:
+
+```bash
+cd backend
+python -m scripts.seed_demo
+python -m scripts.seed_demo --remove
+```
+
+It asks for one password for the demo accounts, then you can sign in as
+`demo.teacher@example.com` or `demo.student@example.com`. It uses
+`DATABASE_URL`, needs no AI key, and does nothing if the demo data is already
+there. `--remove` deletes only the demo accounts and what belongs to them.
+
 ## License
 
 This project is proprietary. All rights reserved.
