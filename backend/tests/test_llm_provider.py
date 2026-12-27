@@ -35,6 +35,14 @@ def test_placeholder_key_counts_as_unset():
     assert resolve_provider(**keys(groq="REPLACE_ME")) is None
 
 
+def test_malformed_groq_key_counts_as_unset():
+    assert resolve_provider(**keys(groq="grok_invalid")) is None
+
+
+def test_malformed_gemini_key_counts_as_unset():
+    assert resolve_provider(**keys(gemini="AQ_invalid")) is None
+
+
 def test_a_filled_key_wins_over_a_placeholder_of_higher_precedence():
     assert resolve_provider(**keys(groq="gsk_real", gemini="REPLACE_ME")) == Provider.groq
 
@@ -156,6 +164,18 @@ def test_auth_failure_is_explained_without_naming_the_key(caplog):
     assert "GEMINI_API_KEY" not in message
     assert "401" not in message
     assert "GEMINI_API_KEY" in caplog.text
+
+
+def test_generation_model_failure_is_explained_as_generation_misconfigured():
+    from services.llm_provider import explain_provider_error
+
+    message = explain_provider_error(
+        Exception("model_not_found"), Provider.gemini, Purpose.generation
+    )
+
+    assert message == (
+        "AI question generation is misconfigured. Contact your administrator."
+    )
 
 
 def test_rate_limiting_tells_the_user_to_wait():

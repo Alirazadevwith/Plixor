@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import select
 
 from core.config import settings
+from core.security import create_access_token
 from models.models import EmailCode, User
 from services import email_service
 
@@ -89,6 +90,28 @@ async def test_failed_delivery_does_not_create_the_account(client, db, outbox, m
     assert res.status_code == 503
     await db.rollback()
     assert await db.scalar(select(User).where(User.email == "new@example.com")) is None
+
+
+async def test_change_password_updates_login_credentials(client, make_user):
+    user = await make_user(email="ali@example.com", password="old-password")
+    headers = {"Authorization": f"Bearer {create_access_token({'sub': str(user.id)})}"}
+
+    res = await client.put(
+        "/api/auth/me",
+        headers=headers,
+        json={"current_password": "old-password", "password": "new-password"},
+    )
+    assert res.status_code == 200
+    assert (await login(client, "new-password", "ali@example.com")).status_code == 200
+
+
+async def test_login_email_is_case_insensitive(client, make_user):
+    await make_user(email="ali@example.com", password="password123")
+    res = await client.post(
+        "/api/auth/login",
+        json={"email": "ALI@EXAMPLE.COM", "password": "password123"},
+    )
+    assert res.status_code == 200
 
 
 async def test_forgot_password_changes_the_password_once(client, db, outbox, make_user):

@@ -1,6 +1,11 @@
 from models.enums import ExtractionStatus
-from models.models import AnswerAttachment, StudentAnswer
-from services.answer_resolution import resolve_effective_answer
+import uuid
+
+from models.models import AnswerAttachment, AssignmentSubmission, StudentAnswer
+from services.answer_resolution import (
+    resolve_assignment_answer,
+    resolve_effective_answer,
+)
 
 
 def answer(text=None, extracted=None, status=ExtractionStatus.ok) -> StudentAnswer:
@@ -64,3 +69,30 @@ def test_no_answer_is_empty_string():
 
 def test_blank_typed_text_is_not_padded_into_the_result():
     assert resolve_effective_answer(answer(text="   ", extracted="essay")) == "essay"
+
+
+def test_assignment_documents_are_combined_for_grading():
+    submission = AssignmentSubmission(
+        assignment_id=uuid.uuid4(),
+        student_id=uuid.uuid4(),
+        attachments=[
+            AnswerAttachment(
+                filename="first.txt",
+                content_type="text/plain",
+                size_bytes=1,
+                content=b"x",
+                extracted_text="first answer",
+                extraction_status=ExtractionStatus.ok,
+            ),
+            AnswerAttachment(
+                filename="second.txt",
+                content_type="text/plain",
+                size_bytes=1,
+                content=b"x",
+                extracted_text="second answer",
+                extraction_status=ExtractionStatus.low_quality,
+            ),
+        ],
+    )
+
+    assert resolve_assignment_answer(submission) == "first answer\n\nsecond answer"

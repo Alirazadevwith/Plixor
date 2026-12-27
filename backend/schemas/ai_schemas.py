@@ -61,7 +61,7 @@ class AIEvaluationCriterionScore(BaseModel):
     criterion_id: str = Field(description="The UUID string of the rubric criterion being evaluated.")
     score: float = Field(description="Marks awarded to the student for this criterion.")
     feedback: str = Field(
-        description="Keep the criterion-level summary, then add line-by-line mistakes. For each issue cite 'Line X' or 'Section', quote a short relevant fragment, explain lost marks, and give a concrete correction."
+        description="Write exactly three paragraphs in this order, with these labels: 'What went well:', 'Why marks were deducted:', and 'How to improve:'. Explain strengths, missing or incorrect points, and a concrete correction. Include line or section references when possible; explicitly say when no marks were deducted."
     )
     similarity_score: float = Field(
         description="Semantic similarity score between student answer and keywords/rubric."
@@ -89,6 +89,7 @@ class QuestionGenerationConfig(BaseModel):
     bloom_level: BloomLevel
     num_questions: int = Field(gt=0, le=10)
     marks: float = Field(gt=0)
+    question_type: QuestionType = QuestionType.mcq
 
 
 class RubricGenerationConfig(BaseModel):

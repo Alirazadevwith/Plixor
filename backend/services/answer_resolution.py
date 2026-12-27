@@ -41,8 +41,11 @@ def resolve_assignment_answer(submission: Optional[AssignmentSubmission]) -> str
     if submission is None:
         return ""
 
-    attachment = submission.attachment
-    if attachment is None or attachment.extraction_status not in GRADEABLE_STATUSES:
-        return ""
-
-    return (attachment.extracted_text or "").strip()
+    parts = []
+    for attachment in submission.attachments:
+        if attachment.extraction_status not in GRADEABLE_STATUSES:
+            continue
+        text = (attachment.extracted_text or "").strip()
+        if text:
+            parts.append(text)
+    return "\n\n".join(parts)

@@ -6,19 +6,18 @@ import {
   ChartNoAxesCombined,
   Check,
   CircleCheck,
+  ChevronLeft,
+  ChevronRight,
   Download,
+  EllipsisVertical,
   FilePlus,
   GraduationCap,
   Layers3,
-  ListChecks,
   PenLine,
+  RotateCcw,
   ShieldCheck,
 } from "lucide-react";
-import { useTheme } from "../hooks/useTheme";
 import { Badge, BrandLogo, Button, Card, Navbar } from "../components/ui";
-
-const HEADLINE_LINE_1 = "Clear criteria.";
-const HEADLINE_LINE_2 = "Feedback students can use.";
 
 const NAV_ITEMS = [
   { id: "product", label: "Product" },
@@ -29,7 +28,6 @@ const NAV_ITEMS = [
 
 const CAPABILITIES = [
   {
-    Icon: ListChecks,
     title: "Rubric-based evaluation",
     description:
       "Subjective answers receive criterion-wise scoring, partial marks, and feedback tied directly to your rubric.",
@@ -66,26 +64,74 @@ const CAPABILITIES = [
   },
 ];
 
+const LANDING_FLASHCARDS = [
+  {
+    id: "fc-1",
+    deck: "Lecture 9 · Attention & Transformers",
+    prompt:
+      "Why does scaled dot-product attention divide QKᵀ by √dk before passing scores into softmax?",
+    answer:
+      "As key dimension dk grows, the variance of Q·Kᵀ scales linearly with dk. Dividing by √dk restores unit variance so softmax avoids flat saturated tails where gradients vanish.",
+  },
+  {
+    id: "fc-2",
+    deck: "QUIZ 3 · Model Evaluation",
+    prompt:
+      "Why is standard accuracy misleading when a dataset has 2% positive and 98% negative labels?",
+    answer:
+      "A dummy classifier predicting every sample as negative achieves 98% accuracy while catching zero positives. PR-AUC and positive-class F1 evaluate minority detection honestly.",
+  },
+  {
+    id: "fc-3",
+    deck: "Slide 7 · Motivation & Self-Efficacy",
+    prompt:
+      "How do formative rubric comments influence student self-efficacy compared to raw numeric marks?",
+    answer:
+      "Specific, actionable comments show students exactly which steps are within reach next attempt, strengthening perceived competence and guiding targeted revision.",
+  },
+];
+
+const HERO_COMPARISON_ROWS = [
+  {
+    criterion: "Semantic retrieval & chunking",
+    note: "Explains embedding similarity and top-k context clearly",
+    score: "3.5 / 3.5",
+    tone: "text-[var(--color-primary)]",
+  },
+  {
+    criterion: "Context grounding",
+    note: "Constrains generation strictly to retrieved passages",
+    score: "3.0 / 3.5",
+    tone: "text-[var(--color-text)]",
+  },
+  {
+    criterion: "Evaluation metrics",
+    note: "Add faithfulness and retrieval recall@k checks",
+    score: "1.5 / 3.0",
+    tone: "text-[var(--color-warning)]",
+  },
+];
+
 const WORKFLOW_STEPS = [
   {
-    step: "01",
-    title: "Create assessment",
-    description: "Set up questions, attach files, and define clear rubric criteria.",
+    num: "01.",
+    title: "Author rubrics once, reuse across sections",
+    desc: "Combine subjective prompts and multiple-choice items with weighted criteria, reference solutions, and scheduled exam windows.",
   },
   {
-    step: "02",
-    title: "Students attempt",
-    description: "Learners join scheduled sessions and submit typed or uploaded work.",
+    num: "02.",
+    title: "Pinpoint exact gaps in every written response",
+    desc: "Replace bare numeric scores with structured diagnosis separating what earned credit, what went missing, and why marks changed.",
   },
   {
-    step: "03",
-    title: "AI evaluates",
-    description: "Written answers are scored against criteria while MCQs grade instantly.",
+    num: "03.",
+    title: "Keep final grading authority with educators",
+    desc: "Review tab-visibility flags, adjust any criterion score inline before release, and keep a clean audit trail for each section.",
   },
   {
-    step: "04",
-    title: "Review & publish",
-    description: "Educators inspect, override where needed, and return actionable feedback.",
+    num: "04.",
+    title: "Turn returned scripts into focused revision",
+    desc: "Students compare responses against model answers, resubmit revised assignments, and drill weak topics with flashcards.",
   },
 ];
 
@@ -119,228 +165,96 @@ const STUDENT_POINTS = [
   },
 ];
 
-const TypingHeadline = () => {
-  const fullLength = HEADLINE_LINE_1.length + HEADLINE_LINE_2.length;
-  const reducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-  const [count, setCount] = useState(() => (reducedMotion ? fullLength : 0));
-  const [phase, setPhase] = useState("typing");
-
-  useEffect(() => {
-    if (reducedMotion) return;
-
-    let delay = 85;
-    if (phase === "typing") {
-      if (count >= fullLength) {
-        delay = 2800;
-        const timer = window.setTimeout(() => setPhase("deleting"), delay);
-        return () => window.clearTimeout(timer);
-      }
-      delay = count === HEADLINE_LINE_1.length ? 380 : 85;
-      const timer = window.setTimeout(
-        () => setCount((prev) => Math.min(prev + 1, fullLength)),
-        delay
-      );
-      return () => window.clearTimeout(timer);
-    }
-
-    if (phase === "deleting") {
-      if (count <= 0) {
-        const timer = window.setTimeout(() => setPhase("typing"), 650);
-        return () => window.clearTimeout(timer);
-      }
-      delay = 46;
-      const timer = window.setTimeout(
-        () => setCount((prev) => Math.max(prev - 1, 0)),
-        delay
-      );
-      return () => window.clearTimeout(timer);
-    }
-  }, [count, phase, fullLength, reducedMotion]);
-
-  const typedLine1 = HEADLINE_LINE_1.slice(0, Math.min(count, HEADLINE_LINE_1.length));
-  const showBreak = count >= HEADLINE_LINE_1.length;
-  const typedLine2 =
-    count > HEADLINE_LINE_1.length
-      ? HEADLINE_LINE_2.slice(0, count - HEADLINE_LINE_1.length)
-      : "";
-
-  return (
-    <h1
-      aria-label={`${HEADLINE_LINE_1} ${HEADLINE_LINE_2}`}
-      className="grid text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.1] text-[var(--color-text)] m-0"
-      style={{ fontFamily: "var(--font-display)" }}
-    >
-      <span aria-hidden="true" className="col-start-1 row-start-1 invisible select-none">
-        {HEADLINE_LINE_1}
-        <br />
-        {HEADLINE_LINE_2}
-        <span className="inline-block w-[6px]" />
-      </span>
-      <span aria-hidden="true" className="col-start-1 row-start-1">
-        {typedLine1}
-        {showBreak && <br />}
-        {typedLine2}
-        <span className="typing-cursor" />
-      </span>
-    </h1>
-  );
-};
-
-const HeroShowcase3D = () => {
-  const stageRef = useRef(null);
-
-  const handleMouseMove = (event) => {
-    const el = stageRef.current;
-    if (!el) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const rect = el.getBoundingClientRect();
-    const px = (event.clientX - rect.left) / rect.width;
-    const py = (event.clientY - rect.top) / rect.height;
-    const tiltY = (px - 0.5) * 14;
-    const tiltX = (0.5 - py) * 12;
-    el.style.setProperty("--tilt-x", `${tiltX.toFixed(2)}deg`);
-    el.style.setProperty("--tilt-y", `${tiltY.toFixed(2)}deg`);
-    el.style.setProperty("--glare-x", `${(px * 100).toFixed(1)}%`);
-    el.style.setProperty("--glare-y", `${(py * 100).toFixed(1)}%`);
-    el.style.setProperty("--glare-opacity", "1");
-  };
-
-  const handleMouseLeave = () => {
-    const el = stageRef.current;
-    if (!el) return;
-    el.style.setProperty("--tilt-x", "0deg");
-    el.style.setProperty("--tilt-y", "0deg");
-    el.style.setProperty("--glare-opacity", "0");
-  };
+const HeroAssessmentPreview = () => {
+  const [gradingMode, setGradingMode] = useState("plixor");
 
   return (
     <div
-      ref={stageRef}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
-      className="hero-3d-stage relative animate-scale-fade-in delay-150 py-2"
+      id="hero-result"
+      className="w-full overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-lg)]"
     >
-      <div
-        aria-hidden="true"
-        className="hero-3d-aura pointer-events-none absolute -inset-4 rounded-[28px] blur-2xl"
-      />
-      <div className="hero-3d-tilt-wrap">
-        <div className="hero-3d-float">
-          <div className="hero-3d-frame p-4 sm:p-6 rounded-[var(--radius-xl)]">
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 overflow-hidden rounded-[var(--radius-xl)] z-20"
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3.5 sm:px-6">
+        <div className="inline-flex items-center rounded-lg bg-[var(--color-surface-subtle)] p-1">
+          {[
+            { id: "traditional", label: "Traditional grading" },
+            { id: "plixor", label: "With Plixor" },
+          ].map((mode) => (
+            <button
+              key={mode.id}
+              type="button"
+              onClick={() => setGradingMode(mode.id)}
+              aria-pressed={gradingMode === mode.id}
+              className={`rounded-md px-3 py-2 text-xs font-semibold transition-colors ${
+                gradingMode === mode.id
+                  ? "bg-[var(--color-primary)] text-[var(--color-primary-text)] shadow-sm"
+                : "text-[var(--color-text-secondary)] hover:text-[var(--color-text)]"
+              }`}
             >
-              <div className="hero-3d-glare absolute inset-0" />
-              <div className="hero-3d-sheen absolute inset-y-0 left-0 w-2/5" />
-            </div>
+              {mode.label}
+            </button>
+          ))}
+        </div>
+        <span className="text-xs font-medium text-[var(--color-text-muted)]">
+          Applied AI 401 · Midterm Q2
+        </span>
+      </div>
 
-            <div className="relative z-10 flex flex-col gap-4 w-full [transform-style:preserve-3d]">
-              <Card padding="lg" className="hero-3d-card-top w-full space-y-5">
-                <div className="flex items-start justify-between gap-4 pb-5 border-b border-[var(--color-border)]">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)]">
-                      Biology · Cell transport
-                    </div>
-                    <h2
-                      className="text-lg font-bold text-[var(--color-text)] mt-2 mb-0 leading-snug"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      Explain how osmosis moves water across a cell membrane.
-                    </h2>
-                  </div>
-                  <div className="text-right shrink-0 pl-4 border-l border-[var(--color-border)]">
-                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                      Question 03
-                    </div>
-                    <div className="text-sm font-bold text-[var(--color-text)] tabular-nums mt-0.5">
-                      8 pts
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2.5">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                      Student answer
-                    </span>
-                    <Badge tone="neutral">Submitted response</Badge>
-                  </div>
-                  <p className="text-sm text-[var(--color-text)] leading-7 m-0">
-                    “Water moves through the cell membrane{" "}
-                    <span className="px-1.5 py-0.5 rounded-[var(--radius-xs)] bg-[var(--color-primary-soft)] border-b-2 border-[var(--color-primary)]">
-                      toward the side with more dissolved particles
-                    </span>
-                    , helping balance the concentration on both sides.”
-                  </p>
-                </div>
-
-                <div className="pt-4 border-t border-[var(--color-border)] flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
-                    <PenLine size={15} />
-                  </div>
-                  <div>
-                    <div className="text-xs font-semibold text-[var(--color-primary)]">
-                      Educator note
-                    </div>
-                    <p className="text-sm text-[var(--color-text-secondary)] mt-0.5 mb-0">
-                      Encourage referencing the concentration gradient explicitly.
-                    </p>
-                  </div>
-                </div>
-              </Card>
-
-              <Card
-                padding="md"
-                className="hero-3d-card-bottom w-full shadow-[var(--shadow-md)]"
-              >
-                <div className="flex items-end justify-between gap-3 pb-3.5 border-b border-[var(--color-border)]">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-                      Rubric score
-                    </div>
-                    <div
-                      className="text-3xl font-extrabold text-[var(--color-text)] tabular-nums mt-1"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      6.5{" "}
-                      <span className="text-sm font-medium text-[var(--color-text-muted)]">
-                        / 8
-                      </span>
-                    </div>
-                  </div>
-                  <Badge tone="warning">Partial credit</Badge>
-                </div>
-
-                <div className="divide-y divide-[var(--color-border)] mt-1">
-                  {[
-                    { name: "Water movement", score: "2 / 2", tone: "text-[var(--color-success)]" },
-                    { name: "Membrane role", score: "2 / 2", tone: "text-[var(--color-success)]" },
-                    { name: "Concentration gradient", score: "1.5 / 2", tone: "text-[var(--color-primary)]" },
-                  ].map((row) => (
-                    <div
-                      key={row.name}
-                      className="py-2.5 flex items-center justify-between gap-3 text-sm"
-                    >
-                      <span className="text-[var(--color-text-secondary)]">{row.name}</span>
-                      <span className={`font-semibold tabular-nums ${row.tone}`}>
-                        {row.score}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-3 mt-1 border-t border-[var(--color-border)] flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
-                  <CircleCheck size={14} className="text-[var(--color-primary)]" />
-                  AI-assisted · Ready for educator review
-                </div>
-              </Card>
-            </div>
+      <div className="p-4 sm:p-6 lg:px-9 lg:py-7">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs text-[var(--color-text-muted)] m-0">
+              {gradingMode === "plixor"
+                ? "Evaluated against 3 published criteria"
+                : "Final score recorded"}
+            </p>
+            <h2 className="text-base sm:text-lg font-bold text-[var(--color-text)] mt-2 mb-0">
+              RAG architecture & hallucination control
+            </h2>
+          </div>
+          <div className="text-right">
+            <p className="text-3xl font-bold tabular-nums text-[var(--color-primary)] leading-none m-0">
+              8<span className="text-base text-[var(--color-text-muted)]"> / 10</span>
+            </p>
           </div>
         </div>
+
+        <div
+          aria-label="Score breakdown: 8 out of 10"
+          className="mt-5 flex h-1.5 overflow-hidden rounded-full bg-[var(--color-surface-subtle)]"
+        >
+          <span className="w-[35%] bg-[var(--color-primary)]" />
+          <span className="w-[30%] bg-[color-mix(in_srgb,var(--color-primary)_68%,white)]" />
+          <span className="w-[15%] bg-[var(--color-warning)]" />
+        </div>
+
+        {gradingMode === "plixor" ? (
+          <div className="mt-2 divide-y divide-[var(--color-border)]">
+            {HERO_COMPARISON_ROWS.map((row) => (
+              <div
+                key={row.criterion}
+                className="grid gap-1.5 py-3.5 text-[13px] sm:grid-cols-[minmax(150px,0.9fr)_minmax(0,1.4fr)_auto] sm:items-center sm:gap-4"
+              >
+                <span className="font-semibold text-[var(--color-text)]">
+                  {row.criterion}
+                </span>
+                <span className="text-[var(--color-text-secondary)]">{row.note}</span>
+                <span className={`font-bold tabular-nums sm:text-right ${row.tone}`}>
+                  {row.score}
+                </span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="mt-5 rounded-lg border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-subtle)] px-4 py-5 sm:px-5">
+            <p className="text-sm font-semibold text-[var(--color-text)] m-0">
+              One final mark, without the diagnostic detail.
+            </p>
+            <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] mt-1.5 mb-0">
+              Students see their score, but not which rubric criteria earned
+              credit or what to improve next.
+            </p>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -388,10 +302,14 @@ const Reveal = ({ children, delay = 0, className = "" }) => {
 };
 
 export default function Landing() {
-  const { isNavbarDark } = useTheme();
+  const [cardIdx, setCardIdx] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [cardStatus, setCardStatus] = useState({ "fc-1": "mastered" });
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState(NAV_ITEMS[0].id);
   const [indicator, setIndicator] = useState({ left: 0, width: 0, ready: false });
   const navRef = useRef(null);
+  const mobileMenuRef = useRef(null);
   const linkRefs = useRef({});
   const clickLockRef = useRef({ id: null, until: 0 });
 
@@ -415,6 +333,26 @@ export default function Landing() {
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, [activeSection]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const closeOnOutsideClick = (event) => {
+      if (!mobileMenuRef.current?.contains(event.target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setMobileMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     let rafId = null;
@@ -462,6 +400,15 @@ export default function Landing() {
 
   const handleNavClick = (event, id) => {
     event.preventDefault();
+    setMobileMenuOpen(false);
+    if (id === "get-started") {
+      const section = document.getElementById(id);
+      if (!section) return;
+      section.scrollIntoView({ behavior: "smooth", block: "start" });
+      window.history.replaceState(null, "", `#${id}`);
+      return;
+    }
+
     if (id === "top") {
       clickLockRef.current = { id: NAV_ITEMS[0].id, until: Date.now() + 700 };
       setActiveSection(NAV_ITEMS[0].id);
@@ -478,9 +425,35 @@ export default function Landing() {
     window.history.replaceState(null, "", `#${id}`);
   };
 
+  const currentCard = LANDING_FLASHCARDS[cardIdx];
+  const masteredCount = LANDING_FLASHCARDS.filter(
+    (card) => cardStatus[card.id] === "mastered"
+  ).length;
+  const masteryPct = Math.round(
+    (masteredCount / LANDING_FLASHCARDS.length) * 100
+  );
+
+  const handleSelectCard = (nextIndex) => {
+    setFlipped(false);
+    setCardIdx(
+      (nextIndex + LANDING_FLASHCARDS.length) % LANDING_FLASHCARDS.length
+    );
+  };
+
+  const handleRateCard = (status) => {
+    setCardStatus((previous) => ({ ...previous, [currentCard.id]: status }));
+    if (cardIdx < LANDING_FLASHCARDS.length - 1) {
+      setFlipped(false);
+      setCardIdx((index) => index + 1);
+    }
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-transparent text-[var(--color-text)]">
       <Navbar
+        background="var(--color-bg)"
+        foreground="var(--color-text)"
+        borderColor="var(--color-border)"
         left={
           <a
             href="#top"
@@ -488,7 +461,7 @@ export default function Landing() {
             aria-label="PLIXOR home"
             className="flex items-center shrink-0 transition-opacity hover:opacity-85"
           >
-            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-navbar-text)" }} />
+            <BrandLogo size="md" />
           </a>
         }
         center={
@@ -497,12 +470,8 @@ export default function Landing() {
             aria-label="Main navigation"
             className="relative inline-flex items-center p-1 rounded-[var(--radius-full)] border"
             style={{
-              borderColor: isNavbarDark
-                ? "color-mix(in srgb, var(--color-navbar-text) 16%, transparent)"
-                : "var(--color-navbar-border)",
-              background: isNavbarDark
-                ? "color-mix(in srgb, var(--color-navbar-text) 7%, transparent)"
-                : "var(--color-surface-subtle)",
+              borderColor: "var(--color-border)",
+              background: "var(--color-surface-subtle)",
             }}
           >
             <span
@@ -512,12 +481,8 @@ export default function Landing() {
                 transform: `translateX(${indicator.left}px)`,
                 width: `${indicator.width}px`,
                 opacity: indicator.ready ? 1 : 0,
-                background: isNavbarDark
-                  ? "color-mix(in srgb, var(--color-navbar-text) 18%, transparent)"
-                  : "var(--color-card)",
-                borderColor: isNavbarDark
-                  ? "color-mix(in srgb, var(--color-navbar-text) 24%, transparent)"
-                  : "var(--color-border)",
+                background: "var(--color-card)",
+                borderColor: "var(--color-border)",
                 boxShadow: "var(--shadow-xs)",
               }}
             />
@@ -535,10 +500,8 @@ export default function Landing() {
                   className="relative z-10 px-4 py-1.5 rounded-[var(--radius-full)] text-sm font-medium whitespace-nowrap transition-colors duration-200"
                   style={{
                     color: isActive
-                      ? isNavbarDark
-                        ? "var(--color-navbar-text)"
-                        : "var(--color-primary)"
-                      : "var(--color-navbar-muted)",
+                      ? "var(--color-primary)"
+                      : "var(--color-text-muted)",
                     fontWeight: isActive ? 600 : 500,
                   }}
                 >
@@ -551,13 +514,55 @@ export default function Landing() {
         right={
           <div className="flex items-center gap-2">
             <Link to="/login" className="hidden sm:inline-flex">
-              <Button variant="navbar" size="sm">
+              <Button variant="secondary" size="sm">
                 Sign in
               </Button>
             </Link>
-            <Link to="/login?mode=register">
-              <Button size="sm">Get started</Button>
-            </Link>
+            <a
+              href="#get-started"
+              onClick={(event) => handleNavClick(event, "get-started")}
+              className="btn-fx btn-fx-primary hidden h-8 shrink-0 cursor-pointer select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--radius-sm)] border border-transparent bg-[var(--color-primary)] px-3 text-xs font-semibold text-[var(--color-primary-text)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-primary-hover)] md:inline-flex"
+            >
+              Get started
+            </a>
+            <div ref={mobileMenuRef} className="relative md:hidden">
+              <button
+                type="button"
+                aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-landing-navigation"
+                onClick={() => setMobileMenuOpen((open) => !open)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+              >
+                <EllipsisVertical size={20} />
+              </button>
+              {mobileMenuOpen && (
+                <nav
+                  id="mobile-landing-navigation"
+                  aria-label="Mobile navigation"
+                  className="absolute right-0 top-full z-50 mt-2 w-[min(17rem,calc(100vw-1.5rem))] rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] p-2 shadow-[var(--shadow-lg)]"
+                >
+                  {NAV_ITEMS.map((item) => (
+                    <a
+                      key={item.id}
+                      href={`#${item.id}`}
+                      aria-current={activeSection === item.id ? "location" : undefined}
+                      onClick={(event) => handleNavClick(event, item.id)}
+                      className="block rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]"
+                    >
+                      {item.label}
+                    </a>
+                  ))}
+                  <a
+                    href="#get-started"
+                    onClick={(event) => handleNavClick(event, "get-started")}
+                    className="mt-1 block rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-semibold text-[var(--color-primary)] transition-colors hover:bg-[var(--color-primary-soft)]"
+                  >
+                    Get started
+                  </a>
+                </nav>
+              )}
+            </div>
           </div>
         }
       />
@@ -566,133 +571,146 @@ export default function Landing() {
         <section
           id="product"
           aria-label="PLIXOR overview"
-          className="section-anchor border-b border-[var(--color-border)]"
+          className="section-anchor relative overflow-hidden border-b border-[var(--color-border)] bg-[var(--color-bg)]"
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 pt-10 pb-14 lg:pt-14 lg:pb-16 grid gap-10 lg:gap-16 lg:grid-cols-[0.88fr_1.12fr] items-start">
-            <div className="max-w-xl lg:pt-14 xl:pt-16">
-              <TypingHeadline />
-              <p className="animate-rise-in delay-150 text-base sm:text-lg text-[var(--color-text-secondary)] leading-relaxed mt-6 mb-0 max-w-lg">
-                PLIXOR pairs rubric-guided AI grading with criterion-level marks and thoughtful feedback—while educators keep full control over every final score.
+          <div
+            aria-hidden="true"
+            className="hero-grid-bg pointer-events-none absolute inset-0"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-[190px] h-[380px] w-[min(920px,100vw)] -translate-x-1/2 rounded-full bg-[radial-gradient(ellipse_at_center,color-mix(in_srgb,var(--color-primary)_12%,transparent)_0%,transparent_70%)]"
+          />
+
+          <div className="relative mx-auto max-w-[1200px] px-5 pb-12 pt-14 sm:px-[28.8px] sm:pb-16 sm:pt-[76.8px]">
+            <div className="mx-auto max-w-[820px] text-center">
+              <p
+                className="animate-rise-in text-[13.5px] font-semibold text-[var(--color-primary)] mb-3.5"
+                style={{ animationDelay: "0ms" }}
+              >
+                Rubric-led assessment workspace
               </p>
-              <div className="animate-rise-in delay-225 flex flex-wrap items-center gap-3.5 mt-8">
-                <Link to="/login?mode=register">
-                  <Button size="lg" className="group px-7">
-                    Get started
-                    <ArrowRight
-                      size={16}
-                      className="transition-transform duration-150 group-hover:translate-x-0.5"
+
+              <h1
+                className="animate-rise-in text-balance text-[clamp(2.55rem,5.4vw,4.55rem)] font-bold leading-[1.04] tracking-[-0.032em] text-[var(--color-text)] mb-0"
+                style={{
+                  animationDelay: "80ms",
+                  fontFamily: "var(--font-display)",
+                }}
+              >
+                Make every mark{" "}
+                <span className="relative inline-block whitespace-nowrap text-[var(--color-primary)]">
+                  explainable
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 280 14"
+                    fill="none"
+                    preserveAspectRatio="none"
+                    className="hero-title-underline absolute -bottom-1 left-0 h-[9px] w-full sm:-bottom-1.5 sm:h-3"
+                  >
+                    <path
+                      d="M3 10.5C68 3.2 192 2.4 277 8.5"
+                      stroke="currentColor"
+                      strokeOpacity="0.4"
+                      strokeWidth="4.5"
+                      strokeLinecap="round"
                     />
+                  </svg>
+                </span>
+                .
+              </h1>
+
+              <p
+                className="animate-rise-in mx-auto mt-6 max-w-[54ch] text-base leading-[1.65] text-[var(--color-text-secondary)] sm:text-lg"
+                style={{ animationDelay: "160ms" }}
+              >
+Automate exam grading against structured rubrics, give educators final sign-off on every mark, and turn missed concepts into focused flashcards.              </p>
+
+              <div
+                className="animate-rise-in mt-8 flex flex-wrap items-center justify-center gap-3"
+                style={{ animationDelay: "230ms" }}
+              >
+                <Link to="/login?mode=register">
+                  <Button
+                    size="lg"
+                    className="btn-fx-static h-12 min-w-[208px] rounded-xl px-6"
+                  >
+                    Create workspace
                   </Button>
                 </Link>
                 <a
                   href="#workflow"
                   onClick={(event) => handleNavClick(event, "workflow")}
+                  className="btn-fx-static inline-flex h-12 min-w-[188px] items-center justify-center rounded-xl border border-[var(--color-border)] bg-[var(--color-card)] px-5 text-sm font-semibold text-[var(--color-text)] hover:border-[var(--color-primary-border)] hover:bg-[var(--color-primary-soft)]"
                 >
-                  <Button variant="secondary" size="lg" className="group">
-                    How it works
-                    <ArrowRight
-                      size={15}
-                      className="text-[var(--color-primary)] transition-transform duration-150 group-hover:translate-x-0.5"
-                    />
-                  </Button>
+                  See how it works
                 </a>
-              </div>
-              <div className="animate-rise-in delay-300 mt-10 pt-7 border-t border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-3 gap-5">
-                {[
-                  {
-                    Icon: ListChecks,
-                    title: "Partial credit",
-                    subtitle: "Scored per criterion",
-                  },
-                  {
-                    Icon: ShieldCheck,
-                    title: "Educator control",
-                    subtitle: "Edit any final mark",
-                  },
-                  {
-                    Icon: PenLine,
-                    title: "Clear feedback",
-                    subtitle: "Actionable review notes",
-                  },
-                ].map(({ Icon, title, subtitle }) => (
-                  <div key={title} className="flex items-start gap-3">
-                    <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary-border)] flex items-center justify-center shrink-0 mt-0.5">
-                      <Icon size={15} />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-[var(--color-text)] leading-snug">
-                        {title}
-                      </div>
-                      <div className="text-xs text-[var(--color-text-muted)] leading-snug mt-0.5">
-                        {subtitle}
-                      </div>
-                    </div>
-                  </div>
-                ))}
               </div>
             </div>
 
-            <HeroShowcase3D />
-          </div>
-        </section>
+            <div
+              className="animate-scale-fade-in mx-auto mt-14 max-w-[880px] sm:mt-16"
+              style={{ animationDelay: "300ms" }}
+            >
+              <HeroAssessmentPreview />
+            </div>
 
-        <section
-          aria-label="Core PLIXOR principles"
-          className="bg-[var(--color-inverse-bg)] text-[var(--color-inverse-text)]"
-        >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--color-inverse-border)]">
-            {[
-              { num: "01", label: "ASSESS", text: "Questions backed by clear criteria." },
-              { num: "02", label: "EVALUATE", text: "Marks grounded in the rubric." },
-              { num: "03", label: "REVIEW", text: "Educators decide the final result." },
-            ].map((item, idx) => (
-              <Reveal key={item.num} delay={idx * 65}>
-                <div className="py-7 md:px-8">
-                  <div className="text-xs font-semibold tracking-wider text-[var(--color-inverse-muted)] tabular-nums">
+            <div className="animate-rise-in mx-auto mt-9 grid max-w-[1140px] grid-cols-1 overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-card)] sm:grid-cols-3">
+              {[
+                { num: "01", label: "ASSESS", detail: "Questions backed by clear criteria." },
+                { num: "02", label: "EVALUATE", detail: "Marks grounded in the rubric." },
+                { num: "03", label: "REVIEW", detail: "Educators decide the final result." },
+              ].map((item, index) => (
+                <div
+                  key={item.num}
+                  className={`px-5 py-5 sm:px-6 ${
+                    index > 0 ? "border-t border-[var(--color-border)] sm:border-t-0 sm:border-l" : ""
+                  }`}
+                >
+                  <p className="text-xs font-semibold tracking-wider text-[var(--color-primary)] tabular-nums m-0">
                     {item.num} <span className="ml-2">{item.label}</span>
-                  </div>
-                  <p
-                    className="text-lg font-semibold mt-2 mb-0"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
-                    {item.text}
+                  </p>
+                  <p className="mt-2 text-base font-semibold leading-relaxed text-[var(--color-text)] mb-0">
+                    {item.detail}
                   </p>
                 </div>
-              </Reveal>
-            ))}
+              ))}
+            </div>
           </div>
         </section>
 
         <section className="py-16 lg:py-20">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <Reveal className="text-center max-w-2xl mx-auto mb-12">
+            <Reveal className="mx-auto mb-9 max-w-2xl text-center sm:mb-12">
               <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-2">
                 Assessment platform
               </div>
               <h2
-                className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--color-text)] m-0"
+                className="text-2xl font-bold tracking-tight text-[var(--color-text)] m-0 sm:text-4xl"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Everything your institution needs
               </h2>
-              <p className="text-base text-[var(--color-text-secondary)] mt-3 mb-0 leading-relaxed">
+              <p className="mt-3 mb-0 text-sm leading-relaxed text-[var(--color-text-secondary)] sm:text-base">
                 A unified workspace for authoring exams, grading submissions, and tracking learning outcomes.
               </p>
             </Reveal>
-            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
               {CAPABILITIES.map(({ Icon, title, description }, idx) => (
-                <Reveal key={title} delay={(idx % 3) * 65}>
-                  <Card interactive className="group h-full">
-                    <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4 transition-transform duration-200 group-hover:scale-105">
-                      <Icon size={20} />
-                    </div>
+                <Reveal key={title} delay={(idx % 2) * 65} className="min-w-0">
+                  <Card interactive padding="sm" className="group h-full min-w-0 sm:p-5">
+                    {Icon && (
+                      <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] transition-transform duration-200 group-hover:scale-105 sm:mb-4 sm:h-11 sm:w-11">
+                        <Icon size={18} />
+                      </div>
+                    )}
                     <h3
-                      className="text-lg font-bold text-[var(--color-text)] m-0"
+                      className="text-sm font-bold leading-snug text-[var(--color-text)] m-0 sm:text-lg"
                       style={{ fontFamily: "var(--font-display)" }}
                     >
                       {title}
                     </h3>
-                    <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-2 mb-0">
+                    <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed mt-2 mb-0 sm:text-sm">
                       {description}
                     </p>
                   </Card>
@@ -703,41 +721,214 @@ export default function Landing() {
         </section>
 
         <section
-          id="workflow"
-          className="section-anchor py-16 lg:py-20 border-y border-[var(--color-border)] bg-[var(--color-surface-subtle)]"
+          id="flashcards"
+          className="border-y border-[var(--color-border)] py-12 sm:py-16 lg:py-20"
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8">
-            <Reveal className="text-center max-w-2xl mx-auto mb-12">
-              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-2">
-                The assessment flow
+          <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 sm:gap-10 sm:px-8 lg:grid-cols-12 lg:gap-14">
+            <Reveal className="lg:col-span-5">
+              <div className="space-y-5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)] m-0">
+                  Flashcards & active recall
+                </p>
+                <h2
+                  className="text-2xl font-bold tracking-tight text-[var(--color-text)] m-0 leading-tight sm:text-4xl"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  Turn weak rubric areas into study decks.
+                </h2>
+                <p className="text-sm leading-relaxed text-[var(--color-text-secondary)] m-0 max-w-lg sm:text-base">
+                  Don’t stop at the grade. Students flip through lecture-linked
+                  flashcards, flag concepts that need review, and track deck
+                  mastery before the next exam.
+                </p>
+
+                <ul className="m-0 list-none space-y-3 p-0 pt-1 text-sm text-[var(--color-text-secondary)]">
+                  {[
+                    "Organize custom decks by course, slide, or quiz topic",
+                    "Flip smoothly between question prompts and model answers",
+                    "Track mastered vs. review-needed progress across every deck",
+                  ].map((point) => (
+                    <li key={point} className="flex min-w-0 items-start gap-2.5">
+                      <CircleCheck
+                        size={16}
+                        className="text-[var(--color-primary)] mt-0.5 shrink-0"
+                      />
+                      <span className="min-w-0">{point}</span>
+                    </li>
+                  ))}
+                </ul>
+
+                <div className="pt-2">
+                  <Link to="/flashcards">
+                    <Button variant="secondary" className="group max-w-full whitespace-normal text-left">
+                      Open flashcards workspace
+                      <ArrowRight
+                        size={16}
+                        className="transition-transform duration-150 group-hover:translate-x-0.5"
+                      />
+                    </Button>
+                  </Link>
+                </div>
               </div>
-              <h2
-                className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--color-text)] m-0"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                A clear four-step workflow
+            </Reveal>
+
+            <Reveal delay={100} className="lg:col-span-7">
+              <Card padding="sm" className="space-y-4 sm:!p-6 sm:space-y-5">
+                <div className="flex min-w-0 flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="text-xs text-[var(--color-text-muted)] m-0">
+                      Interactive deck preview
+                    </p>
+                    <p className="text-sm font-semibold text-[var(--color-text)] truncate mt-1 mb-0">
+                      {currentCard.deck}
+                    </p>
+                  </div>
+                  <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:shrink-0">
+                    <span className="font-mono-num text-xs font-semibold text-[var(--color-primary)]">
+                      {masteredCount}/{LANDING_FLASHCARDS.length} mastered
+                    </span>
+                    <div
+                      className="w-20 h-2 rounded-full bg-[var(--color-surface-subtle)] overflow-hidden"
+                      role="progressbar"
+                      aria-label="Flashcard mastery"
+                      aria-valuemin={0}
+                      aria-valuemax={LANDING_FLASHCARDS.length}
+                      aria-valuenow={masteredCount}
+                    >
+                      <div
+                        className="h-full rounded-full bg-[var(--color-primary)] transition-[width] duration-300"
+                        style={{ width: `${masteryPct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setFlipped((wasFlipped) => !wasFlipped)}
+                  aria-label={flipped ? "Show question prompt" : "Reveal model answer"}
+                  aria-pressed={flipped}
+                  className={`flex min-h-[196px] w-full flex-col justify-between rounded-[var(--radius-md)] border p-4 text-left transition-colors cursor-pointer sm:p-7 ${
+                    flipped
+                      ? "bg-[var(--color-primary-soft)] border-[var(--color-primary-border)]"
+                      : "bg-[var(--color-surface-subtle)] border-[var(--color-border)] hover:border-[var(--color-border-strong)]"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span
+                      className={`font-semibold ${
+                        flipped
+                          ? "text-[var(--color-primary)]"
+                          : "text-[var(--color-text-muted)]"
+                      }`}
+                    >
+                      {flipped ? "Model answer" : "Question prompt"}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--color-primary)]">
+                      <RotateCcw size={14} />
+                      <span>{flipped ? "Show question" : "Tap to reveal"}</span>
+                    </span>
+                  </div>
+
+                  <p
+                    key={`${currentCard.id}-${flipped ? "answer" : "question"}`}
+                    className="my-4 text-base font-medium leading-relaxed text-[var(--color-text)] sm:my-5 sm:text-lg"
+                  >
+                    {flipped ? currentCard.answer : currentCard.prompt}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)] font-mono-num">
+                    <span>
+                      Card {cardIdx + 1} / {LANDING_FLASHCARDS.length}
+                    </span>
+                    {cardStatus[currentCard.id] && (
+                      <span
+                        className={`font-sans font-semibold ${
+                          cardStatus[currentCard.id] === "mastered"
+                            ? "text-[var(--color-primary)]"
+                            : "text-[var(--color-warning)]"
+                        }`}
+                      >
+                        {cardStatus[currentCard.id] === "mastered"
+                          ? "Marked mastered"
+                          : "Needs review"}
+                      </span>
+                    )}
+                  </div>
+                </button>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label="Previous flashcard"
+                      onClick={() => handleSelectCard(cardIdx - 1)}
+                    >
+                      <ChevronLeft size={16} />
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      aria-label="Next flashcard"
+                      onClick={() => handleSelectCard(cardIdx + 1)}
+                    >
+                      <ChevronRight size={16} />
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      onClick={() => handleRateCard("review")}
+                    >
+                      Needs review
+                    </Button>
+                    <Button onClick={() => handleRateCard("mastered")}>
+                      Mark mastered
+                    </Button>
+                  </div>
+                </div>
+              </Card>
+            </Reveal>
+          </div>
+        </section>
+
+        <section
+          id="workflow"
+          className="section-anchor border-t border-[var(--color-border)] bg-[var(--color-card)] py-12 sm:py-16 lg:py-[86.4px]"
+        >
+          <div className="mx-auto grid max-w-[1200px] items-start gap-7 px-4 sm:gap-10 sm:px-[28.8px] lg:grid-cols-12 lg:gap-[57.6px]">
+            <Reveal className="space-y-3 sm:space-y-[14.4px] lg:sticky lg:top-24 lg:col-span-5">
+              <p className="font-semibold text-[13px] text-[var(--color-primary)] m-0">
+                How Plixor works
+              </p>
+              <h2 className="m-0 text-balance text-2xl font-bold leading-[1.1] text-[var(--color-text)] sm:text-[clamp(1.9rem,3.2vw,2.75rem)]">
+                Built for the entire assessment cycle.
               </h2>
-              <p className="text-base text-[var(--color-text-secondary)] mt-3 mb-0 leading-relaxed">
-                From authoring to finalized grades, every decision stays transparent.
+              <p className="m-0 max-w-[44ch] text-sm leading-[1.68] text-[var(--color-text-secondary)] sm:text-[15.5px]">
+                Move cleanly from exam authoring to transparent feedback
+                release without splitting scripts, rubrics, and gradebooks
+                across separate tools.
               </p>
             </Reveal>
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-              {WORKFLOW_STEPS.map((item, idx) => (
-                <Reveal key={item.step} delay={idx * 65}>
-                  <Card interactive className="group h-full text-center">
-                    <div className="w-12 h-12 mx-auto rounded-[var(--radius-full)] bg-[var(--color-primary)] text-[var(--color-primary-text)] flex items-center justify-center text-sm font-bold tabular-nums shadow-[var(--shadow-sm)] transition-transform duration-200 group-hover:scale-105">
-                      {item.step}
+
+            <div className="divide-y divide-[var(--color-border)] border-y border-[var(--color-border)] lg:col-span-7">
+              {WORKFLOW_STEPS.map((step, idx) => (
+                <Reveal key={step.num} delay={idx * 65}>
+                  <div className="flex items-baseline gap-3 py-5 sm:gap-7 sm:py-[28.8px]">
+                    <span className="shrink-0 text-[13px] font-bold tabular-nums text-[var(--color-primary)] sm:text-sm">
+                      {step.num}
+                    </span>
+                    <div className="min-w-0 space-y-1 sm:space-y-[4.8px]">
+                      <h3 className="m-0 text-base font-bold leading-snug text-[var(--color-text)] sm:text-[19px]">
+                        {step.title}
+                      </h3>
+                      <p className="m-0 max-w-[56ch] text-sm leading-[1.68] text-[var(--color-text-secondary)] sm:text-[15px]">
+                        {step.desc}
+                      </p>
                     </div>
-                    <h3
-                      className="text-base font-bold text-[var(--color-text)] mt-4 mb-0"
-                      style={{ fontFamily: "var(--font-display)" }}
-                    >
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-2 mb-0">
-                      {item.description}
-                    </p>
-                  </Card>
+                  </div>
                 </Reveal>
               ))}
             </div>
@@ -746,9 +937,9 @@ export default function Landing() {
 
         <section
           id="educators"
-          className="section-anchor py-16 lg:py-20 border-b border-[var(--color-border)]"
+          className="section-anchor border-b border-[var(--color-border)] bg-[var(--color-bg)] py-12 sm:py-16 lg:py-20"
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid gap-10 lg:gap-14 lg:grid-cols-2 items-center">
+          <div className="mx-auto grid max-w-7xl items-center gap-7 px-4 sm:gap-10 sm:px-8 lg:grid-cols-2 lg:gap-14">
             <Reveal>
               <div className="inline-flex items-center gap-2.5 mb-4">
                 <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center">
@@ -759,7 +950,7 @@ export default function Landing() {
                 </span>
               </div>
               <h2
-                className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--color-text)] m-0 leading-tight"
+                className="m-0 text-2xl font-bold leading-tight tracking-tight text-[var(--color-text)] sm:text-4xl"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Build the assessment. Guide the final judgment.
@@ -800,7 +991,7 @@ export default function Landing() {
                   </div>
                   <Badge tone="success">Ready to review</Badge>
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid min-w-0 grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
                   {[
                     { label: "Submissions", value: "42 / 44" },
                     { label: "Class average", value: "78.4%" },
@@ -808,13 +999,13 @@ export default function Landing() {
                   ].map((stat) => (
                     <div
                       key={stat.label}
-                      className="p-3.5 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]"
+                      className="min-w-0 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5 sm:p-3.5"
                     >
                       <div className="text-[11px] font-medium text-[var(--color-text-muted)]">
                         {stat.label}
                       </div>
                       <div
-                        className="text-xl font-bold text-[var(--color-text)] tabular-nums mt-1"
+                        className="mt-1 text-lg font-bold tabular-nums text-[var(--color-text)] sm:text-xl"
                         style={{ fontFamily: "var(--font-display)" }}
                       >
                         {stat.value}
@@ -830,7 +1021,7 @@ export default function Landing() {
                   ].map((item) => (
                     <div
                       key={item.name}
-                      className="px-3.5 py-2.5 rounded-[var(--radius-sm)] border border-[var(--color-border)] flex items-center justify-between gap-3 text-sm"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] px-3.5 py-2.5 text-sm"
                     >
                       <span className="font-medium text-[var(--color-text)]">{item.name}</span>
                       <Badge tone={item.tone}>{item.status}</Badge>
@@ -844,9 +1035,9 @@ export default function Landing() {
 
         <section
           id="students"
-          className="section-anchor py-16 lg:py-20 bg-[var(--color-surface-subtle)]"
+          className="section-anchor bg-[var(--color-bg)] py-12 sm:py-16 lg:py-20"
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid gap-10 lg:gap-14 lg:grid-cols-2 items-center">
+          <div className="mx-auto grid max-w-7xl items-center gap-7 px-4 sm:gap-10 sm:px-8 lg:grid-cols-2 lg:gap-14">
             <Reveal delay={100} className="order-2 lg:order-1">
               <Card padding="lg" interactive className="space-y-4">
                 <div className="flex items-center justify-between pb-4 border-b border-[var(--color-border)]">
@@ -861,7 +1052,7 @@ export default function Landing() {
                       Essay · Environmental Policy
                     </div>
                   </div>
-                  <Badge tone="success">17 / 20</Badge>
+                  <Badge tone="primary">17 / 20</Badge>
                 </div>
                 <div className="space-y-3">
                   {[
@@ -880,7 +1071,7 @@ export default function Landing() {
                       </div>
                       <div className="h-2 rounded-[var(--radius-full)] bg-[var(--color-border)] overflow-hidden">
                         <div
-                          className="h-full rounded-[var(--radius-full)] bg-[var(--color-success)]"
+                          className="h-full rounded-[var(--radius-full)] bg-[var(--color-primary)]"
                           style={{ width: bar.width }}
                         />
                       </div>
@@ -905,15 +1096,15 @@ export default function Landing() {
 
             <Reveal className="order-1 lg:order-2">
               <div className="inline-flex items-center gap-2.5 mb-4">
-                <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-success-soft)] text-[var(--color-success)] flex items-center justify-center">
+                <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center">
                   <BookOpenCheck size={19} />
                 </div>
-                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-success)]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)]">
                   For students
                 </span>
               </div>
               <h2
-                className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--color-text)] m-0 leading-tight"
+                className="m-0 text-2xl font-bold leading-tight tracking-tight text-[var(--color-text)] sm:text-4xl"
                 style={{ fontFamily: "var(--font-display)" }}
               >
                 Know what counted—and what to work on next.
@@ -924,7 +1115,7 @@ export default function Landing() {
               <div className="mt-7 divide-y divide-[var(--color-border)] border-t border-[var(--color-border)]">
                 {STUDENT_POINTS.map((row) => (
                   <div key={row.title} className="py-4 flex items-start gap-3">
-                    <Check size={16} className="text-[var(--color-success)] shrink-0 mt-0.5" />
+                    <Check size={16} className="text-[var(--color-primary)] shrink-0 mt-0.5" />
                     <div>
                       <div className="text-sm font-semibold text-[var(--color-text)]">
                         {row.title}
@@ -941,63 +1132,9 @@ export default function Landing() {
         </section>
 
         <section
-          aria-label="Responsible AI and educator oversight"
-          className="bg-[var(--color-inverse-bg)] text-[var(--color-inverse-text)] py-16 lg:py-20"
+          id="get-started"
+          className="scroll-mt-[calc(var(--navbar-height)+16px)] py-16 lg:py-20"
         >
-          <div className="max-w-7xl mx-auto px-5 sm:px-8 grid gap-12 lg:grid-cols-2 items-center">
-            <Reveal>
-              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-inverse-muted)] mb-3">
-                Responsible by design
-              </div>
-              <h2
-                className="text-3xl sm:text-4xl font-bold tracking-tight leading-tight m-0"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                AI assists the work.
-                <br />
-                The educator owns the judgment.
-              </h2>
-              <p className="text-base text-[var(--color-inverse-muted)] leading-relaxed mt-4 mb-0 max-w-lg">
-                Subjective evaluation stays anchored to teacher-defined criteria. Every score and comment remains inspectable and editable before grades are finalized.
-              </p>
-            </Reveal>
-            <Reveal delay={90}>
-              <div className="divide-y divide-[var(--color-inverse-border)] border-y border-[var(--color-inverse-border)]">
-                {[
-                  {
-                    num: "01",
-                    title: "Rubric-grounded",
-                    detail: "Scoring follows the exact criteria established with the assessment.",
-                  },
-                  {
-                    num: "02",
-                    title: "Visible by criterion",
-                    detail: "Partial marks and inline notes make every evaluation easy to inspect.",
-                  },
-                  {
-                    num: "03",
-                    title: "Teacher-reviewed",
-                    detail: "Educators retain full authority to review, comment, and override scores.",
-                  },
-                ].map((item) => (
-                  <div key={item.num} className="py-5 flex items-start gap-5">
-                    <span className="text-sm font-bold text-[var(--color-primary)] tabular-nums">
-                      {item.num}
-                    </span>
-                    <div>
-                      <div className="text-base font-semibold">{item.title}</div>
-                      <div className="text-sm text-[var(--color-inverse-muted)] mt-1">
-                        {item.detail}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Reveal>
-          </div>
-        </section>
-
-        <section id="get-started" className="py-16 lg:py-20">
           <div className="max-w-7xl mx-auto px-5 sm:px-8">
             <Reveal>
               <Card
@@ -1051,7 +1188,7 @@ export default function Landing() {
                 aria-label="PLIXOR home"
                 className="inline-flex items-center"
               >
-                <BrandLogo size="md" typed={false} colorStyle={{ color: "var(--color-text)" }} />
+                <BrandLogo size="md" />
               </a>
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-3 mb-0">
                 Rubric-grounded assessment, transparent feedback, and teacher oversight.

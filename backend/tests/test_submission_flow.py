@@ -32,10 +32,8 @@ async def test_submitting_marks_only_that_submission(db, client, make_submission
     )
 
     await db.refresh(sub)
-    # Background grading may already have advanced this to `evaluated`; what
-    # this test pins is that submitting moved *this* submission out of
-    # in_progress and stamped its submitted_at.
-    assert sub.status in (SubmissionStatus.submitted, SubmissionStatus.evaluated)
+    # AI grading does not finalize an exam result: the teacher must approve it.
+    assert sub.status == SubmissionStatus.submitted
     assert sub.submitted_at is not None
 
 
@@ -82,6 +80,15 @@ async def test_evaluating_twice_creates_one_evaluation(db, make_submission, make
         select(func.count(Evaluation.id)).where(Evaluation.submission_id == sub.id)
     )
     assert count == 1
+    await db.refresh(sub)
+    evaluation = await db.scalar(
+        select(Evaluation).where(Evaluation.submission_id == sub.id)
+    )
+    assert sub.status == SubmissionStatus.submitted
+    assert evaluation.needs_review is True
+    assert evaluation.review_reason == (
+        "AI evaluation is complete and is waiting for teacher approval."
+    )
 
 
 async def test_evaluating_twice_does_not_double_the_score(db, make_submission, make_question):

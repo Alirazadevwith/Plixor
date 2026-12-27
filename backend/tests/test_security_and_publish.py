@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import text
 
-from models.enums import ExamStatus, QuestionType, UserRole
+from models.enums import ExamStatus, QuestionType, SubmissionStatus, UserRole
 from tests.conftest import auth_headers
 
 
@@ -33,6 +33,31 @@ async def test_evaluation_queue_is_reachable(client, make_teacher):
     res = await client.get("/api/submissions/queue", headers=auth_headers(teacher))
     assert res.status_code == 200
     assert res.json() == []
+
+
+async def test_exam_queue_excludes_auto_zero_for_non_submitters(
+    client, make_exam, make_student, make_submission
+):
+    exam = await make_exam(status=ExamStatus.completed)
+    absent = await make_submission(
+        exam=exam,
+        student=await make_student(section=exam.section),
+        status=SubmissionStatus.evaluated,
+    )
+    submitted = await make_submission(
+        exam=exam,
+        student=await make_student(section=exam.section),
+        status=SubmissionStatus.submitted,
+    )
+
+    res = await client.get(
+        "/api/submissions/queue",
+        headers=auth_headers(exam.teacher),
+    )
+
+    assert res.status_code == 200
+    assert [row["id"] for row in res.json()] == [str(submitted.id)]
+    assert str(absent.id) not in {row["id"] for row in res.json()}
 
 
 async def test_publish_is_refused_when_marks_do_not_add_up(

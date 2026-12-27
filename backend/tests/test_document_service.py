@@ -28,6 +28,31 @@ async def test_extracts_text_from_docx():
     assert "chlorophyll" in result.text.lower()
 
 
+async def test_extracts_text_from_powerpoint_in_slide_order():
+    import io
+    import zipfile
+
+    slide_xml = (
+        '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" '
+        'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">'
+        "<p:spTree><p:sp><p:txBody><a:p><a:r><a:t>{}</a:t></a:r></a:p>"
+        "</p:txBody></p:sp></p:spTree></p:sld>"
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("[Content_Types].xml", "<Types/>")
+        archive.writestr("ppt/slides/slide2.xml", slide_xml.format("Second slide"))
+        archive.writestr("ppt/slides/slide1.xml", slide_xml.format("First slide"))
+
+    result = await extract_text("presentation.pptx", buffer.getvalue())
+
+    assert result.status == ExtractionStatus.ok
+    assert result.detected_type == (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+    )
+    assert result.text.index("First slide") < result.text.index("Second slide")
+
+
 async def test_extracts_text_from_plain_text():
     result = await extract_text("essay.txt", read_fixture("sample.txt"))
     assert result.status == ExtractionStatus.ok
@@ -77,6 +102,31 @@ async def test_ipynb_notebook_extracts_markdown_code_and_output():
     assert "Code cell" in result.text
     assert "Accuracy reached 92 percent" in result.text
     assert result.word_count >= 20
+
+
+def test_ipynb_source_is_kept_ahead_of_bounded_colab_outputs():
+    from services.document_service import extract_notebook_text
+
+    notebook = {
+        "cells": [
+            {
+                "cell_type": "code",
+                "source": ["print('training output')"],
+                "outputs": [{"text": ["X" * 8000]}],
+            },
+            {
+                "cell_type": "code",
+                "source": ["model = train_model(dataset)\n", "evaluate(model)"],
+                "outputs": [],
+            },
+        ]
+    }
+
+    text = extract_notebook_text(json.dumps(notebook).encode("utf-8"))
+
+    assert text.index("model = train_model") < text.index("[Output]")
+    assert text.count("X") == 2000
+    assert "evaluate(model)" in text
 
 
 async def test_source_code_text_files_are_supported():

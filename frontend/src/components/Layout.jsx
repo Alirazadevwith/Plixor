@@ -1,4 +1,5 @@
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useNavigate, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -14,6 +15,9 @@ import {
   Layers,
   ChevronDown,
   UserRound,
+  Bell,
+  CheckCircle2,
+  BookOpen,
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
 import { useTheme } from "../hooks/useTheme";
@@ -29,6 +33,7 @@ const Layout = () => {
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [notificationOpen, setNotificationOpen] = useState(false);
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -36,11 +41,34 @@ const Layout = () => {
   const [passwordError, setPasswordError] = useState("");
   const [passwordSaving, setPasswordSaving] = useState(false);
   const profileRef = useRef(null);
+  const notificationRef = useRef(null);
+
+  const { data: evaluationQueue = [] } = useQuery({
+    queryKey: ["teacher-evaluation-queue"],
+    queryFn: async () => {
+      const [examResponse, assignmentResponse] = await Promise.all([
+        api.get("/submissions/queue"),
+        api.get("/assignments/evaluation/queue"),
+      ]);
+      const examPending = (examResponse.data || []).filter((row) =>
+        row.status === "submitted" || row.status === "grading_failed"
+      );
+      const assignmentPending = (assignmentResponse.data || []).filter((row) =>
+        row.status === "submitted" || row.status === "grading_failed"
+      );
+      return [...examPending, ...assignmentPending];
+    },
+    enabled: isTeacher || isAdmin,
+    refetchInterval: 15000,
+  });
 
   useEffect(() => {
     const closeProfile = (event) => {
       if (profileRef.current && !profileRef.current.contains(event.target)) {
         setProfileOpen(false);
+      }
+      if (notificationRef.current && !notificationRef.current.contains(event.target)) {
+        setNotificationOpen(false);
       }
     };
     document.addEventListener("mousedown", closeProfile);
@@ -81,24 +109,27 @@ const Layout = () => {
     }
   };
 
-  const isActive = (path) =>
-    location.pathname === path || location.pathname.startsWith(path + "/");
+  const isActive = useCallback(
+    (path) =>
+      location.pathname === path || location.pathname.startsWith(path + "/"),
+    [location.pathname]
+  );
 
   const teacherMenu = [
-    { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-    { path: "/exams", label: "Exams", Icon: FileText },
-    { path: "/assignments", label: "Assignments", Icon: NotebookPen },
-    { path: "/submissions", label: "Submissions", Icon: ClipboardList },
-    { path: "/sections", label: "Sections", Icon: Users },
-    { path: "/results", label: "Results", Icon: TrendingUp },
+    { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard, section: "Overview" },
+    { path: "/exams", label: "Examinations", Icon: FileText, section: "Assessments" },
+    { path: "/assignments", label: "Assignments", Icon: NotebookPen, section: "Assessments" },
+    { path: "/submissions", label: "Evaluation Queue", Icon: ClipboardList, section: "Assessments" },
+    { path: "/sections", label: "Sections & Roster", Icon: Users, section: "Classes" },
+    { path: "/results", label: "Results", Icon: TrendingUp, section: "Classes" },
   ];
 
   const studentMenu = [
-    { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard },
-    { path: "/exams", label: "My Exams", Icon: ClipboardList },
-    { path: "/assignments", label: "My Assignments", Icon: NotebookPen },
-    { path: "/flashcards", label: "Flashcards", Icon: Layers },
-    { path: "/results", label: "My Results", Icon: TrendingUp },
+    { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard, section: "Overview" },
+    { path: "/exams", label: "My Exams", Icon: ClipboardList, section: "Coursework" },
+    { path: "/assignments", label: "My Assignments", Icon: NotebookPen, section: "Coursework" },
+    { path: "/flashcards", label: "Flashcards", Icon: BookOpen, section: "Coursework" },
+    { path: "/results", label: "My Results", Icon: TrendingUp, section: "Performance" },
   ];
 
   const adminMenu = [
@@ -113,6 +144,7 @@ const Layout = () => {
   const menuItems = isAdmin ? adminMenu : isTeacher ? teacherMenu : studentMenu;
 
   const wideRoute =
+    location.pathname.startsWith("/dashboard") ||
     location.pathname.startsWith("/results") ||
     location.pathname.startsWith("/submissions") ||
     location.pathname.startsWith("/admin") ||
@@ -128,7 +160,7 @@ const Layout = () => {
   })();
 
   return (
-    <div className="min-h-screen flex bg-transparent">
+    <div className="flex bg-transparent">
       <Sidebar
         homePath={isAdmin ? "/admin" : "/dashboard"}
         sectionLabel={isAdmin ? "Administration" : "Workspace"}
@@ -141,8 +173,12 @@ const Layout = () => {
         onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
-      <div className="flex-1 min-w-0 lg:pl-[var(--sidebar-width)] flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 lg:pl-[var(--sidebar-width)] flex flex-col">
         <Navbar
+          background="#FAF9F6"
+          foreground="#141518"
+          borderColor="#E7E5DF"
+          showPaletteButton={false}
           left={
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -157,22 +193,73 @@ const Layout = () => {
               >
                 <Menu size={18} />
               </button>
-              <span
-                className="inline-flex items-center h-9 px-5 rounded-[var(--radius-full)] border text-[12px] font-bold uppercase tracking-[0.08em] whitespace-nowrap select-none"
-                style={{
-                  borderColor: isNavbarDark
-                    ? "color-mix(in srgb, var(--color-navbar-text) 32%, transparent)"
-                    : "var(--color-border-strong)",
-                  background: "transparent",
-                  color: "var(--color-navbar-text)",
-                }}
-              >
-                {activeTabLabel}
-              </span>
+              <nav aria-label="Breadcrumb" className="hidden sm:flex items-center gap-1.5 min-w-0 text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => navigate("/dashboard")}
+                  className="text-[#8C897F] hover:text-[#141518] transition-colors cursor-pointer"
+                >
+                  Workspace
+                </button>
+                <span className="text-[#D4D0C6]">/</span>
+                <span className="truncate font-semibold text-[#141518]">{activeTabLabel}</span>
+              </nav>
             </div>
           }
           right={
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-1.5">
+              {(isTeacher || isAdmin) && (
+                <div ref={notificationRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNotificationOpen((open) => !open);
+                      setProfileOpen(false);
+                    }}
+                    aria-label="Notifications"
+                    aria-expanded={notificationOpen}
+                    className="relative h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#626059] hover:text-[#141518] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                  >
+                    <Bell size={17} />
+                    {evaluationQueue.length > 0 && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D13C3C] ring-2 ring-[#FAF9F6]" />
+                    )}
+                  </button>
+
+                  {notificationOpen && (
+                    <div className="absolute right-0 mt-2 w-72 bg-white border border-[#E7E5DF] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50">
+                      <div className="px-4 py-3 border-b border-[#ECEAE4]">
+                        <p className="text-[13px] font-semibold text-[#141518]">Notifications</p>
+                      </div>
+                      {evaluationQueue.length > 0 ? (
+                        <div className="p-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotificationOpen(false);
+                              navigate("/submissions");
+                            }}
+                            className="w-full text-left p-2.5 rounded-lg hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                          >
+                            <p className="text-[13px] font-medium text-[#141518]">
+                              {evaluationQueue.length} {evaluationQueue.length === 1 ? "submission needs" : "submissions need"} review
+                            </p>
+                            <p className="text-[12px] text-[var(--color-primary)] font-medium mt-1">
+                              Open Evaluation Queue -&gt;
+                            </p>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="px-4 py-7 text-center">
+                          <CheckCircle2 className="w-5 h-5 text-[var(--color-primary)] mx-auto mb-2" />
+                          <p className="text-[13px] font-medium text-[#141518]">All caught up</p>
+                          <p className="text-[12px] text-[#8C897F] mt-0.5">No pending items right now.</p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
               <div ref={profileRef} className="relative">
                 <button
                   type="button"
@@ -181,13 +268,9 @@ const Layout = () => {
                   onClick={() => setProfileOpen((open) => !open)}
                   className="h-10 pl-1.5 pr-3 rounded-[var(--radius-full)] border flex items-center gap-2.5 cursor-pointer transition-all duration-150 hover:opacity-90"
                   style={{
-                    borderColor: isNavbarDark
-                      ? "color-mix(in srgb, var(--color-navbar-text) 20%, transparent)"
-                      : "var(--color-navbar-border)",
-                    background: isNavbarDark
-                      ? "color-mix(in srgb, var(--color-navbar-text) 10%, transparent)"
-                      : "var(--color-surface-subtle)",
-                    color: "var(--color-navbar-text)",
+                    borderColor: "#E7E5DF",
+                    background: "#FFFFFF",
+                    color: "#141518",
                   }}
                 >
                   <Avatar src={avatarUrl} name={user?.full_name} size="sm" />
@@ -202,27 +285,27 @@ const Layout = () => {
                   />
                 </button>
                 {profileOpen && (
-                  <div className="absolute top-12 right-0 w-60 bg-[var(--color-card)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-lg)] overflow-hidden z-50 animate-fade-in">
-                    <div className="px-4 py-3.5 border-b border-[var(--color-border)] flex items-center gap-3">
-                      <Avatar src={avatarUrl} name={user?.full_name} size="md" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-[var(--color-text)] truncate">
-                          {user?.full_name}
-                        </div>
-                        <div className="text-xs text-[var(--color-text-muted)] capitalize mt-0.5 truncate">
-                          {user?.role}
-                        </div>
-                      </div>
+                  <div className="absolute top-12 right-0 w-60 bg-white border border-[#E7E5DF] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50 animate-fade-in">
+                    <div className="px-4 py-3 border-b border-[#ECEAE4]">
+                      <p className="text-[13px] font-semibold text-[#141518] truncate">
+                        {user?.full_name}
+                      </p>
+                      <p className="text-[12px] text-[#626059] truncate mt-0.5">
+                        {user?.email}
+                      </p>
+                      <p className="text-[11px] text-[#8C897F] capitalize truncate mt-0.5">
+                        {user?.role}
+                      </p>
                     </div>
 
-                    <div className="p-1.5 flex flex-col gap-0.5">
+                    <div className="p-1.5">
                       <Link
                         to="/profile"
                         onClick={() => setProfileOpen(false)}
-                        className="w-full flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#141518] hover:bg-[#FAF9F6] transition-colors"
                       >
-                        <UserRound size={16} className="text-[var(--color-text-muted)] shrink-0" />
-                        Your Profile
+                        <UserRound size={16} className="text-[#626059] shrink-0" />
+                        <span>Your profile</span>
                       </Link>
                       <button
                         type="button"
@@ -231,21 +314,18 @@ const Layout = () => {
                           setPasswordError("");
                           setPasswordModalOpen(true);
                         }}
-                        className="w-full flex items-center gap-2.5 rounded-[var(--radius-sm)] px-3 py-2.5 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer bg-transparent border-0 text-left"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#626059] hover:bg-[#FAF9F6] transition-colors cursor-pointer bg-transparent border-0 text-left"
                       >
-                        <KeyRound size={16} className="text-[var(--color-text-muted)] shrink-0" />
-                        Change password
+                        <KeyRound size={16} className="shrink-0" />
+                        <span>Change password</span>
                       </button>
-                    </div>
-
-                    <div className="p-2 border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)]">
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="btn-fx btn-fx-primary w-full h-9 px-3 rounded-[var(--radius-sm)] border border-transparent bg-[var(--color-primary)] text-[var(--color-primary-text)] hover:bg-[var(--color-primary-hover)] text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer shadow-[var(--shadow-xs)]"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#626059] hover:bg-[#FDF2F2] hover:text-[#991B1B] transition-colors cursor-pointer bg-transparent border-0 text-left"
                       >
-                        <LogOut size={15} strokeWidth={2.2} />
-                        Sign out
+                        <LogOut size={16} className="shrink-0" />
+                        <span>Sign out</span>
                       </button>
                     </div>
                   </div>
@@ -255,12 +335,14 @@ const Layout = () => {
           }
         />
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">
+        <main className="flex-1 p-3 sm:p-6 lg:p-8 min-w-0 pb-3 sm:pb-6 lg:pb-8 lg:pb-5">
           <div
             className={`w-full mx-auto transition-all ${wideRoute ? "max-w-7xl" : "max-w-5xl"}`}
           >
             <Suspense fallback={<LoadingState label="Loading..." />}>
-              <Outlet />
+              <div key={location.pathname} className="animate-fade-in">
+                <Outlet />
+              </div>
             </Suspense>
           </div>
         </main>

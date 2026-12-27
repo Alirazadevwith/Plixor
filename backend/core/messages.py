@@ -45,14 +45,18 @@ class Messages:
     ASSIGNMENT_NOT_FOUND = "This assignment is no longer available."
     SECTION_NOT_FOUND = "This section is no longer available."
     QUESTION_NOT_FOUND = "This question is no longer part of the exam."
+    RUBRIC_CHANGED = "This rubric has changed. Reload the exam and try again."
     SUBMISSION_NOT_FOUND = "This submission is no longer available."
     STUDENT_NOT_IN_SECTION = "This student is not in this section."
+    STUDENT_ALREADY_IN_SECTION = "This student is already enrolled in this section."
+    STUDENT_PASSWORD_REQUIRED = "Set a password for a new student account."
     USER_NOT_FOUND = "This user account is no longer available."
     CANNOT_MODIFY_SELF = "You cannot deactivate or demote your own admin account."
     CANNOT_DELETE_SELF = "You cannot delete your own admin account."
     NO_RESULT_YET = "This exam has not been graded yet."
     NO_ATTACHMENT = "No document was attached to this answer."
     FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
+    FLASHCARD_NOT_FOUND = "This flashcard is no longer available."
 
     # --- sitting an exam ---
     EXAM_NOT_ACTIVE = "This exam is not open."
@@ -96,10 +100,10 @@ class Messages:
     UPLOAD_EMPTY = "This file is empty. Please check it and try again."
     UPLOAD = {
         "no_text": (
-            "No readable text found. Upload a PDF, Word, or text file with selectable text."
+            "No readable text found. Upload a text-based PDF, DOCX, PPTX, notebook, or text/code file."
         ),
         "unsupported": (
-            "Unsupported file type. Upload a PDF, Word (.docx), or text file."
+            "Unsupported file type. Use PDF, DOCX, PPTX, notebook (.ipynb), or UTF-8 text/source code. Save older .doc or .ppt files as DOCX or PPTX first."
         ),
         "too_large": "File is too large. Upload a smaller file.",
         "failed": "Could not open this file. It may be damaged—try saving it again.",
@@ -122,8 +126,14 @@ class Messages:
     GRADING_NOT_CONFIGURED = (
         "Automatic grading is not configured. Contact your administrator."
     )
+    GENERATION_NOT_CONFIGURED = (
+        "AI question generation is not configured. Contact your administrator."
+    )
     GRADING_MODEL_UNAVAILABLE = (
         "Automatic grading is misconfigured. Contact your administrator."
+    )
+    GENERATION_MODEL_UNAVAILABLE = (
+        "AI question generation is misconfigured. Contact your administrator."
     )
     GRADING_BUSY = "Automatic grading is busy. Please try again in a few minutes."
     QUESTION_NOT_ASSESSED = (

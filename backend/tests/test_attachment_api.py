@@ -18,6 +18,10 @@ def url(submission_id, question_id) -> str:
     return f"/api/submissions/{submission_id}/answers/{question_id}/attachment"
 
 
+def extracted_text_url(submission_id, question_id) -> str:
+    return f"/api/submissions/{submission_id}/answers/{question_id}/extracted-text"
+
+
 @pytest.fixture
 def submission_with_question(make_submission, make_question):
     async def _make(question_type=QuestionType.subjective, **kw):
@@ -257,6 +261,44 @@ async def test_submission_detail_has_null_attachment_when_none_uploaded(
     )
     answer = next(a for a in res.json()["answers"] if a["question_id"] == str(question.id))
     assert answer["attachment"] is None
+
+
+async def test_student_can_get_own_extracted_answer_text_for_line_review(
+    client, submission_with_question
+):
+    sub, question = await submission_with_question()
+    await client.post(
+        url(sub.id, question.id),
+        files={"file": ("answer.txt", b"First line\nSecond line", "text/plain")},
+        headers=auth_headers(sub.student.user),
+    )
+
+    res = await client.get(
+        extracted_text_url(sub.id, question.id),
+        headers=auth_headers(sub.student.user),
+    )
+
+    assert res.status_code == 200
+    assert res.json()["extracted_text"] == "First line\nSecond line"
+
+
+async def test_other_student_cannot_get_extracted_answer_text(
+    client, submission_with_question, make_student
+):
+    sub, question = await submission_with_question()
+    await client.post(
+        url(sub.id, question.id),
+        files={"file": ("answer.txt", b"Private answer text", "text/plain")},
+        headers=auth_headers(sub.student.user),
+    )
+    intruder = await make_student()
+
+    res = await client.get(
+        extracted_text_url(sub.id, question.id),
+        headers=auth_headers(intruder.user),
+    )
+
+    assert res.status_code == 403
 
 
 # --- Critical: a non-Latin-1 filename must not break the download forever ---

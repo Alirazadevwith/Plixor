@@ -28,6 +28,7 @@ def route_subjective_retrieval(state: EvaluationState):
                 "question_text": state.get("question_text"),
                 "student_answer": state.get("student_answer"),
                 "student_document": state.get("student_document"),
+                "student_documents": state.get("student_documents") or [],
                 "criterion": crit,
                 "retrieved_chunks": state.get("retrieved_chunks") or [],
             },

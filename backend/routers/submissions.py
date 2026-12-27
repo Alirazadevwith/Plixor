@@ -16,14 +16,14 @@ from fastapi import (
 )
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import selectinload
 from core.database import get_db
 from core.messages import Messages, upload_too_large
 from routers.uploads import content_disposition, read_within_limit
 from core.dependencies import (
-    get_current_student,
     get_current_user,
+    require_student,
     require_teacher,
 )
 from models.models import (
@@ -49,9 +49,11 @@ from schemas.schemas import (
     CheatingLogResponse,
     CheatingLogEventResponse,
     EvaluationResponse,
+    ExtractedAnswerTextResponse,
     OverrideRequest,
 )
 from services.ai_service import ai_service
+from services.answer_resolution import GRADEABLE_STATUSES
 from core.config import settings
 from services.document_service import extract_text
 
@@ -60,7 +62,12 @@ router = APIRouter()
 
 async def _require_own_submission(submission: Submission, user: User, db: AsyncSession) -> Student:
     """403 unless `submission` belongs to the calling student."""
-    result = await db.execute(select(Student).where(Student.user_id == user.id))
+    result = await db.execute(
+        select(Student).where(
+            Student.id == submission.student_id,
+            Student.user_id == user.id,
+        )
+    )
     student = result.scalar_one_or_none()
     if not student or submission.student_id != student.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
@@ -89,7 +96,7 @@ async def _require_time_remaining(submission: Submission, db: AsyncSession) -> N
 @router.post("/start/{exam_id}", response_model=SubmissionStartResponse)
 async def start_submission(
     exam_id: uuid.UUID,
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     exam_result = await db.execute(select(Exam).where(Exam.id == exam_id))
@@ -97,12 +104,20 @@ async def start_submission(
     if not exam:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND)
 
+    student_result = await db.execute(
+        select(Student).where(
+            Student.user_id == current_user.id,
+            Student.section_id == exam.section_id,
+        )
+    )
+    student = student_result.scalar_one_or_none()
+
     if exam.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.EXAM_NOT_ACTIVE
         )
 
-    if exam.section_id != student.section_id:
+    if student is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=Messages.EXAM_WRONG_SECTION,
@@ -163,12 +178,13 @@ async def start_submission(
 
 @router.get("/my", response_model=List[SubmissionResponse])
 async def get_my_submissions(
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     subs_result = await db.execute(
         select(Submission)
-        .where(Submission.student_id == student.id)
+        .join(Student, Submission.student_id == Student.id)
+        .where(Student.user_id == current_user.id)
         .options(selectinload(Submission.exam))
         .order_by(Submission.started_at.desc())
     )
@@ -188,9 +204,16 @@ async def get_teacher_evaluation_queue(
             selectinload(Submission.answers),
         )
         .join(Exam, Submission.exam_id == Exam.id)
+        .outerjoin(StudentAnswer, StudentAnswer.submission_id == Submission.id)
         .where(
-            Submission.status.in_(
-                [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
+            or_(
+                Submission.status.in_(
+                    [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
+                ),
+                and_(
+                    Submission.status == SubmissionStatus.evaluated,
+                    StudentAnswer.id.is_not(None),
+                ),
             )
         )
         .order_by(Submission.submitted_at.desc().nullslast())
@@ -395,6 +418,15 @@ async def override_evaluation(
         evaluation.needs_review = False
         evaluation.review_reason = None
 
+    if req.criterion_scores:
+        criterion_scores_by_id = {
+            score.criterion_id: score for score in evaluation.criterion_scores
+        }
+        for item in req.criterion_scores:
+            criterion_score = criterion_scores_by_id.get(item.criterion_id)
+            if criterion_score:
+                criterion_score.score = item.score
+
     submission.total_score = req.total_score
     submission.status = SubmissionStatus.evaluated
 
@@ -430,12 +462,13 @@ async def get_exam_submissions(
 @router.get("/student/exam/{exam_id}", response_model=List[SubmissionResponse])
 async def get_student_exam_submissions(
     exam_id: uuid.UUID,
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     subs_result = await db.execute(
         select(Submission)
-        .where(Submission.exam_id == exam_id, Submission.student_id == student.id)
+        .join(Student, Submission.student_id == Student.id)
+        .where(Submission.exam_id == exam_id, Student.user_id == current_user.id)
         .options(
             selectinload(Submission.answers).selectinload(StudentAnswer.attachment),
             selectinload(Submission.exam),
@@ -679,6 +712,40 @@ async def download_attachment(
         media_type=attachment.content_type,
         headers={"Content-Disposition": content_disposition(attachment.filename)},
     )
+
+
+@router.get(
+    "/{id}/answers/{question_id}/extracted-text",
+    response_model=ExtractedAnswerTextResponse,
+)
+async def get_extracted_answer_text(
+    id: uuid.UUID,
+    question_id: uuid.UUID,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    submission, _ = await _load_answer_for_attachment(id, question_id, db)
+    await _authorize_submission_read(submission, current_user, db)
+
+    attachment = await db.scalar(
+        select(AnswerAttachment)
+        .join(StudentAnswer, AnswerAttachment.answer_id == StudentAnswer.id)
+        .where(
+            StudentAnswer.submission_id == id,
+            StudentAnswer.question_id == question_id,
+        )
+    )
+    if attachment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_ATTACHMENT
+        )
+
+    extracted_text = (
+        attachment.extracted_text or ""
+        if attachment.extraction_status in GRADEABLE_STATUSES
+        else ""
+    )
+    return ExtractedAnswerTextResponse(extracted_text=extracted_text)
 
 
 @router.delete(

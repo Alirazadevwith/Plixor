@@ -49,9 +49,11 @@ export const EmptyState = ({
   <div
     className={`flex flex-col items-center justify-center text-center py-12 px-6 bg-[var(--color-card)] border border-dashed border-[var(--color-border-strong)] rounded-[var(--radius-lg)] ${className}`}
   >
-    <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4">
-      <Icon size={22} />
-    </div>
+    {Icon && (
+      <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center mb-4">
+        <Icon size={22} />
+      </div>
+    )}
     <h3
       className="text-base font-bold text-[var(--color-text)] m-0"
       style={{ fontFamily: "var(--font-display)" }}

@@ -5,14 +5,27 @@ import uuid
 from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from core.database import get_db
 from core.messages import Messages
-from core.dependencies import get_current_user, get_owned_section, require_teacher
+from core.dependencies import (
+    get_current_student,
+    get_current_user,
+    get_owned_section,
+    require_teacher,
+)
 from core.security import hash_password
-from models.models import Section, Student, User
-from models.enums import UserRole
+from models.models import (
+    Assignment,
+    AssignmentSubmission,
+    Exam,
+    Section,
+    Student,
+    Submission,
+    User,
+)
+from models.enums import SubmissionStatus, UserRole
 from schemas.schemas import (
     SectionCreate,
     SectionResponse,
@@ -37,6 +50,13 @@ async def get_sections(current_user: User = Depends(get_current_user), db: Async
     return list(result.scalars().all())
 
 
+@router.get("/student/me")
+async def get_my_student_record(
+    current_student: Student = Depends(get_current_student),
+):
+    return {"roll_number": current_student.roll_number}
+
+
 @router.post("", response_model=SectionResponse, status_code=status.HTTP_201_CREATED)
 async def create_section(
     section_in: SectionCreate,
@@ -46,6 +66,7 @@ async def create_section(
     section = Section(
         name=section_in.name,
         department=section_in.department,
+        subject=section_in.subject,
         semester=section_in.semester,
         teacher_id=current_user.id,
     )
@@ -85,6 +106,7 @@ async def update_section(
 ):
     section.name = section_in.name
     section.department = section_in.department
+    section.subject = section_in.subject
     section.semester = section_in.semester
     db.add(section)
     await db.flush()
@@ -114,9 +136,37 @@ async def get_section_students(
 
     response = []
     for student in students:
+        exam_scores = await db.execute(
+            select(Submission.total_score, Exam.total_marks)
+            .join(Exam, Submission.exam_id == Exam.id)
+            .where(
+                Submission.student_id == student.id,
+                Submission.status == SubmissionStatus.evaluated,
+                Submission.total_score.is_not(None),
+                Exam.total_marks > 0,
+            )
+        )
+        assignment_scores = await db.execute(
+            select(AssignmentSubmission.total_score, Assignment.total_marks)
+            .join(Assignment, AssignmentSubmission.assignment_id == Assignment.id)
+            .where(
+                AssignmentSubmission.student_id == student.id,
+                AssignmentSubmission.status == SubmissionStatus.evaluated,
+                AssignmentSubmission.total_score.is_not(None),
+                Assignment.total_marks > 0,
+            )
+        )
+
+        percentages = [
+            (float(score) / float(total_marks)) * 100
+            for score, total_marks in [*exam_scores.all(), *assignment_scores.all()]
+        ]
+        average = round(sum(percentages) / len(percentages), 1) if percentages else None
+
         user_res = UserResponse.model_validate(student.user)
         student_res = StudentResponse.model_validate(student)
         student_res.user = user_res
+        student_res.average_score = average
         response.append(student_res)
 
     return response
@@ -128,21 +178,43 @@ async def add_student_to_section(
     section: Section = Depends(get_owned_section),
     db: AsyncSession = Depends(get_db),
 ):
-    email_check = await db.execute(select(User).where(User.email == student_in.email))
-    if email_check.scalar_one_or_none():
+    student_email = str(student_in.email).strip().lower()
+    email_check = await db.execute(select(User).where(func.lower(func.trim(User.email)) == student_email))
+    user = email_check.scalar_one_or_none()
+    temporary_password = None
+    if user and user.role != UserRole.student:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=Messages.EMAIL_TAKEN,
         )
 
-    user = User(
-        email=student_in.email,
-        password_hash=hash_password(student_in.password),
-        role=UserRole.student,
-        full_name=student_in.full_name,
-    )
-    db.add(user)
-    await db.flush()
+    if user is None:
+        if not student_in.password:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Messages.STUDENT_PASSWORD_REQUIRED,
+            )
+        temporary_password = student_in.password
+        user = User(
+            email=student_email,
+            password_hash=hash_password(student_in.password),
+            role=UserRole.student,
+            full_name=student_in.full_name,
+        )
+        db.add(user)
+        await db.flush()
+    else:
+        existing_student = await db.scalar(
+            select(Student.id).where(
+                Student.user_id == user.id,
+                Student.section_id == section.id,
+            )
+        )
+        if existing_student:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Messages.STUDENT_ALREADY_IN_SECTION,
+            )
 
     student = Student(
         user_id=user.id,
@@ -150,7 +222,7 @@ async def add_student_to_section(
         section_id=section.id,
         department=student_in.department,
         semester=student_in.semester,
-        temporary_password=student_in.password,
+        temporary_password=temporary_password,
     )
     db.add(student)
     await db.flush()
@@ -211,7 +283,6 @@ async def import_students_csv(
 
         missing = [name for name, value in {
             "email": email,
-            "password": password,
             "full_name": full_name,
             "roll_number": roll_number,
             "department": department,
@@ -221,27 +292,41 @@ async def import_students_csv(
             errors.append(f"Row {index}: missing {', '.join(missing)}")
             continue
 
-        if len(password) < 6:
-            errors.append(f"Row {index}: password must be at least 6 characters")
-            continue
-
         if "@" not in email or "." not in email:
             errors.append(f"Row {index}: invalid email")
             continue
 
-        email_check = await db.execute(select(User).where(User.email == email))
-        if email_check.scalar_one_or_none():
-            errors.append(f"Email {email} is already registered")
+        user = await db.scalar(select(User).where(User.email == email))
+        is_new_user = user is None
+        if user and user.role != UserRole.student:
+            errors.append(f"Row {index}: {Messages.EMAIL_TAKEN}")
             continue
 
-        user = User(
-            email=email,
-            password_hash=hash_password(password),
-            role=UserRole.student,
-            full_name=full_name,
-        )
-        db.add(user)
-        await db.flush()
+        if user:
+            existing_student = await db.scalar(
+                select(Student.id).where(
+                    Student.user_id == user.id,
+                    Student.section_id == section.id,
+                )
+            )
+            if existing_student:
+                errors.append(f"Row {index}: {Messages.STUDENT_ALREADY_IN_SECTION}")
+                continue
+        else:
+            if not password:
+                errors.append(f"Row {index}: missing password")
+                continue
+            if len(password) < 6:
+                errors.append(f"Row {index}: password must be at least 6 characters")
+                continue
+            user = User(
+                email=email,
+                password_hash=hash_password(password),
+                role=UserRole.student,
+                full_name=full_name,
+            )
+            db.add(user)
+            await db.flush()
 
         student = Student(
             user_id=user.id,
@@ -249,7 +334,7 @@ async def import_students_csv(
             section_id=section.id,
             department=department,
             semester=semester,
-            temporary_password=password,
+            temporary_password=password if is_new_user else None,
         )
         db.add(student)
         await db.flush()
@@ -277,7 +362,11 @@ async def reset_student_temporary_password(
 
     temporary_password = f"Temp{secrets.token_urlsafe(8)}"
     student.user.password_hash = hash_password(temporary_password)
-    student.temporary_password = temporary_password
+    siblings_result = await db.execute(
+        select(Student).where(Student.user_id == student.user_id)
+    )
+    for enrollment in siblings_result.scalars().all():
+        enrollment.temporary_password = temporary_password
 
     await db.commit()
     await db.refresh(student)
@@ -298,11 +387,15 @@ async def remove_student_from_section(
             detail=Messages.STUDENT_NOT_IN_SECTION,
         )
 
-    user_result = await db.execute(select(User).where(User.id == student.user_id))
-    user = user_result.scalar_one_or_none()
-
+    other_enrollment_id = await db.scalar(
+        select(Student.id)
+        .where(Student.user_id == student.user_id, Student.id != student.id)
+        .limit(1)
+    )
     await db.delete(student)
-    if user:
-        await db.delete(user)
+    if other_enrollment_id is None:
+        user = await db.get(User, student.user_id)
+        if user:
+            await db.delete(user)
 
     await db.flush()

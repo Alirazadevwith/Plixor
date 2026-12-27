@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 
 const SIZE_MAP = {
@@ -21,16 +22,24 @@ export const Modal = ({
 }) => {
   useEffect(() => {
     if (!open) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     const onKeyDown = (event) => {
       if (event.key === "Escape") onClose?.();
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
@@ -38,11 +47,12 @@ export const Modal = ({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose?.();
       }}
-      className="fixed inset-0 z-[120] flex items-center justify-center p-4 sm:p-6 backdrop-blur-[2px] animate-fade-in"
+      className="fixed inset-0 z-[120] flex items-center justify-center overflow-y-auto p-3 sm:p-6 backdrop-blur-[2px] animate-fade-in"
       style={{ background: "var(--color-backdrop)" }}
     >
       <div
-        className={`w-full ${SIZE_MAP[size] || SIZE_MAP.md} max-h-[90vh] flex flex-col bg-[var(--color-card)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)] overflow-hidden`}
+        className={`my-auto w-full ${SIZE_MAP[size] || SIZE_MAP.md} max-h-[calc(100vh-1.5rem)] flex min-h-0 flex-col bg-[var(--color-card)] text-[var(--color-text)] border border-[var(--color-border)] rounded-[var(--radius-xl)] shadow-[var(--shadow-lg)] overflow-hidden`}
+        style={{ maxHeight: "calc(100dvh - 1.5rem)" }}
       >
         {(title || onClose) && (
           <div className="px-5 py-4 sm:px-6 border-b border-[var(--color-border)] flex items-center justify-between gap-4 shrink-0">
@@ -76,15 +86,15 @@ export const Modal = ({
             </div>
           </div>
         )}
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1 min-h-0">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
         {footer && (
-          <div className="px-5 py-4 sm:px-6 border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)] flex items-center justify-end gap-2.5 flex-wrap shrink-0">
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2.5 border-t border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-3 sm:px-6 sm:py-4">
             {footer}
           </div>
         )}
       </div>
     </div>
-  );
+  , document.body);
 };
 
 export default Modal;

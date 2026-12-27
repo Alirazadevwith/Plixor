@@ -9,6 +9,9 @@ export const Navbar = ({
   showPaletteButton = true,
   sticky = true,
   className = "",
+  background = "var(--color-navbar)",
+  foreground = "var(--color-navbar-text)",
+  borderColor = "var(--color-navbar-border)",
 }) => {
   const { setPaletteOpen } = useTheme();
   const [scrolled, setScrolled] = useState(false);
@@ -26,10 +29,10 @@ export const Navbar = ({
       className={`h-[var(--navbar-height)] border-b px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4 shrink-0 transition-shadow duration-200 ${sticky ? "sticky top-0 z-30 backdrop-blur-md" : ""} ${scrolled ? "shadow-[var(--shadow-sm)]" : ""} ${className}`}
       style={{
         background: scrolled
-          ? "color-mix(in srgb, var(--color-navbar) 92%, transparent)"
-          : "var(--color-navbar)",
-        color: "var(--color-navbar-text)",
-        borderColor: "var(--color-navbar-border)",
+          ? `color-mix(in srgb, ${background} 92%, transparent)`
+          : background,
+        color: foreground,
+        borderColor,
       }}
     >
       <div className="flex items-center gap-3 min-w-0 shrink-0">{left}</div>
@@ -45,9 +48,9 @@ export const Navbar = ({
             title="Customize theme"
             className="h-9 w-9 inline-flex items-center justify-center rounded-[var(--radius-sm)] border cursor-pointer transition-colors hover:opacity-85"
             style={{
-              borderColor: "var(--color-navbar-border)",
+              borderColor,
               background: "transparent",
-              color: "var(--color-navbar-text)",
+              color: foreground,
             }}
           >
             <Palette size={17} />

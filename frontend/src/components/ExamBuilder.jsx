@@ -1,11 +1,7 @@
 import { useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  FileText,
-  Zap,
-  Brain,
   ClipboardList,
-  Sparkles,
   Trash2,
   CheckCircle2,
   Circle,
@@ -47,6 +43,8 @@ const ExamBuilder = ({ exam }) => {
   const queryClient = useQueryClient();
   const [showAiGenerate, setShowAiGenerate] = useState(false);
   const [expandedQ, setExpandedQ] = useState(null);
+  const [editingQuestionId, setEditingQuestionId] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
 
   const [aiConfig, setAiConfig] = useState({
     topic: "",
@@ -135,6 +133,24 @@ const ExamBuilder = ({ exam }) => {
     },
     onError: (err) =>
       setQuestionActionError(friendlyError(err, "Question could not be deleted.")),
+  });
+
+  const editQuestionMutation = useMutation({
+    mutationFn: async ({ questionId, draft }) => {
+      const res = await api.patch(
+        `/exams/${exam.id}/questions/${questionId}`,
+        draft
+      );
+      return res.data;
+    },
+    onSuccess: () => {
+      setQuestionActionError("");
+      setEditingQuestionId(null);
+      setEditDraft(null);
+      queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
+    },
+    onError: (err) =>
+      setQuestionActionError(friendlyError(err, "Question could not be updated.")),
   });
 
   const generateAiQuestionsMutation = useMutation({
@@ -245,48 +261,69 @@ const ExamBuilder = ({ exam }) => {
       topic: aiConfig.topic.trim(),
       num_questions: count,
       marks: parseFloat(aiConfig.marks),
+      question_type: newQuestion.question_type,
     });
   };
 
-  const totalMarks = questions.reduce((s, q) => s + (q.marks || 0), 0);
+  const totalMarks = questions.reduce(
+    (sum, question) => sum + (Number(question.marks) || 0),
+    0
+  );
+
+  const startQuestionEdit = (question) => {
+    setExpandedQ(question.id);
+    setEditingQuestionId(question.id);
+    setEditDraft({
+      question_text: question.question_text,
+      model_answer: question.model_answer || "",
+      marks: question.marks,
+      rubrics: (question.rubrics || []).map((rubric) => ({
+        id: rubric.id,
+        criterion_name: rubric.criterion_name,
+        description: rubric.description,
+        keywords: rubric.keywords,
+        marks: rubric.marks,
+      })),
+    });
+    setQuestionActionError("");
+  };
 
   return (
     <div className="plixor-builder-grid">
       <div className="flex flex-col gap-4 min-w-0">
         <Card padding="sm" className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
-              <FileText size={19} />
+          <div>
+            <div
+              className="text-base font-bold text-[var(--color-text)]"
+              style={{ fontFamily: "var(--font-display)" }}
+            >
+              Question Bank
             </div>
-            <div>
-              <div
-                className="text-base font-bold text-[var(--color-text)]"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                Question Bank
-              </div>
-              <div className="text-xs text-[var(--color-text-muted)] tabular-nums">
-                {questions.length} question{questions.length !== 1 ? "s" : ""} ·{" "}
-                {totalMarks} total marks
-              </div>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 text-xs tabular-nums">
+              <span className="text-[var(--color-text-muted)]">
+                {questions.length} question{questions.length !== 1 ? "s" : ""}
+              </span>
+              <span className="text-[var(--color-text-secondary)]">
+                Total pts:{" "}
+                <strong className="font-bold text-[var(--color-text)]">
+                  {totalMarks}
+                </strong>
+              </span>
             </div>
           </div>
           <Button
             variant={showAiGenerate ? "primary" : "outline"}
             size="sm"
             onClick={() => setShowAiGenerate((prev) => !prev)}
+            className="btn-fx-subtle"
           >
-            <Zap size={14} />
-            AI Generate
+            Smart Generate
           </Button>
         </Card>
 
         {showAiGenerate && (
           <Card className="border-[var(--color-primary-border)] animate-fade-in">
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center">
-                <Brain size={16} />
-              </div>
+            <div className="mb-4">
               <h3
                 className="text-sm font-bold text-[var(--color-text)] m-0"
                 style={{ fontFamily: "var(--font-display)" }}
@@ -295,6 +332,10 @@ const ExamBuilder = ({ exam }) => {
               </h3>
             </div>
             <form onSubmit={handleAiGenerateSubmit} noValidate className="space-y-3.5">
+              <p className="text-xs text-[var(--color-text-muted)] m-0">
+                Generating {newQuestion.question_type === "mcq" ? "MCQ" : "subjective"} questions,
+                matching the selected type in Create Question.
+              </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label="Topic" error={aiFieldErrors.topic}>
                   <Input
@@ -381,16 +422,18 @@ const ExamBuilder = ({ exam }) => {
                   onDismiss={() => setAiError("")}
                 />
               )}
-              <Button
-                type="submit"
-                fullWidth
-                loading={generateAiQuestionsMutation.isPending}
-              >
-                <Zap size={14} />
-                {generateAiQuestionsMutation.isPending
-                  ? "Generating..."
-                  : "Generate & append"}
-              </Button>
+              <div className="flex justify-end">
+                <Button
+                  type="submit"
+                  size="sm"
+                  loading={generateAiQuestionsMutation.isPending}
+                  className="btn-fx-subtle"
+                >
+                  {generateAiQuestionsMutation.isPending
+                    ? "Generating..."
+                    : "Generate questions"}
+                </Button>
+              </div>
             </form>
           </Card>
         )}
@@ -417,6 +460,7 @@ const ExamBuilder = ({ exam }) => {
               const diff = DIFFICULTY_META[q.difficulty] || DIFFICULTY_META.medium;
               const bloom = BLOOM_META[q.bloom_level] || BLOOM_META.remember;
               const isExpanded = expandedQ === q.id;
+              const isEditing = editingQuestionId === q.id;
 
               return (
                 <Card
@@ -444,12 +488,14 @@ const ExamBuilder = ({ exam }) => {
                       <div className="text-sm font-semibold text-[var(--color-text)] truncate">
                         {q.question_text}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                        <Badge tone={diff.tone}>{diff.label}</Badge>
-                        <Badge tone={bloom.tone}>{bloom.label}</Badge>
-                        <Badge tone="neutral">
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+                        <span className="text-[var(--color-text-secondary)]">
                           {q.question_type === "mcq" ? "MCQ" : "Subjective"}
-                        </Badge>
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{diff.label}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{bloom.label}</span>
                       </div>
                     </div>
 
@@ -458,6 +504,21 @@ const ExamBuilder = ({ exam }) => {
                     </Badge>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (isEditing) {
+                            setEditingQuestionId(null);
+                            setEditDraft(null);
+                          } else {
+                            startQuestionEdit(q);
+                          }
+                        }}
+                      >
+                        {isEditing ? "Cancel" : "Edit"}
+                      </Button>
                       {q.question_type === "subjective" && (
                         <Button
                           variant="secondary"
@@ -468,8 +529,7 @@ const ExamBuilder = ({ exam }) => {
                             generateRubricMutation.mutate(q.id);
                           }}
                         >
-                          <Sparkles size={13} />
-                          <span className="hidden sm:inline">Rubric</span>
+                          <span>Rubric</span>
                         </Button>
                       )}
                       <Button
@@ -494,11 +554,155 @@ const ExamBuilder = ({ exam }) => {
 
                   {isExpanded && (
                     <div className="border-t border-[var(--color-border)] px-4 sm:px-5 py-4 space-y-4">
-                      <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed m-0">
-                        {q.question_text}
-                      </p>
+                      {isEditing && editDraft ? (
+                        <div className="space-y-3">
+                          <FormField label="Question text">
+                            <Textarea
+                              rows={2}
+                              value={editDraft.question_text}
+                              onChange={(e) =>
+                                setEditDraft({
+                                  ...editDraft,
+                                  question_text: e.target.value,
+                                })
+                              }
+                            />
+                          </FormField>
+                          {q.question_type === "subjective" && (
+                            <FormField label="Model answer">
+                              <Textarea
+                                rows={2}
+                                value={editDraft.model_answer}
+                                onChange={(e) =>
+                                  setEditDraft({
+                                    ...editDraft,
+                                    model_answer: e.target.value,
+                                  })
+                                }
+                              />
+                            </FormField>
+                          )}
+                          <FormField label="Question points">
+                            <Input
+                              type="number"
+                              min="1"
+                              step="any"
+                              value={editDraft.marks}
+                              onChange={(e) =>
+                                setEditDraft({
+                                  ...editDraft,
+                                  marks: e.target.value,
+                                })
+                              }
+                            />
+                          </FormField>
+                          {q.question_type === "subjective" &&
+                            editDraft.rubrics.length > 0 && (
+                              <div className="space-y-3">
+                                <div className="text-xs font-semibold text-[var(--color-text-muted)] uppercase tracking-wider">
+                                  Grading rubric
+                                </div>
+                                {editDraft.rubrics.map((rubric, rubricIndex) => (
+                                  <div
+                                    key={rubric.id}
+                                    className="space-y-2 rounded-[var(--radius-sm)] border border-[var(--color-border)] p-3"
+                                  >
+                                    <FormField label="Criterion">
+                                      <Input
+                                        value={rubric.criterion_name}
+                                        onChange={(e) => {
+                                          const rubrics = [...editDraft.rubrics];
+                                          rubrics[rubricIndex] = {
+                                            ...rubric,
+                                            criterion_name: e.target.value,
+                                          };
+                                          setEditDraft({ ...editDraft, rubrics });
+                                        }}
+                                      />
+                                    </FormField>
+                                    <FormField label="Description">
+                                      <Textarea
+                                        rows={2}
+                                        value={rubric.description}
+                                        onChange={(e) => {
+                                          const rubrics = [...editDraft.rubrics];
+                                          rubrics[rubricIndex] = {
+                                            ...rubric,
+                                            description: e.target.value,
+                                          };
+                                          setEditDraft({ ...editDraft, rubrics });
+                                        }}
+                                      />
+                                    </FormField>
+                                    <div className="grid grid-cols-2 gap-3">
+                                      <FormField label="Keywords">
+                                        <Input
+                                          value={rubric.keywords}
+                                          onChange={(e) => {
+                                            const rubrics = [...editDraft.rubrics];
+                                            rubrics[rubricIndex] = {
+                                              ...rubric,
+                                              keywords: e.target.value,
+                                            };
+                                            setEditDraft({ ...editDraft, rubrics });
+                                          }}
+                                        />
+                                      </FormField>
+                                      <FormField label="Criterion points">
+                                        <Input
+                                          type="number"
+                                          min="0.1"
+                                          step="any"
+                                          value={rubric.marks}
+                                          onChange={(e) => {
+                                            const rubrics = [...editDraft.rubrics];
+                                            rubrics[rubricIndex] = {
+                                              ...rubric,
+                                              marks: e.target.value,
+                                            };
+                                            setEditDraft({ ...editDraft, rubrics });
+                                          }}
+                                        />
+                                      </FormField>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          <div className="flex justify-end">
+                            <Button
+                              size="sm"
+                              loading={editQuestionMutation.isPending}
+                              onClick={() =>
+                                editQuestionMutation.mutate({
+                                  questionId: q.id,
+                                  draft: {
+                                    ...editDraft,
+                                    question_text: editDraft.question_text.trim(),
+                                    marks: Number(editDraft.marks),
+                                    model_answer: editDraft.model_answer.trim() || null,
+                                    rubrics: editDraft.rubrics.map((rubric) => ({
+                                      ...rubric,
+                                      criterion_name: rubric.criterion_name.trim(),
+                                      description: rubric.description.trim(),
+                                      keywords: rubric.keywords.trim(),
+                                      marks: Number(rubric.marks),
+                                    })),
+                                  },
+                                })
+                              }
+                            >
+                              Save changes
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed m-0">
+                          {q.question_text}
+                        </p>
+                      )}
 
-                      {q.question_type === "mcq" && q.options && (
+                      {!isEditing && q.question_type === "mcq" && q.options && (
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                           {q.options.map((opt) => (
                             <div
@@ -520,7 +724,8 @@ const ExamBuilder = ({ exam }) => {
                         </div>
                       )}
 
-                      {q.question_type === "subjective" &&
+                      {!isEditing &&
+                        q.question_type === "subjective" &&
                         q.rubrics &&
                         q.rubrics.length > 0 && (
                           <div>
@@ -558,9 +763,8 @@ const ExamBuilder = ({ exam }) => {
         )}
       </div>
 
-      <Card className="lg:sticky lg:top-24">
-        <div className="flex items-center gap-2 mb-4">
-          <Plus size={17} className="text-[var(--color-primary)]" />
+      <Card padding="sm" className="lg:sticky lg:top-24">
+        <div className="flex items-center gap-2 mb-3">
           <h3
             className="text-base font-bold text-[var(--color-text)] m-0"
             style={{ fontFamily: "var(--font-display)" }}
@@ -569,7 +773,7 @@ const ExamBuilder = ({ exam }) => {
           </h3>
         </div>
 
-        <form onSubmit={handleManualAdd} noValidate className="space-y-4">
+        <form onSubmit={handleManualAdd} noValidate className="space-y-3">
           <div>
             <div className="text-xs font-semibold text-[var(--color-text-secondary)] mb-1.5">
               Question type
@@ -604,7 +808,7 @@ const ExamBuilder = ({ exam }) => {
           >
             <Textarea
               ref={manualRefs.question_text}
-              rows={3}
+              rows={2}
               error={Boolean(manualFieldErrors.question_text)}
               value={newQuestion.question_text}
               onChange={(e) => {
@@ -686,7 +890,7 @@ const ExamBuilder = ({ exam }) => {
             >
               <Textarea
                 ref={manualRefs.model_answer}
-                rows={3}
+                rows={2}
                 error={Boolean(manualFieldErrors.model_answer)}
                 value={newQuestion.model_answer}
                 onChange={(e) => {
@@ -783,6 +987,7 @@ const ExamBuilder = ({ exam }) => {
             type="submit"
             fullWidth
             loading={addQuestionMutation.isPending}
+            className="btn-fx-subtle"
           >
             <Plus size={15} />
             {addQuestionMutation.isPending ? "Adding..." : "Add question"}

@@ -16,6 +16,7 @@ import logging
 import re
 import unicodedata
 import zipfile
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Optional
 
@@ -30,15 +31,18 @@ MAX_UPLOAD_BYTES = settings.MAX_UPLOAD_BYTES
 logger = logging.getLogger(__name__)
 
 DOCX_DOCUMENT_ENTRY = "word/document.xml"
+PPTX_SLIDE_RE = re.compile(r"ppt/slides/slide(\d+)\.xml$")
+MAX_NOTEBOOK_OUTPUT_CHARS = 2000
 
 PDF_MAGIC = b"%PDF-"
 ZIP_MAGIC = b"PK\x03\x04"
 
 TYPE_PDF = "application/pdf"
 TYPE_DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+TYPE_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
 TYPE_TEXT = "text/plain"
 
-ALLOWED_TYPES = (TYPE_PDF, TYPE_DOCX, TYPE_TEXT)
+ALLOWED_TYPES = (TYPE_PDF, TYPE_DOCX, TYPE_PPTX, TYPE_TEXT)
 DIRECT_MODEL_MIME_TYPES = frozenset({TYPE_PDF})
 
 REPLACEMENT_CHAR = "�"
@@ -80,22 +84,31 @@ def _detect_type(data: bytes) -> Optional[str]:
         return TYPE_PDF
 
     if data.startswith(ZIP_MAGIC):
-        # A .docx is a zip; a zip is not necessarily a .docx.
+        # Office Open XML files are zip containers; a zip is not necessarily
+        # a Word document or a PowerPoint presentation.
         try:
             with zipfile.ZipFile(io.BytesIO(data)) as zf:
                 names = zf.namelist()
-                if DOCX_DOCUMENT_ENTRY not in names:
-                    return None
+                if DOCX_DOCUMENT_ENTRY in names:
+                    # Check the central-directory size before a parser
+                    # decompresses XML into a potentially huge tree.
+                    declared = zf.getinfo(DOCX_DOCUMENT_ENTRY).file_size
+                    return (
+                        TYPE_DOCX
+                        if declared <= settings.MAX_DOCX_XML_BYTES
+                        else None
+                    )
 
-                # Bound the one entry a parser builds a tree from, read from
-                # the central directory so nothing is decompressed. Charging
-                # the sum of all entries would reject a legitimate essay that
-                # embeds images, while still letting a pure-XML bomb through
-                # under a cap set generously enough to cover those images.
-                declared = zf.getinfo(DOCX_DOCUMENT_ENTRY).file_size
-                if declared > settings.MAX_DOCX_XML_BYTES:
+                slides = [
+                    (int(match.group(1)), name, zf.getinfo(name).file_size)
+                    for name in names
+                    if (match := PPTX_SLIDE_RE.fullmatch(name))
+                ]
+                if not slides:
                     return None
-                return TYPE_DOCX
+                if sum(size for _, _, size in slides) > settings.MAX_DOCX_XML_BYTES:
+                    return None
+                return TYPE_PPTX
         except (zipfile.BadZipFile, KeyError):
             return None
 
@@ -143,11 +156,39 @@ def _extract_docx(data: bytes) -> str:
     return "\n".join(blocks)
 
 
+def _extract_pptx(data: bytes) -> str:
+    drawing_ns = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        slides = sorted(
+            (
+                (int(match.group(1)), name)
+                for name in zf.namelist()
+                if (match := PPTX_SLIDE_RE.fullmatch(name))
+            ),
+            key=lambda slide: slide[0],
+        )
+        blocks = []
+        for slide_number, name in slides:
+            root = ET.fromstring(zf.read(name))
+            paragraphs = []
+            for paragraph in root.iter(f"{drawing_ns}p"):
+                text = "".join(
+                    node.text or "" for node in paragraph.iter(f"{drawing_ns}t")
+                ).strip()
+                if text:
+                    paragraphs.append(text)
+            if paragraphs:
+                blocks.append(f"Slide {slide_number}\n" + "\n".join(paragraphs))
+    return "\n\n".join(blocks)
+
+
 def _extract_sync(data: bytes, media_type: str) -> str:
     if media_type == TYPE_PDF:
         return _extract_pdf(data)
     if media_type == TYPE_DOCX:
         return _extract_docx(data)
+    if media_type == TYPE_PPTX:
+        return _extract_pptx(data)
     return data.decode("utf-8", errors="replace")
 
 
@@ -156,7 +197,9 @@ def extract_notebook_text(data: bytes) -> str:
     if not isinstance(notebook, dict):
         raise ValueError("Invalid notebook document")
 
-    blocks = []
+    source_blocks = []
+    output_blocks = []
+    output_chars = 0
     for cell in notebook.get("cells", []):
         if not isinstance(cell, dict):
             continue
@@ -169,17 +212,18 @@ def extract_notebook_text(data: bytes) -> str:
 
         if source_text.strip():
             label = "Markdown" if cell_type == "markdown" else "Code" if cell_type == "code" else "Notebook"
-            blocks.append(f"[{label} cell]\n{source_text.strip()}")
+            source_blocks.append(f"[{label} cell]\n{source_text.strip()}")
 
-        if cell_type == "code":
+        if cell_type == "code" and output_chars < MAX_NOTEBOOK_OUTPUT_CHARS:
             for output in cell.get("outputs", []) or []:
                 if not isinstance(output, dict):
                     continue
+                output_texts = []
                 text = output.get("text")
                 if isinstance(text, list):
                     text = "".join(text)
                 if isinstance(text, str) and text.strip():
-                    blocks.append(f"[Output]\n{text.strip()}")
+                    output_texts.append(text.strip())
                 if isinstance(output.get("data"), dict):
                     data_outputs = output["data"]
                     for mime_type in ("text/plain", "text/markdown"):
@@ -187,8 +231,18 @@ def extract_notebook_text(data: bytes) -> str:
                         if isinstance(value, list):
                             value = "".join(value)
                         if isinstance(value, str) and value.strip():
-                            blocks.append(f"[Output]\n{value.strip()}")
+                            output_texts.append(value.strip())
+                for output_text in output_texts:
+                    remaining = MAX_NOTEBOOK_OUTPUT_CHARS - output_chars
+                    if remaining <= 0:
+                        break
+                    bounded_output = output_text[:remaining]
+                    output_blocks.append(f"[Output]\n{bounded_output}")
+                    output_chars += len(bounded_output)
 
+    # Keep student-authored cells ahead of generated execution output so
+    # truncation cannot discard the solution in favor of large dataframes.
+    blocks = source_blocks + output_blocks
     if not blocks:
         raise ValueError("Notebook contains no readable cells")
     return "\n\n".join(blocks)

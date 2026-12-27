@@ -22,6 +22,7 @@ export { Navbar } from "./Navbar";
 export { Avatar } from "./Avatar";
 export { BrandMark, BrandLogo, BrandLoader } from "./BrandLogo";
 export { Badge } from "./Badge";
+export { FilterTabs } from "./FilterTabs";
 export {
   LoadingState,
   SkeletonGrid,

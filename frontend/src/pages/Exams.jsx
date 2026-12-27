@@ -3,10 +3,6 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
-  Pencil,
-  Rocket,
-  BarChart3,
-  TrendingUp,
   Archive,
   Plus,
   FileText,
@@ -23,6 +19,7 @@ import {
   Button,
   Card,
   EmptyState,
+  FilterTabs,
   FormField,
   Input,
   Modal,
@@ -43,6 +40,7 @@ const Exams = () => {
   const { isTeacher, isStudent } = useApp();
   const [publishError, setPublishError] = useState("");
   const [selectedExamId, setSelectedExamId] = useState(null);
+  const [examStatusFilter, setExamStatusFilter] = useState("all");
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newExam, setNewExam] = useState({
     title: "",
@@ -84,6 +82,20 @@ const Exams = () => {
       .filter((submission) => submission.status !== "in_progress")
       .map((submission) => submission.exam_id)
   );
+
+  const examStatusCounts = {
+    all: exams.length,
+    active: exams.filter((exam) => !exam.archived_at && exam.status === "active").length,
+    draft: exams.filter((exam) => !exam.archived_at && exam.status === "draft").length,
+    evaluated: exams.filter((exam) => !exam.archived_at && exam.status === "evaluated").length,
+    archived: exams.filter((exam) => Boolean(exam.archived_at)).length,
+  };
+
+  const filteredExams = exams.filter((exam) => {
+    if (examStatusFilter === "all") return true;
+    if (examStatusFilter === "archived") return Boolean(exam.archived_at);
+    return !exam.archived_at && exam.status === examStatusFilter;
+  });
 
   const createExamMutation = useMutation({
     mutationFn: async (exam) => {
@@ -227,27 +239,54 @@ const Exams = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1
-            className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--color-text)] m-0"
+            className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text)] m-0"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Examinations
           </h1>
-          <p className="text-sm text-[var(--color-text-secondary)] mt-1 mb-0">
+          <p className="hidden text-sm text-[var(--color-text-secondary)] mt-1 mb-0 sm:block">
             {isTeacher
               ? "Create, schedule, build questions, and publish exams."
               : "View your available and graded examinations."}
           </p>
         </div>
         {isTeacher && (
-          <Button onClick={() => setShowCreateModal(true)}>
-            <Plus size={16} />
-            New exam
+          <Button
+            size="sm"
+            aria-label="New exam"
+            title="New exam"
+            className="btn-fx-static -mr-3 h-11 w-11 shrink-0 rounded-l-full rounded-r-none p-0 sm:-mr-6 lg:-mr-8"
+            onClick={() => setShowCreateModal(true)}
+          >
+            <Plus size={18} />
           </Button>
         )}
       </div>
+
+      <FilterTabs
+        label="Filter examinations"
+        value={examStatusFilter}
+        onChange={setExamStatusFilter}
+        items={
+          isStudent
+            ? [
+                { value: "all", label: "All", count: examStatusCounts.all },
+                { value: "active", label: "Active", count: examStatusCounts.active },
+                { value: "evaluated", label: "Evaluated", count: examStatusCounts.evaluated },
+              ]
+            : [
+                { value: "all", label: "All", count: examStatusCounts.all },
+                { value: "active", label: "Active", count: examStatusCounts.active },
+                { value: "draft", label: "Draft", count: examStatusCounts.draft },
+                { value: "evaluated", label: "Evaluated", count: examStatusCounts.evaluated },
+                { value: "archived", label: "Archived", count: examStatusCounts.archived },
+              ]
+        }
+        className="self-start"
+      />
 
       {publishError && (
         <ErrorNotice
@@ -259,9 +298,9 @@ const Exams = () => {
 
       {examsLoading ? (
         <SkeletonGrid count={3} height={290} />
-      ) : exams.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {exams.map((exam) => {
+      ) : filteredExams.length > 0 ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
+          {filteredExams.map((exam) => {
             const s = exam.archived_at
               ? STATUS_MAP.archived
               : STATUS_MAP[exam.status] || STATUS_MAP.draft;
@@ -329,56 +368,74 @@ const Exams = () => {
                   {isTeacher && (
                     <>
                       {exam.status === "draft" && (
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={() => setSelectedExamId(exam.id)}
+                            className="btn-fx-static border-[var(--color-border-strong)] bg-[var(--color-card)] text-[var(--color-primary)] hover:bg-[var(--color-primary-soft)]"
                           >
-                            <Pencil size={13} />
                             Questions
                           </Button>
                           <Button
-                            variant="success"
+                            variant="primary"
                             size="sm"
                             loading={publishExamMutation.isPending}
                             onClick={() => publishExamMutation.mutate(exam.id)}
+                            className="btn-fx-static"
                           >
-                            <Rocket size={13} />
                             Publish
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="icon"
+                            className="btn-fx-static h-8 w-8 rounded-[var(--radius-sm)] border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
+                            aria-label={`Archive ${exam.title}`}
+                            title="Archive"
+                            loading={deleteExamMutation.isPending}
+                            onClick={() => deleteExamMutation.mutate(exam.id)}
+                          >
+                            <Archive size={14} />
                           </Button>
                         </div>
                       )}
 
                       {exam.status !== "draft" && (
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2">
                           <Link to={`/results/${exam.id}`}>
-                            <Button variant="outline" size="sm" fullWidth>
-                              <BarChart3 size={13} />
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              fullWidth
+                              className="btn-fx-static"
+                            >
                               Submissions
                             </Button>
                           </Link>
                           <Link to={`/analytics/${exam.id}`}>
-                            <Button variant="secondary" size="sm" fullWidth>
-                              <TrendingUp size={13} />
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              fullWidth
+                              className="btn-fx-static"
+                            >
                               Analytics
                             </Button>
                           </Link>
+                          {!exam.archived_at && (
+                            <Button
+                              variant="secondary"
+                              size="icon"
+                              className="btn-fx-static h-8 w-8 rounded-[var(--radius-sm)] border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
+                              aria-label={`Archive ${exam.title}`}
+                              title="Archive"
+                              loading={deleteExamMutation.isPending}
+                              onClick={() => deleteExamMutation.mutate(exam.id)}
+                            >
+                              <Archive size={14} />
+                            </Button>
+                          )}
                         </div>
-                      )}
-
-                      {!exam.archived_at && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          fullWidth
-                          loading={deleteExamMutation.isPending}
-                          onClick={() => deleteExamMutation.mutate(exam.id)}
-                          className="text-[var(--color-text-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
-                        >
-                          <Archive size={13} />
-                          Archive
-                        </Button>
                       )}
                     </>
                   )}
@@ -387,7 +444,7 @@ const Exams = () => {
                     <>
                       {exam.status === "active" && !handedInExamIds.has(exam.id) && (
                         <Link to={`/exam/${exam.id}`}>
-                          <Button fullWidth>
+                          <Button size="sm" fullWidth className="btn-fx-static">
                             {new Date(exam.start_time).getTime() > Date.now()
                               ? "Join lobby"
                               : "Start exam"}
@@ -413,7 +470,7 @@ const Exams = () => {
       ) : (
         <EmptyState
           icon={FileText}
-          title="No examinations yet"
+          title={examStatusFilter === "all" ? "No examinations yet" : `No ${examStatusFilter} examinations`}
           description={
             isTeacher
               ? "Create your first exam to author questions, attach rubrics, and schedule sessions."
@@ -452,9 +509,9 @@ const Exams = () => {
           id="create-exam-form"
           onSubmit={handleCreateExam}
           noValidate
-          className="space-y-4"
+          className="space-y-3"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Title" error={fieldErrors.title}>
               <Input
                 ref={examRefs.title}
@@ -477,7 +534,7 @@ const Exams = () => {
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Exam type">
               <Select
                 value={newExam.exam_type}
@@ -493,19 +550,35 @@ const Exams = () => {
                 ref={examRefs.section_id}
                 value={newExam.section_id}
                 error={Boolean(fieldErrors.section_id)}
-                onChange={(e) => updateExamField("section_id", e.target.value)}
+                onChange={(e) => {
+                  const sectionId = e.target.value;
+                  const selectedSection = sections.find((section) => section.id === sectionId);
+                  setNewExam((prev) => ({
+                    ...prev,
+                    section_id: sectionId,
+                    subject: selectedSection?.subject || prev.subject,
+                  }));
+                  if (fieldErrors.section_id || fieldErrors.subject) {
+                    setFieldErrors((prev) => {
+                      const next = { ...prev };
+                      delete next.section_id;
+                      delete next.subject;
+                      return next;
+                    });
+                  }
+                }}
               >
                 <option value="">Select section</option>
                 {sections.map((sec) => (
                   <option key={sec.id} value={sec.id}>
-                    {sec.name}
+                    {sec.name}{sec.subject ? ` — ${sec.subject}` : ""}
                   </option>
                 ))}
               </Select>
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField
               label="Duration (minutes)"
               error={fieldErrors.duration_minutes}
@@ -533,7 +606,7 @@ const Exams = () => {
             </FormField>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <FormField label="Start time" error={fieldErrors.start_time}>
               <Input
                 ref={examRefs.start_time}

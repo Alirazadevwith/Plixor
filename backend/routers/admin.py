@@ -259,7 +259,7 @@ async def create_user(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.EMAIL_TAKEN)
 
     user = User(
-        email=payload.email,
+        email=str(payload.email).strip().lower(),
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
         role=payload.role,
@@ -755,6 +755,7 @@ async def list_platform_activity(
             "id": str(sec.id),
             "name": sec.name,
             "department": sec.department,
+            "subject": sec.subject,
             "semester": sec.semester,
             "teacher_name": teacher_name,
         }

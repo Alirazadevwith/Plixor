@@ -1,15 +1,18 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeft,
   Download,
   FileText,
+  Lightbulb,
   Plus,
   RefreshCw,
+  Search,
   Send,
   Sparkles,
+  X,
 } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
@@ -23,6 +26,8 @@ import {
   FormField,
   Input,
   LoadingState,
+  FilterTabs,
+  Modal,
   Table,
   TableBody,
   TableCell,
@@ -38,6 +43,12 @@ const STATE_LABEL = {
   submitted: "Grading...",
   evaluated: "Marked",
   grading_failed: "Grading failed",
+};
+
+const ASSIGNMENT_STATUS = {
+  draft: { label: "Draft", tone: "neutral" },
+  active: { label: "Open", tone: "success" },
+  closed: { label: "Closed", tone: "danger" },
 };
 
 const STATE_TONE = {
@@ -56,6 +67,59 @@ const formatDate = (value) =>
         timeStyle: "short",
       })
     : "—";
+
+const EMPTY_DOCUMENTS = [];
+
+const splitGradingFeedback = (feedback = "") => {
+  const text = String(feedback || "").trim();
+  const strengthLabel = /What went well\s*:/i;
+  const deductionLabel = /Why marks were deducted\s*:/i;
+  const improvementLabel = /How to improve\s*:/i;
+  const strengthMatch = text.match(strengthLabel);
+  const deductionMatch = text.match(deductionLabel);
+  const improvementMatch = text.match(improvementLabel);
+
+  if (strengthMatch || deductionMatch || improvementMatch) {
+    const section = (match, nextLabels) => {
+      if (!match) return "";
+      const start = text.indexOf(match[0]) + match[0].length;
+      const rest = text.slice(start);
+      const nextIndexes = nextLabels
+        .map((label) => rest.match(label)?.index)
+        .filter((index) => index != null);
+      return rest.slice(0, nextIndexes.length ? Math.min(...nextIndexes) : undefined).trim();
+    };
+    return {
+      strength: section(strengthMatch, [deductionLabel, improvementLabel]),
+      deduction: section(deductionMatch, [strengthLabel, improvementLabel]),
+      improvement: section(improvementMatch, [strengthLabel, deductionLabel]),
+      other: "",
+    };
+  }
+
+  const separator = text.match(/[;.!?]\s+(?=(?:add|include|define|explain|provide|describe|compare|contrast|specify|outline|mention|state|support|clarify)\b)/i);
+  if (separator && /(?:missing|missed|incorrect|wrong|lacks|does not|did not|omits|unclear)/i.test(text.slice(0, separator.index))) {
+    const splitAt = separator.index + separator[0].length;
+    return {
+      strength: "",
+      deduction: text.slice(0, splitAt).replace(/[;.!?]\s*$/, "").trim(),
+      improvement: text.slice(splitAt).trim(),
+      other: "",
+    };
+  }
+
+  return { strength: "", deduction: "", improvement: "", other: text };
+};
+
+const feedbackReferencesLine = (feedback, lineNumber) => {
+  const matches = feedback.matchAll(/\bLines?\s+(\d+)(?:\s*[-–]\s*(\d+))?/gi);
+  for (const match of matches) {
+    const first = Number(match[1]);
+    const last = Number(match[2] || first);
+    if (lineNumber >= first && lineNumber <= last) return true;
+  }
+  return false;
+};
 
 const toDateTimeInput = (value) => {
   if (!value) return "";
@@ -135,12 +199,18 @@ const BriefCard = ({ assignment, onError }) => {
 };
 
 const TeacherView = ({ assignment, refetchAssignment }) => {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [overrideFor, setOverrideFor] = useState(null);
   const [overrideScore, setOverrideScore] = useState("");
   const [overrideReason, setOverrideReason] = useState("");
+  const [reviewFor, setReviewFor] = useState(null);
+  const [filesFor, setFilesFor] = useState(null);
+  const [submissionFiles, setSubmissionFiles] = useState([]);
+  const [submissionQuery, setSubmissionQuery] = useState("");
+  const [submissionFilter, setSubmissionFilter] = useState("All");
   const [criteria, setCriteria] = useState(assignment.criteria);
   const [dueAt, setDueAt] = useState(() => toDateTimeInput(assignment.due_at));
   const [cutoffAt, setCutoffAt] = useState(() =>
@@ -151,6 +221,20 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
     queryKey: ["assignment-roster", assignment.id],
     queryFn: async () =>
       (await api.get(`/assignments/${assignment.id}/submissions`)).data,
+  });
+
+  const reviewSubmission = useQuery({
+    queryKey: ["assignment-review-submission", reviewFor],
+    enabled: Boolean(reviewFor),
+    queryFn: async () =>
+      (await api.get(`/assignments/submissions/${reviewFor}`)).data,
+  });
+
+  const reviewEvaluation = useQuery({
+    queryKey: ["assignment-review-evaluation", reviewFor],
+    enabled: Boolean(reviewFor),
+    queryFn: async () =>
+      (await api.get(`/assignments/submissions/${reviewFor}/evaluation`)).data,
   });
 
   const anyGraded = (roster.data || []).some((r) => r.state === "evaluated");
@@ -209,12 +293,14 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       setCutoffAt(toDateTimeInput(updated.cutoff_at));
       setNotice(
         updated.status === "active"
-          ? "Deadline updated. Assignment is open."
+        ? "Deadline updated. Assignment is open and previous submissions were cleared."
           : "Deadline updated."
       );
       setError("");
       refetchAssignment();
       queryClient.invalidateQueries({ queryKey: ["assignments"] });
+      queryClient.invalidateQueries({ queryKey: ["assignment-roster", assignment.id] });
+      queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
       queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
     },
     onError: (err) =>
@@ -281,6 +367,20 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       setError(friendlyError(err, "That submission could not be re-graded.")),
   });
 
+  const approveMutation = useMutation({
+    mutationFn: async (submissionId) =>
+      (await api.post(`/assignments/submissions/${submissionId}/approve`)).data,
+    onSuccess: () => {
+      setReviewFor(null);
+      setNotice("Evaluation approved. The mark is now visible to the student.");
+      setError("");
+      queryClient.invalidateQueries({ queryKey: ["assignment-roster", assignment.id] });
+      queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
+    },
+    onError: (err) =>
+      setError(friendlyError(err, "The evaluation could not be approved.")),
+  });
+
   const overrideMutation = useMutation({
     mutationFn: async () =>
       (
@@ -316,12 +416,17 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       <Card className="space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1
-              className="text-xl sm:text-2xl font-extrabold text-[var(--color-text)] m-0"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              {assignment.title}
-            </h1>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1
+                className="text-xl sm:text-2xl font-bold text-[var(--color-text)] m-0"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {assignment.title}
+              </h1>
+              <Badge tone={ASSIGNMENT_STATUS[assignment.status]?.tone || "neutral"}>
+                {ASSIGNMENT_STATUS[assignment.status]?.label || "Draft"}
+              </Badge>
+            </div>
             <div className="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1.5 tabular-nums">
               {assignment.total_marks} marks · due{" "}
               {formatDate(assignment.due_at)}
@@ -459,7 +564,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
               : null
           }
           title="Upload the file students will download"
-          hint="PDF, Word, text or source code, up to 10 MB. You can replace it at any time."
+          hint="PDF, Word (DOCX), PowerPoint (PPTX), notebook, text or source code, up to 10 MB. You can replace it at any time."
           onResult={() => {
             setNotice("Assignment file uploaded. Students can download it.");
             setError("");
@@ -590,12 +695,44 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
       </Card>
 
       <Card className="space-y-4">
-        <h2
-          className="text-base font-bold text-[var(--color-text)] m-0"
-          style={{ fontFamily: "var(--font-display)" }}
-        >
-          Submissions
-        </h2>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <h2
+            className="text-base font-bold text-[var(--color-text)] m-0"
+            style={{ fontFamily: "var(--font-display)" }}
+          >
+            Submissions
+          </h2>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="relative w-full sm:w-[210px]">
+              <Search size={14} className="text-[var(--color-text-muted)] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={submissionQuery}
+                onChange={(event) => setSubmissionQuery(event.target.value)}
+                placeholder="Search student or roll..."
+                className="w-full h-8 pl-8 pr-7 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[12.5px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:bg-[var(--color-card)] focus:border-[var(--color-primary)]"
+              />
+              {submissionQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSubmissionQuery("")}
+                  aria-label="Clear student search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            <FilterTabs
+              label="Filter assignment submissions"
+              value={submissionFilter}
+              onChange={setSubmissionFilter}
+              items={["All", "Marked", "Grading", "Not started"]}
+            />
+          </div>
+        </div>
 
         {roster.isLoading && <LoadingState label="Loading submissions..." />}
         {roster.isError && (
@@ -621,7 +758,21 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
               </TableRow>
             </TableHead>
             <TableBody>
-              {roster.data.map((row) => (
+              {roster.data
+                .filter((row) => {
+                  const query = submissionQuery.trim().toLowerCase();
+                  const matchesQuery =
+                    !query ||
+                    row.full_name?.toLowerCase().includes(query) ||
+                    String(row.roll_number || "").toLowerCase().includes(query);
+                  const matchesFilter =
+                    submissionFilter === "All" ||
+                    (submissionFilter === "Marked" && row.state === "evaluated") ||
+                    (submissionFilter === "Grading" && row.state === "submitted") ||
+                    (submissionFilter === "Not started" && row.state === "not_started");
+                  return matchesQuery && matchesFilter;
+                })
+                .map((row) => (
                 <TableRow key={row.student_id}>
                   <TableCell numeric className="text-[var(--color-text-muted)]">
                     {row.roll_number}
@@ -637,9 +788,6 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
                       <Badge tone={STATE_TONE[row.state] || "neutral"}>
                         {STATE_LABEL[row.state] || row.state}
                       </Badge>
-                      {row.needs_review && (
-                        <Badge tone="warning">Needs review</Badge>
-                      )}
                     </div>
                   </TableCell>
                   <TableCell numeric className="text-[var(--color-text-secondary)]">
@@ -659,34 +807,27 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
                   <TableCell align="right">
                     {row.submission_id && (
                       <div className="inline-flex items-center gap-1.5">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={async () => {
-                            try {
-                              const res = await api.get(
-                                `/assignments/submissions/${row.submission_id}/document`,
-                                { responseType: "blob" }
-                              );
-                              const url = URL.createObjectURL(res.data);
-                              const link = window.document.createElement("a");
-                              link.href = url;
-                              link.download = "submission";
-                              link.click();
-                              URL.revokeObjectURL(url);
-                            } catch (err) {
-                              setError(
-                                friendlyError(
-                                  err,
-                                  "That document could not be downloaded."
-                                )
-                              );
+                        {row.document_count > 0 && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              openSubmissionFiles(row.submission_id)
                             }
-                          }}
-                        >
-                          <Download size={13} />
-                          File
-                        </Button>
+                          >
+                            <Download size={13} />
+                            Files ({row.document_count})
+                          </Button>
+                        )}
+                        {row.needs_review && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => navigate("/submissions")}
+                          >
+                            Open Evaluation Queue
+                          </Button>
+                        )}
                         {row.state === "evaluated" && (
                           <Button
                             variant="outline"
@@ -719,6 +860,98 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
               ))}
             </TableBody>
           </Table>
+        )}
+
+        {reviewFor && (
+          <Card className="space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="m-0 text-base font-bold text-[var(--color-text)]">Evaluation review</h2>
+                <p className="m-0 mt-1 text-xs text-[var(--color-text-muted)]">
+                  Review the AI feedback before releasing marks to the student.
+                </p>
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => setReviewFor(null)}>
+                <X size={14} /> Close
+              </Button>
+            </div>
+
+            {reviewSubmission.isLoading || reviewEvaluation.isLoading ? (
+              <LoadingState label="Loading evaluation..." />
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="border border-[var(--color-border)] rounded-[var(--radius-md)] overflow-hidden bg-[var(--color-card)]">
+                  <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-xs font-bold">
+                    Submitted file — line review
+                  </div>
+                  <div className="max-h-[520px] overflow-y-auto p-3">
+                    {reviewSubmission.data?.document?.extracted_text ? (
+                      <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap">
+                        {reviewSubmission.data.document.extracted_text.split("\n").map((line, index) => {
+                          const citedBy = (reviewEvaluation.data?.criterion_scores || [])
+                            .map((score) => splitGradingFeedback(score.feedback));
+                          const citedForDeduction = citedBy.some((feedback) =>
+                            feedbackReferencesLine(feedback.deduction, index + 1)
+                          );
+                          const citedForImprovement = citedBy.some((feedback) =>
+                            feedbackReferencesLine(feedback.improvement, index + 1)
+                          );
+                          return (
+                            <div
+                              key={`${index}-${line}`}
+                              className={`flex min-h-[22px] px-2 py-0.5 rounded-[var(--radius-xs)] ${
+                                citedForDeduction
+                                  ? "bg-[var(--color-danger-soft)] ring-1 ring-[var(--color-danger-border)]"
+                                  : citedForImprovement
+                                    ? "bg-[var(--color-warning-soft)] ring-1 ring-[var(--color-warning-border)]"
+                                    : ""
+                              }`}
+                            >
+                              <span className="w-10 shrink-0 text-[var(--color-text-muted)] select-none tabular-nums">{index + 1}</span>
+                              <span>{line || " "}</span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-[var(--color-text-muted)] p-2">
+                        Extracted text is not available. Download the original file for review.
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-3">
+                  <h3 className="m-0 text-sm font-bold">Rubric &amp; feedback</h3>
+                  {(reviewEvaluation.data?.criterion_scores || []).map((score) => {
+                    const criterion = assignment.criteria?.find((item) => item.id === score.criterion_id);
+                    const feedback = splitGradingFeedback(score.feedback);
+                    const lostMarks = Number(criterion?.marks) > score.score;
+                    return (
+                      <div key={score.id} className="p-3 border border-[var(--color-border)] rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)]">
+                        <div className="flex items-start justify-between gap-3">
+                          <strong className="text-sm">{criterion?.criterion_name || "Rubric criterion"}</strong>
+                          <Badge tone={lostMarks ? "danger" : "success"}>{score.score} / {criterion?.marks ?? "—"}</Badge>
+                        </div>
+                        {feedback.strength && <p className="mt-2 mb-0 text-xs"><strong>What went well: </strong>{feedback.strength}</p>}
+                        {feedback.deduction && <p className="mt-2 mb-0 text-xs"><strong>Why marks were deducted: </strong>{feedback.deduction}</p>}
+                        {feedback.improvement && <p className="mt-2 mb-0 text-xs"><strong>How to improve: </strong>{feedback.improvement}</p>}
+                        {feedback.other && <p className="mt-2 mb-0 text-xs whitespace-pre-wrap">{feedback.other}</p>}
+                      </div>
+                    );
+                  })}
+                  <div className="mt-auto flex justify-end gap-2 pt-2">
+                    <Button
+                      loading={approveMutation.isPending}
+                      onClick={() => approveMutation.mutate(reviewFor)}
+                    >
+                      Approve AI marks
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </Card>
         )}
 
         {overrideFor && (
@@ -763,6 +996,40 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
           </div>
         )}
       </Card>
+      <Modal
+        open={Boolean(filesFor)}
+        onClose={() => setFilesFor(null)}
+        title="Submitted files"
+        subtitle={`${submissionFiles.length} file${submissionFiles.length === 1 ? "" : "s"}`}
+        size="sm"
+      >
+        <div className="space-y-2">
+          {submissionFiles.map((file) => (
+            <div
+              key={file.id}
+              className="flex items-center justify-between gap-3 rounded-[var(--radius-sm)] border border-[var(--color-border)] p-3"
+            >
+              <span className="min-w-0 truncate text-sm text-[var(--color-text)]">
+                {file.filename}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  downloadFile(
+                    `/assignments/submissions/${filesFor}/documents/${file.id}`,
+                    file.filename,
+                    setError
+                  )
+                }
+              >
+                <Download size={14} />
+                Download
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Modal>
     </div>
   );
 };
@@ -770,6 +1037,7 @@ const TeacherView = ({ assignment, refetchAssignment }) => {
 const StudentView = ({ assignment }) => {
   const queryClient = useQueryClient();
   const [error, setError] = useState("");
+  const [confirmTurnIn, setConfirmTurnIn] = useState(false);
 
   const submission = useQuery({
     queryKey: ["my-assignment-submission", assignment.id],
@@ -797,19 +1065,35 @@ const StudentView = ({ assignment }) => {
       ).data,
   });
 
+  const openSubmissionFiles = async (submissionId) => {
+    try {
+      const response = await api.get(`/assignments/submissions/${submissionId}`);
+      setSubmissionFiles(
+        response.data.documents ||
+          (response.data.document ? [response.data.document] : [])
+      );
+      setFilesFor(submissionId);
+    } catch (err) {
+      setError(friendlyError(err, "The submitted files could not be loaded."));
+    }
+  };
+
   const turnInMutation = useMutation({
     mutationFn: async () =>
       (await api.post(`/assignments/${assignment.id}/turn-in`)).data,
     onSuccess: () => {
       setError("");
+      setConfirmTurnIn(false);
       queryClient.invalidateQueries({
         queryKey: ["my-assignment-submission", assignment.id],
       });
       queryClient.invalidateQueries({ queryKey: ["student-assignments"] });
       queryClient.invalidateQueries({ queryKey: ["my-submissions"] });
     },
-    onError: (err) =>
-      setError(friendlyError(err, "This could not be turned in.")),
+    onError: (err) => {
+      setConfirmTurnIn(false);
+      setError(friendlyError(err, "This could not be turned in."));
+    },
   });
 
   const current = submission.data;
@@ -818,9 +1102,19 @@ const StudentView = ({ assignment }) => {
   const submissionWindowClosed =
     assignment.status !== "active" ||
     new Date(submissionDeadline).getTime() < Date.now();
-  const document = current?.document || null;
-  const gradeable =
-    document && ["ok", "low_quality"].includes(document.extraction_status);
+  const documents =
+    current?.documents ||
+    (current?.document ? [current.document] : EMPTY_DOCUMENTS);
+  const extractedDocumentsText = documents
+    .filter((file) => file.extracted_text)
+    .map((file) => `--- ${file.filename} ---\n${file.extracted_text}`)
+    .join("\n\n");
+  const gradeable = documents.some(
+    (file) =>
+      ["ok", "low_quality"].includes(file.extraction_status) ||
+      (file.extraction_status === "no_text" &&
+        file.content_type === "application/pdf")
+  );
 
   return (
     <div className="space-y-5">
@@ -828,7 +1122,7 @@ const StudentView = ({ assignment }) => {
 
       <Card className="space-y-3">
         <h1
-          className="text-xl sm:text-2xl font-extrabold text-[var(--color-text)] m-0"
+          className="text-xl sm:text-2xl font-bold text-[var(--color-text)] m-0"
           style={{ fontFamily: "var(--font-display)" }}
         >
           {assignment.title}
@@ -890,7 +1184,7 @@ const StudentView = ({ assignment }) => {
               Your mark
             </h2>
             <div
-              className="text-3xl font-extrabold text-[var(--color-success)] tabular-nums mt-1"
+              className="text-3xl font-bold text-[var(--color-success)] tabular-nums mt-1"
               style={{ fontFamily: "var(--font-display)" }}
             >
               {current.total_score}{" "}
@@ -911,23 +1205,48 @@ const StudentView = ({ assignment }) => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="border border-[var(--color-border)] rounded-[var(--radius-md)] overflow-hidden bg-[var(--color-card)]">
                 <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-xs font-bold text-[var(--color-text)]">
-                  Submitted file
+                  Submitted files
                 </div>
                 <div className="max-h-[520px] overflow-y-auto p-3">
-                  {document?.extracted_text ? (
+                  {documents.length > 1 && (
+                    <div className="mb-3 space-y-1">
+                      {documents.map((file) => (
+                        <div
+                          key={file.id}
+                          className="text-xs text-[var(--color-text-secondary)]"
+                        >
+                          {file.filename}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {extractedDocumentsText ? (
                     <div className="font-mono text-xs leading-relaxed whitespace-pre-wrap text-[var(--color-text)]">
-                      {document.extracted_text.split("\n").map((line, index) => {
-                        const highlighted =
-                          evaluation.data.criterion_scores.some((score) =>
-                            score.feedback?.includes(`Line ${index + 1}`)
+                      {extractedDocumentsText.split("\n").map((line, index) => {
+                        const citedBy = evaluation.data.criterion_scores
+                          .map((score) => ({
+                            ...splitGradingFeedback(score.feedback),
+                          }))
+                          .filter((feedback) =>
+                            Object.values(feedback).some((part) =>
+                              feedbackReferencesLine(part, index + 1)
+                            )
                           );
+                        const citedForDeduction = citedBy.some((feedback) =>
+                          feedbackReferencesLine(feedback.deduction, index + 1)
+                        );
+                        const citedForImprovement = citedBy.some((feedback) =>
+                          feedbackReferencesLine(feedback.improvement, index + 1)
+                        );
                         return (
                           <div
                             key={`${index}-${line}`}
                             className={`flex min-h-[22px] px-2 py-0.5 rounded-[var(--radius-xs)] ${
-                              highlighted
-                                ? "bg-[var(--color-highlight-bg)] ring-1 ring-[var(--color-warning-border)]"
-                                : ""
+                              citedForDeduction
+                                ? "bg-[var(--color-danger-soft)] ring-1 ring-[var(--color-danger-border)]"
+                                : citedForImprovement || citedBy.length > 0
+                                  ? "bg-[var(--color-warning-soft)] ring-1 ring-[var(--color-warning-border)]"
+                                  : ""
                             }`}
                           >
                             <span className="w-10 shrink-0 text-[var(--color-text-muted)] select-none tabular-nums">
@@ -947,10 +1266,17 @@ const StudentView = ({ assignment }) => {
               </div>
 
               <div className="flex flex-col gap-3">
+                <h3 className="m-0 text-sm font-bold text-[var(--color-text)]">
+                  Rubric &amp; feedback
+                </h3>
                 {evaluation.data.criterion_scores.map((score) => {
                   const criterion = assignment.criteria?.find(
                     (item) => item.id === score.criterion_id
                   );
+                  const feedback = splitGradingFeedback(score.feedback);
+                  const maximumMarks = Number(criterion?.marks);
+                  const lostMarks =
+                    Number.isFinite(maximumMarks) && maximumMarks > score.score;
                   return (
                     <div
                       key={score.id}
@@ -960,13 +1286,33 @@ const StudentView = ({ assignment }) => {
                         <strong className="text-sm text-[var(--color-text)]">
                           {criterion?.criterion_name || "Rubric criterion"}
                         </strong>
-                        <Badge tone="success" className="tabular-nums shrink-0">
+                        <Badge tone={lostMarks ? "danger" : "success"} className="tabular-nums shrink-0">
                           {score.score} / {criterion?.marks ?? "—"}
                         </Badge>
                       </div>
-                      {score.feedback && (
+                      {feedback.deduction && (
+                        <div className="mt-2 flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] p-2.5 text-xs leading-relaxed">
+                          <AlertTriangle size={14} className="mt-0.5 shrink-0 text-[var(--color-danger)]" />
+                          <span>
+                            <strong className="text-[var(--color-danger)]">
+                              {lostMarks ? "Why marks were deducted: " : "What needs attention: "}
+                            </strong>
+                            <span className="text-[var(--color-text-secondary)]">{feedback.deduction}</span>
+                          </span>
+                        </div>
+                      )}
+                      {feedback.improvement && (
+                        <div className="mt-2 flex items-start gap-2 rounded-[var(--radius-sm)] border border-[var(--color-warning-border)] bg-[var(--color-warning-soft)] p-2.5 text-xs leading-relaxed">
+                          <Lightbulb size={14} className="mt-0.5 shrink-0 text-[var(--color-warning)]" />
+                          <span>
+                            <strong className="text-[var(--color-warning)]">How to improve: </strong>
+                            <span className="text-[var(--color-text-secondary)]">{feedback.improvement}</span>
+                          </span>
+                        </div>
+                      )}
+                      {feedback.other && (
                         <p className="m-0 text-xs sm:text-sm text-[var(--color-text-secondary)] leading-relaxed whitespace-pre-wrap">
-                          {score.feedback}
+                          {feedback.other}
                         </p>
                       )}
                     </div>
@@ -993,6 +1339,24 @@ const StudentView = ({ assignment }) => {
         />
       )}
 
+      {current &&
+        current.status !== "evaluated" &&
+        documents.length > 0 && (
+          <Card className="space-y-2">
+            <h2 className="m-0 text-sm font-bold text-[var(--color-text)]">
+              Submitted files
+            </h2>
+            {documents.map((file) => (
+              <p
+                key={file.id}
+                className="m-0 text-sm text-[var(--color-text-secondary)]"
+              >
+                {file.filename}
+              </p>
+            ))}
+          </Card>
+        )}
+
       {isDraft && submissionWindowClosed && (
         <ErrorNotice
           message="The deadline has passed. Late submissions are closed."
@@ -1004,8 +1368,16 @@ const StudentView = ({ assignment }) => {
         <Card>
           <DocumentUpload
             endpoint={`/assignments/${assignment.id}/document`}
-            document={document}
-            hint="PDF, Word, text or source code, up to 10 MB. You can replace it until you turn it in."
+            removeEndpoint={`/assignments/${assignment.id}/documents`}
+            documents={documents}
+            multiple
+            hint="Upload multiple PDF, Word (DOCX), PowerPoint (PPTX), notebook, text or source code files. Each file can be up to 10 MB. You can remove them until you turn in."
+            statusCopyOverrides={{
+              no_text: {
+                tone: "warn",
+                text: "No text could be extracted. This PDF will be reviewed directly.",
+              },
+            }}
             onResult={() =>
               queryClient.invalidateQueries({
                 queryKey: ["my-assignment-submission", assignment.id],
@@ -1021,16 +1393,44 @@ const StudentView = ({ assignment }) => {
           <Button
             className="mt-4"
             disabled={!gradeable || turnInMutation.isPending}
-            loading={turnInMutation.isPending}
-            onClick={() => turnInMutation.mutate()}
+            onClick={() => setConfirmTurnIn(true)}
           >
-            <Send size={14} />
-            {turnInMutation.isPending
-              ? "Turning in..."
-              : "Turn in — this is final"}
+            Turn in
           </Button>
         </Card>
       )}
+
+      <Modal
+        open={confirmTurnIn}
+        onClose={() =>
+          !turnInMutation.isPending && setConfirmTurnIn(false)
+        }
+        title="Turn in this assignment?"
+        size="sm"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={turnInMutation.isPending}
+              onClick={() => setConfirmTurnIn(false)}
+            >
+              Keep working
+            </Button>
+            <Button
+              disabled={turnInMutation.isPending}
+              onClick={() => turnInMutation.mutate()}
+            >
+              {turnInMutation.isPending ? "Turning in..." : "Turn in"}
+            </Button>
+          </>
+        }
+      >
+        <p className="m-0 text-sm leading-relaxed text-[var(--color-text-secondary)]">
+          You are submitting {documents.length} file
+          {documents.length === 1 ? "" : "s"}. You will not be able to change
+          your submission after turning it in.
+        </p>
+      </Modal>
     </div>
   );
 };

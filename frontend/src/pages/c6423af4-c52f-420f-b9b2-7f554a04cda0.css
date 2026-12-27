@@ -459,3 +459,330 @@ body {
     border-color: var(--color-border, currentcolor);
   }
 }
+
+/* Product-led landing polish */
+.landing-page {
+  --landing-ink: #17324d;
+  --landing-teal: #0f6b78;
+  --landing-blue: #4a90e2;
+  --landing-line: #dfe6ed;
+}
+
+.landing-header {
+  position: sticky;
+  top: 0;
+  border-bottom: 1px solid rgb(223 230 237 / 88%);
+  background: rgb(250 252 254 / 96%);
+  backdrop-filter: blur(12px);
+}
+
+.landing-header-inner {
+  width: min(calc(100% - 3rem), 1180px);
+  min-height: 72px;
+}
+
+.landing-logo {
+  width: 112px;
+}
+
+.landing-header-nav {
+  gap: 1.6rem;
+  font-size: 0.875rem;
+}
+
+.landing-header-cta {
+  border-radius: 6px;
+  background: var(--landing-teal);
+  color: #fff;
+  box-shadow: 0 1px 2px rgb(15 107 120 / 18%);
+}
+
+.landing-header-cta:hover,
+.landing-header-cta:focus-visible {
+  background: #0b5964;
+  box-shadow: 0 5px 14px rgb(15 107 120 / 18%);
+}
+
+.landing-sign-in {
+  border: 1px solid #cad4de;
+  border-radius: 6px;
+  color: var(--landing-ink);
+}
+
+.landing-page main > section:first-of-type {
+  background: #f7f9fc;
+  border-bottom: 1px solid #e5ebf1;
+}
+
+.landing-page main > section:first-of-type .landing-hero-icon {
+  display: none;
+}
+
+.landing-page main > section:first-of-type > div:last-child {
+  width: min(calc(100% - 3rem), 1180px);
+  min-height: 560px;
+  grid-template-columns: 0.82fr 1.18fr;
+  gap: 4.5rem;
+  padding-block: 54px 64px;
+}
+
+.landing-page main > section:first-of-type h1 {
+  max-width: 560px;
+  color: var(--landing-ink);
+  font-size: 52px;
+  line-height: 1.08;
+}
+
+.landing-page main > section:first-of-type > div:last-child > div:first-child > div:last-of-type {
+  max-width: 420px;
+  border-top: 1px solid #dce4eb;
+  color: #647286;
+}
+
+.landing-page main > section:first-of-type #product {
+  min-height: 430px;
+  border: 1px solid #dbe4ec;
+  border-radius: 8px;
+  background: #edf3f8;
+  box-shadow: 0 18px 45px rgb(23 50 77 / 10%);
+}
+
+.landing-page main > section:first-of-type #product > div:first-child {
+  border: 1px solid #dde5ec;
+  border-radius: 6px;
+  background: #fff;
+  box-shadow: 0 8px 22px rgb(23 50 77 / 8%);
+}
+
+.landing-page main > section:first-of-type #product > div:nth-of-type(2) {
+  border: 1px solid #dbe4ec;
+  border-radius: 6px;
+  box-shadow: 0 14px 32px rgb(23 50 77 / 14%);
+}
+
+.landing-page main > section:first-of-type #product > div:last-child {
+  display: none;
+}
+
+.landing-page main > section:first-of-type a[href="#get-started"] {
+  border-radius: 6px;
+  background: var(--landing-teal);
+  color: #fff;
+}
+
+.landing-page main > section:first-of-type a[href="#get-started"]:hover {
+  background: #0b5964;
+}
+
+@media (max-width: 1023px) {
+  .landing-header-inner {
+    width: calc(100% - 2rem);
+  }
+
+  .landing-page main > section:first-of-type > div:last-child {
+    width: calc(100% - 2.5rem);
+    min-height: auto;
+    grid-template-columns: 1fr;
+    gap: 2.5rem;
+    padding-block: 48px;
+  }
+
+  .landing-page main > section:first-of-type h1 {
+    max-width: 680px;
+  }
+
+  .landing-page main > section:first-of-type #product {
+    max-width: 760px;
+  }
+}
+
+@media (max-width: 767px) {
+  .landing-header-inner {
+    width: calc(100% - 1.5rem);
+  }
+
+  .landing-header-actions {
+    margin-left: auto;
+  }
+
+  .landing-header-cta {
+    display: none;
+  }
+
+  .landing-page main > section:first-of-type > div:last-child {
+    width: calc(100% - 2rem);
+    gap: 2rem;
+    padding-block: 38px 44px;
+  }
+
+  .landing-page main > section:first-of-type h1 {
+    font-size: 38px;
+    line-height: 1.12;
+  }
+
+  .landing-page main > section:first-of-type #product {
+    min-height: auto;
+    padding: 12px;
+  }
+
+  .landing-page main > section:first-of-type #product > div:nth-of-type(2) {
+    padding: 18px;
+  }
+
+  .landing-page main > section:first-of-type #product > div:nth-of-type(3) {
+    width: 92%;
+    margin-top: -14px;
+  }
+}
+
+/* Real product interface treatment */
+.landing-product-toolbar {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid #dbe4ec;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: #fbfdff;
+  color: #647286;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0;
+  padding: 0 14px;
+}
+
+.landing-product-toolbar > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #17324d;
+}
+
+.landing-product-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #38a169;
+  box-shadow: 0 0 0 3px #dff2e7;
+}
+
+.landing-page main > section:first-of-type #product {
+  display: flex;
+  flex-direction: column;
+  background: #edf3f8;
+}
+
+.landing-page main > section:first-of-type #product > div:nth-of-type(2) {
+  border-top: 0;
+  border-radius: 0;
+}
+
+.landing-page main > section:first-of-type #product > div:nth-of-type(3) {
+  margin-top: -28px;
+}
+
+/* Convert feature cards from template tiles into a structured capability grid. */
+section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child {
+  border-top: 1px solid #dfe6ed;
+  border-bottom: 1px solid #dfe6ed;
+  gap: 0;
+}
+
+section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div {
+  min-height: 210px;
+  border: 0;
+  border-right: 1px solid #dfe6ed;
+  border-bottom: 1px solid #dfe6ed;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 30px;
+  transform: none;
+}
+
+section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(3n) {
+  border-right: 0;
+}
+
+section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(n+4) {
+  border-bottom: 0;
+}
+
+section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:hover {
+  background: #fafcff;
+  box-shadow: inset 0 -2px 0 #4a90e2;
+  transform: none;
+}
+
+section[aria-label="PLIXOR assessment capabilities"] .rounded-md.bg-secondary {
+  border: 1px solid #d8e3ed;
+  border-radius: 6px;
+  background: #edf4fb;
+}
+
+/* Make perspectives read as product paths, not marketing cards. */
+.landing-perspective-grid {
+  border-top: 1px solid #dfe6ed;
+  gap: 0;
+}
+
+.landing-perspective-card {
+  border: 0;
+  border-right: 1px solid #dfe6ed;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.landing-perspective-card:last-child {
+  border-right: 0;
+}
+
+.landing-perspective-card:hover {
+  background: #fbfdff;
+  box-shadow: none;
+}
+
+@media (max-width: 1023px) {
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div {
+    border-right: 1px solid #dfe6ed;
+  }
+
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(2n) {
+    border-right: 0;
+  }
+
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(3n) {
+    border-right: 1px solid #dfe6ed;
+  }
+
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(n+5) {
+    border-bottom: 0;
+  }
+
+  .landing-perspective-grid {
+    gap: 1.5rem;
+  }
+
+  .landing-perspective-card {
+    border-right: 0;
+    border-bottom: 1px solid #dfe6ed;
+  }
+}
+
+@media (max-width: 767px) {
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child {
+    border-bottom: 0;
+  }
+
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div,
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(2n),
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:nth-child(3n) {
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid #dfe6ed;
+  }
+
+  section[aria-label="PLIXOR assessment capabilities"] > div > div:last-child > div:last-child {
+    border-bottom: 0;
+  }
+}

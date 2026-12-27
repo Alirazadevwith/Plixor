@@ -1,6 +1,6 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { LogOut, X } from "lucide-react";
-import { Avatar } from "./Avatar";
+import { X } from "lucide-react";
 import { BrandLogo } from "./BrandLogo";
 
 export const Sidebar = ({
@@ -14,18 +14,64 @@ export const Sidebar = ({
   mobileOpen = false,
   onCloseMobile,
 }) => {
+  const navRef = useRef(null);
+  const itemRefs = useRef({});
+  const [activeIndicator, setActiveIndicator] = useState({ top: 0, height: 0, opacity: 0 });
+
+  useEffect(() => {
+    const updateIndicator = () => {
+      const activeItem = items.find((item) => activeCheck(item.path));
+      const activeElement = activeItem ? itemRefs.current[activeItem.path] : null;
+      const navElement = navRef.current;
+      if (!activeElement || !navElement) {
+        setActiveIndicator((current) => ({ ...current, opacity: 0 }));
+        return;
+      }
+
+      const navRect = navElement.getBoundingClientRect();
+      const itemRect = activeElement.getBoundingClientRect();
+      setActiveIndicator({
+        top: itemRect.top - navRect.top + navElement.scrollTop + 8,
+        height: itemRect.height - 16,
+        opacity: 1,
+      });
+    };
+
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(updateIndicator);
+    });
+    navRef.current?.addEventListener("scroll", updateIndicator);
+    window.addEventListener("resize", updateIndicator);
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      window.cancelAnimationFrame(secondFrame);
+      navRef.current?.removeEventListener("scroll", updateIndicator);
+      window.removeEventListener("resize", updateIndicator);
+    };
+  }, [items, activeCheck]);
+
+  const groupedItems = items.reduce((groups, item) => {
+    const title = item.section || sectionLabel;
+    const existing = groups.find((group) => group.title === title);
+    if (existing) existing.items.push(item);
+    else groups.push({ title, items: [item] });
+    return groups;
+  }, []);
+
   const content = (
     <div
       className="h-full flex flex-col border-r"
       style={{
-        background: "var(--color-sidebar)",
-        color: "var(--color-sidebar-text)",
-        borderColor: "var(--color-sidebar-border)",
+        background: "#FFFFFF",
+        color: "#55524B",
+        borderColor: "#E7E5DF",
       }}
     >
       <div
         className="h-[var(--navbar-height)] px-5 flex items-center justify-between border-b shrink-0"
-        style={{ borderColor: "var(--color-sidebar-border)" }}
+        style={{ borderColor: "#E7E5DF" }}
       >
         <Link
           to={homePath}
@@ -34,7 +80,7 @@ export const Sidebar = ({
           aria-label="PLIXOR home"
           style={{ color: "var(--color-sidebar-text)" }}
         >
-          <BrandLogo size="md" typed />
+          <BrandLogo size="sm" />
         </Link>
         {mobileOpen && (
           <button
@@ -50,85 +96,57 @@ export const Sidebar = ({
       </div>
 
       <nav
+        ref={navRef}
         aria-label="Sidebar navigation"
-        className="flex-1 overflow-y-auto px-3 py-4 flex flex-col gap-1.5"
+        className="relative flex-1 overflow-y-auto px-3 py-5 flex flex-col gap-5"
       >
-        <div
-          className="px-3 mb-1.5 text-[11px] font-semibold tracking-wider uppercase"
-          style={{ color: "var(--color-sidebar-muted)" }}
-        >
-          {sectionLabel}
-        </div>
-        {items.map((item) => {
-          const active = activeCheck(item.path);
-          return (
-            <Link
-              key={item.path}
-              to={item.path}
-              onClick={onCloseMobile}
-              aria-current={active ? "page" : undefined}
-              className="flex items-center gap-3 px-4 py-2.5 rounded-[var(--radius-full)] border text-sm whitespace-nowrap transition-all duration-150"
-              style={{
-                fontWeight: active ? 700 : 500,
-                background: active ? "var(--color-sidebar-active-bg)" : "transparent",
-                borderColor: active ? "var(--color-sidebar-active-border)" : "transparent",
-                color: active ? "var(--color-sidebar-active-text)" : "var(--color-sidebar-text)",
-                boxShadow: active ? "var(--shadow-xs)" : "none",
-              }}
-              onMouseEnter={(e) => {
-                if (!active) e.currentTarget.style.background = "var(--color-sidebar-hover)";
-              }}
-              onMouseLeave={(e) => {
-                if (!active) e.currentTarget.style.background = "transparent";
-              }}
-            >
-              <item.Icon size={18} strokeWidth={active ? 2.3 : 1.9} className="shrink-0" />
-              <span className="truncate">{item.label}</span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      <div
-        className="p-4 border-t shrink-0"
-        style={{ borderColor: "var(--color-sidebar-border)" }}
-      >
-        <Link
-          to="/profile"
-          onClick={onCloseMobile}
-          className="flex items-center gap-3 mb-3 p-1.5 rounded-[var(--radius-md)] transition-colors"
-          onMouseEnter={(e) => {
-            e.currentTarget.style.background = "var(--color-sidebar-hover)";
-          }}
-          onMouseLeave={(e) => {
-            e.currentTarget.style.background = "transparent";
-          }}
-        >
-          <Avatar src={avatarUrl} name={user?.full_name} size="md" />
-          <div className="min-w-0 flex-1">
+        {groupedItems.map((group) => (
+          <div key={group.title}>
             <div
-              className="text-sm font-semibold truncate"
-              style={{ color: "var(--color-sidebar-text)" }}
+              className="px-3 mb-2 text-[11px] font-semibold tracking-[0.06em] uppercase"
+              style={{ color: "#8C897F" }}
             >
-              {user?.full_name}
+              {group.title}
             </div>
-            <div
-              className="text-xs capitalize truncate"
-              style={{ color: "var(--color-sidebar-muted)" }}
-            >
-              {user?.role}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const active = activeCheck(item.path);
+                return (
+                  <Link
+                    ref={(element) => {
+                      itemRefs.current[item.path] = element;
+                    }}
+                    key={item.path}
+                    to={item.path}
+                    onClick={onCloseMobile}
+                    aria-current={active ? "page" : undefined}
+                    className="relative flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-sm)] text-[13.5px] whitespace-nowrap transition-[background-color,color,font-weight] duration-300 ease-out"
+                    style={{
+                      fontWeight: active ? 700 : 500,
+                      background: active ? "var(--color-primary-soft)" : "transparent",
+                      color: active ? "var(--color-primary)" : "#55524B",
+                    }}
+                    onMouseEnter={(e) => {
+                      if (!active) e.currentTarget.style.background = "#FAF9F6";
+                    }}
+                    onMouseLeave={(e) => {
+                      if (!active) e.currentTarget.style.background = "transparent";
+                    }}
+                  >
+                    <item.Icon size={17} strokeWidth={active ? 2.3 : 1.9} className="shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                  </Link>
+                );
+              })}
             </div>
           </div>
-        </Link>
-        <button
-          type="button"
-          onClick={onLogout}
-          className="btn-fx btn-fx-primary w-full h-9 px-3 rounded-[var(--radius-sm)] border border-transparent text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer bg-[var(--color-primary)] text-[var(--color-primary-text)] hover:bg-[var(--color-primary-hover)] shadow-[var(--shadow-xs)]"
-        >
-          <LogOut size={14} strokeWidth={2.2} />
-          Sign out
-        </button>
-      </div>
+        ))}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-3 w-[3px] rounded-full bg-[var(--color-primary)] transition-[top,height,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          style={activeIndicator}
+        />
+      </nav>
     </div>
   );
 
@@ -138,13 +156,13 @@ export const Sidebar = ({
         {content}
       </aside>
       {mobileOpen && (
-        <div className="lg:hidden fixed inset-0 z-[90] flex">
+        <div className="lg:hidden fixed inset-0 z-[90] flex justify-end">
           <div
-            className="fixed inset-0 backdrop-blur-[2px]"
+            className="fixed inset-0 backdrop-blur-[2px] animate-fade-in"
             style={{ background: "var(--color-backdrop)" }}
             onClick={onCloseMobile}
           />
-          <aside className="relative w-[272px] max-w-[85vw] h-full z-10 animate-slide-in-left shadow-[var(--shadow-lg)]">
+          <aside className="relative w-[272px] max-w-[85vw] h-[100dvh] z-10 animate-slide-in-right shadow-[var(--shadow-lg)] transition-transform duration-300 ease-out">
             {content}
           </aside>
         </div>

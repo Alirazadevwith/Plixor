@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from graph import nodes
-from models.enums import AssignmentStatus, SubmissionStatus
+from models.enums import AssignmentStatus, ExtractionStatus, SubmissionStatus
 from models.models import AnswerAttachment, AssignmentSubmission, Evaluation
 from services.ai_service import ai_service
 from services.exam_lifecycle import process_due_assignments
@@ -42,6 +42,49 @@ async def test_upload_creates_draft_and_returns_word_count(
     body = res.json()
     assert body["extraction_status"] == "ok"
     assert body["word_count"] > 20
+
+
+async def test_multiple_documents_can_be_uploaded_and_removed_individually(
+    client, make_assignment, make_student
+):
+    assignment = await make_assignment()
+    student = await make_student(section=assignment.section)
+    headers = auth_headers(student.user)
+    url = f"/api/assignments/{assignment.id}/document"
+
+    first = await client.post(
+        url,
+        files={"file": ("first.txt", _long_text())},
+        headers=headers,
+    )
+    second = await client.post(
+        url,
+        files={"file": ("second.txt", _long_text())},
+        headers=headers,
+    )
+    assert first.status_code == second.status_code == 201
+
+    current = await client.get(
+        f"/api/assignments/{assignment.id}/my-submission",
+        headers=headers,
+    )
+    assert [item["filename"] for item in current.json()["documents"]] == [
+        "first.txt",
+        "second.txt",
+    ]
+
+    removed = await client.delete(
+        f"/api/assignments/{assignment.id}/documents/{first.json()['id']}",
+        headers=headers,
+    )
+    assert removed.status_code == 204
+    current = await client.get(
+        f"/api/assignments/{assignment.id}/my-submission",
+        headers=headers,
+    )
+    assert [item["filename"] for item in current.json()["documents"]] == [
+        "second.txt",
+    ]
 
 
 async def test_upload_refused_below_word_floor(client, make_assignment, make_student):
@@ -108,7 +151,7 @@ async def test_student_from_other_section_cannot_upload(
     assert res.status_code == 403
 
 
-async def test_reupload_replaces_previous_document(
+async def test_adding_another_document_keeps_previous_document(
     db, client, make_assignment, make_student
 ):
     assignment = await make_assignment()
@@ -130,7 +173,7 @@ async def test_reupload_replaces_previous_document(
             AnswerAttachment.assignment_submission_id == submission.id
         )
     )
-    assert count == 1
+    assert count == 2
 
 
 async def test_turn_in_requires_a_document(client, make_assignment, make_student):
@@ -238,6 +281,110 @@ async def test_expired_unsubmitted_assignment_is_reported_closed(
     assert row["state"] == "closed"
 
 
+async def test_extending_active_assignment_clears_submissions(
+    client, db, make_assignment, make_student
+):
+    old_deadline = datetime.now(timezone.utc) + timedelta(hours=1)
+    assignment = await make_assignment(status=AssignmentStatus.active, due_at=old_deadline)
+    student = await make_student(section=assignment.section)
+    old_submission = AssignmentSubmission(
+        assignment_id=assignment.id,
+        student_id=student.id,
+        status=SubmissionStatus.evaluated,
+        raw_score=8.0,
+        total_score=8.0,
+        submitted_at=datetime.now(timezone.utc),
+    )
+    db.add(old_submission)
+    await db.flush()
+    later = old_deadline + timedelta(days=7)
+
+    res = await client.put(
+        f"/api/assignments/{assignment.id}",
+        json={
+            "title": assignment.title,
+            "instructions": assignment.instructions,
+            "model_answer": assignment.model_answer,
+            "total_marks": assignment.total_marks,
+            "section_id": str(assignment.section_id),
+            "due_at": later.isoformat(),
+            "cutoff_at": None,
+        },
+        headers=auth_headers(assignment.teacher),
+    )
+    assert res.status_code == 200
+
+    available = await client.get(
+        "/api/assignments/student/available",
+        headers=auth_headers(student.user),
+    )
+    row = next(item for item in available.json() if item["id"] == str(assignment.id))
+    assert row["status"] == "active"
+    assert row["state"] == "not_started"
+
+
+async def test_reopening_assignment_returns_active_and_clears_submissions(
+    client, db, make_assignment, make_student
+):
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    assignment = await make_assignment(status=AssignmentStatus.closed, due_at=past)
+    student = await make_student(section=assignment.section)
+    old_submission = AssignmentSubmission(
+        assignment_id=assignment.id,
+        student_id=student.id,
+        status=SubmissionStatus.evaluated,
+        raw_score=8.0,
+        total_score=8.0,
+        submitted_at=datetime.now(timezone.utc),
+    )
+    db.add(old_submission)
+    await db.flush()
+    db.add(Evaluation(
+        assignment_submission_id=old_submission.id,
+        total_score=8.0,
+        needs_review=False,
+    ))
+    await db.flush()
+    later = datetime.now(timezone.utc) + timedelta(days=7)
+
+    res = await client.put(
+        f"/api/assignments/{assignment.id}",
+        json={
+            "title": assignment.title,
+            "instructions": assignment.instructions,
+            "model_answer": assignment.model_answer,
+            "total_marks": assignment.total_marks,
+            "section_id": str(assignment.section_id),
+            "due_at": later.isoformat(),
+            "cutoff_at": None,
+        },
+        headers=auth_headers(assignment.teacher),
+    )
+    assert res.status_code == 200
+
+    available = await client.get(
+        "/api/assignments/student/available",
+        headers=auth_headers(student.user),
+    )
+    assert available.status_code == 200
+    row = next(item for item in available.json() if item["id"] == str(assignment.id))
+    assert row["status"] == "active"
+    assert row["state"] == "not_started"
+
+    remaining_submission = await db.scalar(
+        select(AssignmentSubmission).where(
+            AssignmentSubmission.assignment_id == assignment.id
+        )
+    )
+    assert remaining_submission is None
+    remaining_evaluation = await db.scalar(
+        select(Evaluation).where(
+            Evaluation.assignment_submission_id == old_submission.id
+        )
+    )
+    assert remaining_evaluation is None
+
+
 async def test_lifecycle_worker_closes_assignment_at_final_deadline(db, make_assignment):
     past = datetime.now(timezone.utc) - timedelta(minutes=1)
     assignment = await make_assignment(due_at=past, cutoff_at=None)
@@ -248,7 +395,7 @@ async def test_lifecycle_worker_closes_assignment_at_final_deadline(db, make_ass
     assert assignment.status == AssignmentStatus.closed
 
 
-async def test_lifecycle_worker_zero_grades_absent_and_draft_students(
+async def test_lifecycle_worker_zero_grades_absent_but_leaves_drafts_ungraded(
     db, client, make_assignment, make_student, make_assignment_submission
 ):
     past = datetime.now(timezone.utc) - timedelta(minutes=1)
@@ -260,6 +407,20 @@ async def test_lifecycle_worker_zero_grades_absent_and_draft_students(
         student=draft_student,
         status=SubmissionStatus.in_progress,
     )
+    draft_text = "draft file not turned in " * 20
+    db.add(
+        AnswerAttachment(
+            assignment_submission_id=draft.id,
+            filename="draft.txt",
+            content_type="text/plain",
+            size_bytes=len(draft_text),
+            content=draft_text.encode(),
+            extracted_text=draft_text,
+            extraction_status=ExtractionStatus.ok,
+            word_count=len(draft_text.split()),
+        )
+    )
+    await db.flush()
 
     await process_due_assignments(db)
 
@@ -273,15 +434,21 @@ async def test_lifecycle_worker_zero_grades_absent_and_draft_students(
     assert absent.status == SubmissionStatus.evaluated
     assert absent.raw_score == 0
     assert absent.total_score == 0
-    assert draft.status == SubmissionStatus.evaluated
-    assert draft.total_score == 0
+    assert draft.status == SubmissionStatus.in_progress
+    assert draft.total_score is None
 
     evaluations = await db.scalars(
         select(Evaluation).where(
-            Evaluation.assignment_submission_id.in_([absent.id, draft.id])
+            Evaluation.assignment_submission_id == absent.id
         )
     )
     assert {evaluation.total_score for evaluation in evaluations} == {0}
+    draft_evaluation = await db.scalar(
+        select(Evaluation).where(
+            Evaluation.assignment_submission_id == draft.id
+        )
+    )
+    assert draft_evaluation is None
 
     res = await client.post(
         f"/api/assignments/submissions/{absent.id}/override",

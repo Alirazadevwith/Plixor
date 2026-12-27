@@ -1,6 +1,6 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from core.database import get_db
 from core.messages import Messages
 from core.security import hash_password, verify_password, create_access_token
@@ -24,7 +24,10 @@ router = APIRouter()
 
 
 async def _find_user(db: AsyncSession, email: str) -> User | None:
-    return await db.scalar(select(User).where(User.email == email))
+    normalized = str(email).strip().lower()
+    return await db.scalar(
+        select(User).where(func.lower(func.trim(User.email)) == normalized)
+    )
 
 
 async def _send_in_background(
@@ -47,6 +50,7 @@ def _token_for(user: User) -> TokenResponse:
 @router.post("/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
 async def register(user_in: UserRegister, db: AsyncSession = Depends(get_db)):
     verify = email_service.is_configured()
+    user_in.email = str(user_in.email).strip().lower()
     user = await _find_user(db, user_in.email)
     if user and (user.email_verified or not verify):
         raise HTTPException(
@@ -128,10 +132,10 @@ async def reset_password(payload: ResetPasswordRequest, db: AsyncSession = Depen
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.CODE_INVALID)
     user.password_hash = hash_password(payload.password)
     user.email_verified = True
-    student = await db.scalar(select(Student).where(Student.user_id == user.id))
-    if student:
+    students_result = await db.execute(select(Student).where(Student.user_id == user.id))
+    for student in students_result.scalars().all():
         student.temporary_password = None
-    await db.flush()
+    await db.commit()
     return MessageResponse(message=Messages.PASSWORD_RESET_DONE)
 
 
@@ -177,15 +181,19 @@ async def update_me(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if user_in.email is not None and user_in.email != current_user.email:
-        result = await db.execute(select(User).where(User.email == user_in.email))
-        existing_user = result.scalar_one_or_none()
+    if user_in.email is not None:
+        normalized_email = str(user_in.email).strip().lower()
+    else:
+        normalized_email = None
+
+    if normalized_email is not None and normalized_email != str(current_user.email).strip().lower():
+        existing_user = await _find_user(db, normalized_email)
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=Messages.EMAIL_TAKEN,
             )
-        current_user.email = user_in.email
+        current_user.email = str(user_in.email).strip().lower()
 
     if user_in.full_name is not None:
         current_user.full_name = user_in.full_name
@@ -198,8 +206,7 @@ async def update_me(
             )
         current_user.password_hash = hash_password(user_in.password)
         student_result = await db.execute(select(Student).where(Student.user_id == current_user.id))
-        student = student_result.scalar_one_or_none()
-        if student:
+        for student in student_result.scalars().all():
             student.temporary_password = None
 
     db.add(current_user)

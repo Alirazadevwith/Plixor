@@ -67,9 +67,18 @@ MODEL_SETTING = {
 }
 
 
-def _is_set(key: Optional[str]) -> bool:
+def _is_set(key: Optional[str], provider: Provider) -> bool:
     value = (key or "").strip()
-    return bool(value) and value.lower() not in PLACEHOLDERS
+    if not value or value.lower() in PLACEHOLDERS:
+        return False
+
+    # Reject malformed credentials before a provider call. This prevents a
+    # forced override or stale .env value from causing every AI feature to fail.
+    if provider == Provider.groq:
+        return value.startswith("gsk_")
+    if provider == Provider.gemini:
+        return value.startswith("AIza")
+    return False
 
 
 def resolve_provider(
@@ -84,8 +93,8 @@ def resolve_provider(
     silently falling back to a provider the operator did not choose.
     """
     available = {
-        Provider.groq: _is_set(groq_key),
-        Provider.gemini: _is_set(gemini_key),
+        Provider.groq: _is_set(groq_key, Provider.groq),
+        Provider.gemini: _is_set(gemini_key, Provider.gemini),
     }
 
     wanted = (override or "").strip().lower()
@@ -215,14 +224,22 @@ def explain_provider_error(exc: Exception, provider: Provider, purpose: Purpose)
             "Configured %s model for %s is unavailable (setting %s): %s",
             provider.value, purpose.value, MODEL_SETTING[(provider, purpose)], raw,
         )
-        return Messages.GRADING_MODEL_UNAVAILABLE
+        return (
+            Messages.GENERATION_MODEL_UNAVAILABLE
+            if purpose == Purpose.generation
+            else Messages.GRADING_MODEL_UNAVAILABLE
+        )
 
     if "invalid api key" in lowered or "401" in raw or "unauthenticated" in lowered:
         logger.error(
             "%s rejected the API key (setting %s): %s",
             provider.value, ENV_VAR[provider], raw,
         )
-        return Messages.GRADING_MODEL_UNAVAILABLE
+        return (
+            Messages.GENERATION_MODEL_UNAVAILABLE
+            if purpose == Purpose.generation
+            else Messages.GRADING_MODEL_UNAVAILABLE
+        )
 
     if "rate limit" in lowered or "429" in raw:
         logger.warning("%s rate limited: %s", provider.value, raw)

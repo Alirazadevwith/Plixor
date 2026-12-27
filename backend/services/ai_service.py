@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from core.database import AsyncSessionLocal
+from core.messages import Messages
 from models.models import (
     AnswerAttachment,
     Assignment,
@@ -18,7 +19,11 @@ from models.models import (
     Submission,
 )
 from models.enums import ExtractionStatus, QuestionType, SubmissionStatus
-from services.answer_resolution import resolve_assignment_answer, resolve_effective_answer
+from services.answer_resolution import (
+    GRADEABLE_STATUSES,
+    resolve_assignment_answer,
+    resolve_effective_answer,
+)
 from services.document_service import DIRECT_MODEL_MIME_TYPES
 from schemas.ai_schemas import (
     AIGeneratedQuestion,
@@ -76,26 +81,77 @@ class AIService:
         bloom_level: str,
         num_questions: int,
         marks: float,
+        question_type: QuestionType = QuestionType.mcq,
     ) -> List[AIGeneratedQuestion]:
         try:
             llm = get_chat_model(Purpose.generation)
         except NoProviderConfigured as e:
-            raise HTTPException(status_code=503, detail=str(e))
+            raise HTTPException(
+                status_code=503, detail=Messages.GENERATION_NOT_CONFIGURED
+            ) from e
         structured_llm = llm.with_structured_output(AIGeneratedQuestionList)
 
         prompt = (
             f"Generate {num_questions} unique examination questions on the topic '{topic}'. "
             f"Difficulty level must be '{difficulty}' and Bloom's Taxonomy level must be '{bloom_level}'. "
             f"Each question should be allocated exactly {marks} marks. "
-            f"For mcq questions, provide exactly 4 options with one correct option. "
-            f"For subjective questions, provide a complete model_answer."
+            f"Every question must be of type '{question_type.value}'; do not generate any other type. "
+            "For mcq questions, provide exactly 4 options with exactly one correct option. "
+            "For subjective questions, provide a complete model_answer."
         )
 
         try:
             response = await invoke_structured(structured_llm, prompt)
+            if len(response.questions) != num_questions:
+                logger.warning(
+                    "Question generation returned %s questions; expected %s",
+                    len(response.questions),
+                    num_questions,
+                )
+                raise HTTPException(
+                    status_code=503, detail=Messages.GENERATION_UNAVAILABLE
+                )
+
+            for index, question in enumerate(response.questions, start=1):
+                if question.question_type != question_type:
+                    logger.warning(
+                        "Generated question %s had type %s; expected %s",
+                        index,
+                        question.question_type.value,
+                        question_type.value,
+                    )
+                    raise HTTPException(
+                        status_code=503, detail=Messages.GENERATION_UNAVAILABLE
+                    )
+                if question_type == QuestionType.mcq and (
+                    question.options is None
+                    or len(question.options) != 4
+                    or sum(option.is_correct for option in question.options) != 1
+                ):
+                    logger.warning(
+                        "Generated MCQ question %s did not contain four options and one correct answer",
+                        index,
+                    )
+                    raise HTTPException(
+                        status_code=503, detail=Messages.GENERATION_UNAVAILABLE
+                    )
+                if question_type == QuestionType.subjective and not (
+                    question.model_answer and question.model_answer.strip()
+                ):
+                    logger.warning(
+                        "Generated subjective question %s did not contain a model answer",
+                        index,
+                    )
+                    raise HTTPException(
+                        status_code=503, detail=Messages.GENERATION_UNAVAILABLE
+                    )
             return response.questions
+        except HTTPException:
+            raise
         except NoProviderConfigured as e:
-            raise HTTPException(status_code=503, detail=str(e))
+            raise HTTPException(
+                status_code=503, detail=Messages.GENERATION_NOT_CONFIGURED
+            ) from e
         except Exception as e:
             raise HTTPException(status_code=503, detail=self._explain(e, Purpose.generation))
 
@@ -128,11 +184,14 @@ class AIService:
     def _explain(exc: Exception, purpose: Purpose) -> str:
         from core.config import settings
 
-        provider = resolve_provider(
-            groq_key=settings.GROQ_API_KEY,
-            gemini_key=settings.GEMINI_API_KEY,
-            override=settings.AI_PROVIDER,
-        )
+        try:
+            provider = resolve_provider(
+                groq_key=settings.GROQ_API_KEY,
+                gemini_key=settings.GEMINI_API_KEY,
+                override=settings.AI_PROVIDER,
+            )
+        except ValueError:
+            return str(exc)
         if provider is None:
             return str(exc)
         return explain_provider_error(exc, provider, purpose)
@@ -339,11 +398,12 @@ class AIService:
             await db.flush()
 
         evaluation.total_score = total_score
-        if review_notes:
-            evaluation.needs_review = True
-            evaluation.review_reason = " ".join(review_notes)
+        evaluation.needs_review = True
+        evaluation.review_reason = " ".join(review_notes) or (
+            "AI evaluation is complete and is waiting for teacher approval."
+        )
         submission.total_score = total_score
-        submission.status = SubmissionStatus.evaluated
+        submission.status = SubmissionStatus.submitted
 
         db.add(evaluation)
         db.add(submission)
@@ -414,7 +474,7 @@ class AIService:
         submission = await db.scalar(
             select(AssignmentSubmission)
             .where(AssignmentSubmission.id == assignment_submission_id)
-            .options(selectinload(AssignmentSubmission.attachment))
+            .options(selectinload(AssignmentSubmission.attachments))
         )
         if not submission:
             return
@@ -473,30 +533,31 @@ class AIService:
 
         review_notes: list[str] = []
         student_answer = resolve_assignment_answer(submission)
-        attachment = submission.attachment
-        student_document = None
+        student_documents = []
 
-        if (
-            not student_answer
-            and attachment is not None
-            and attachment.content_type in DIRECT_MODEL_MIME_TYPES
-        ):
-            doc_bytes = await db.scalar(
-                select(AnswerAttachment.content).where(
-                    AnswerAttachment.id == attachment.id
+        for attachment in submission.attachments:
+            if (
+                attachment.extraction_status not in GRADEABLE_STATUSES
+                and attachment.content_type in DIRECT_MODEL_MIME_TYPES
+            ):
+                doc_bytes = await db.scalar(
+                    select(AnswerAttachment.content).where(
+                        AnswerAttachment.id == attachment.id
+                    )
                 )
-            )
-            if doc_bytes:
-                student_document = {
-                    "mime_type": attachment.content_type,
-                    "data": doc_bytes,
-                    "filename": attachment.filename,
-                }
-                review_notes.append(
-                    "Text could not be extracted from the uploaded document, so "
-                    "it was graded directly from the file and should be checked "
-                    "against the original."
-                )
+                if doc_bytes:
+                    student_documents.append(
+                        {
+                            "mime_type": attachment.content_type,
+                            "data": doc_bytes,
+                            "filename": attachment.filename,
+                        }
+                    )
+                    review_notes.append(
+                        f"Text could not be extracted from {attachment.filename}, "
+                        "so it was graded directly from the file and should be "
+                        "checked against the original."
+                    )
 
         if not criteria:
             review_notes.append(
@@ -511,7 +572,8 @@ class AIService:
                     "submission_id": str(assignment_submission_id),
                     "question_id": str(assignment.id),
                     "student_answer": student_answer,
-                    "student_document": student_document,
+                    "student_document": student_documents[0] if student_documents else None,
+                    "student_documents": student_documents,
                     "question_text": assignment.instructions,
                     "model_answer": assignment.model_answer or "",
                     "total_marks": assignment.total_marks,
@@ -541,11 +603,10 @@ class AIService:
         criteria_total = sum(c["marks"] for c in criteria)
         total_score = normalise_mark(raw_score, criteria_total, assignment.total_marks)
 
-        attachment = submission.attachment
-        if attachment is not None:
+        for attachment in submission.attachments:
             if attachment.extraction_status == ExtractionStatus.low_quality:
                 review_notes.append(
-                    "The uploaded document could not be read reliably, so this "
+                    f"{attachment.filename} could not be read reliably, so this "
                     "mark should be checked against the original file."
                 )
             elif attachment.quality_flag == "short":
@@ -562,13 +623,14 @@ class AIService:
             )
 
         evaluation.total_score = raw_score
-        if review_notes:
-            evaluation.needs_review = True
-            evaluation.review_reason = " ".join(review_notes)
+        evaluation.needs_review = True
+        evaluation.review_reason = " ".join(review_notes) if review_notes else (
+            "AI evaluation is complete and is waiting for teacher approval."
+        )
 
         submission.raw_score = raw_score
         submission.total_score = total_score
-        submission.status = SubmissionStatus.evaluated
+        submission.status = SubmissionStatus.submitted
 
         db.add(evaluation)
         db.add(submission)

@@ -2,8 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import func, select
 
-from models.enums import AssignmentStatus, SubmissionStatus
-from models.models import Assignment, CriterionScore, Evaluation, RubricCriterion
+from models.enums import AssignmentStatus, ExtractionStatus, SubmissionStatus
+from models.models import AnswerAttachment, Assignment, CriterionScore, Evaluation, RubricCriterion
 from schemas.ai_schemas import AIGeneratedRubricCriterion
 from services import ai_service
 from tests.conftest import auth_headers
@@ -290,9 +290,102 @@ async def test_close_blocks_further_work(client, make_assignment):
     assert res.json()["status"] == "closed"
 
 
+async def test_assignment_submission_queue_visible_to_owner(
+    client, db, make_assignment, make_assignment_submission, make_student
+):
+    assignment = await make_assignment(status=AssignmentStatus.active)
+    student = await make_student(section=assignment.section)
+    submitted = await make_assignment_submission(
+        assignment=assignment,
+        student=student,
+        status=SubmissionStatus.submitted,
+        submitted_at=datetime.now(timezone.utc),
+        total_score=7.0,
+    )
+    reviewed_attachment = "student submitted work " * 20
+    db.add(
+        AnswerAttachment(
+            assignment_submission_id=submitted.id,
+            filename="submitted.txt",
+            content_type="text/plain",
+            size_bytes=len(reviewed_attachment),
+            content=reviewed_attachment.encode(),
+            extracted_text=reviewed_attachment,
+            extraction_status=ExtractionStatus.ok,
+            word_count=len(reviewed_attachment.split()),
+        )
+    )
+    reviewed_student = await make_student(section=assignment.section)
+    reviewed = await make_assignment_submission(
+        assignment=assignment,
+        student=reviewed_student,
+        status=SubmissionStatus.evaluated,
+        submitted_at=datetime.now(timezone.utc),
+        total_score=7.0,
+    )
+    db.add(
+        AnswerAttachment(
+            assignment_submission_id=reviewed.id,
+            filename="reviewed.txt",
+            content_type="text/plain",
+            size_bytes=len(reviewed_attachment),
+            content=reviewed_attachment.encode(),
+            extracted_text=reviewed_attachment,
+            extraction_status=ExtractionStatus.ok,
+            word_count=len(reviewed_attachment.split()),
+        )
+    )
+    absent_student = await make_student(section=assignment.section)
+    absent = await make_assignment_submission(
+        assignment=assignment,
+        student=absent_student,
+        status=SubmissionStatus.evaluated,
+        submitted_at=datetime.now(timezone.utc),
+        raw_score=0.0,
+        total_score=0.0,
+    )
+    res = await client.get("/api/assignments/evaluation/queue", headers=auth_headers(assignment.teacher))
+    assert res.status_code == 200, res.text
+    queue = res.json()
+    assert len(queue) == 2
+    assert {row["student"]["id"] for row in queue} == {
+        str(student.id),
+        str(reviewed_student.id),
+    }
+
+
+async def test_assignment_evaluation_feedback_is_not_deleted(client, db, make_assignment, make_assignment_submission, make_student):
+    assignment = await make_assignment(status=AssignmentStatus.active)
+    student = await make_student(section=assignment.section)
+    submission = await make_assignment_submission(
+        assignment=assignment,
+        student=student,
+        status=SubmissionStatus.submitted,
+        submitted_at=datetime.now(timezone.utc),
+    )
+    evaluation = Evaluation(
+        assignment_submission_id=submission.id,
+        total_score=7.0,
+        needs_review=True,
+        review_reason="AI evaluation is waiting for teacher approval.",
+    )
+    db.add(evaluation)
+    await db.flush()
+
+    res = await client.get(
+        f"/api/assignments/submissions/{submission.id}/evaluation",
+        headers=auth_headers(assignment.teacher),
+    )
+    assert res.status_code == 200
+    assert res.json()["review_reason"] == "AI evaluation is waiting for teacher approval."
+
+
 async def test_list_only_returns_own_assignments(client, make_assignment, make_teacher):
     owned = await make_assignment()
     await make_assignment()
     res = await client.get("/api/assignments", headers=auth_headers(owned.teacher))
     assert res.status_code == 200
     assert [a["id"] for a in res.json()] == [str(owned.id)]
+    assert res.json()[0]["section_name"] == owned.section.name
+    assert res.json()[0]["section_department"] == owned.section.department
+    assert res.json()[0]["section_subject"] == owned.section.subject

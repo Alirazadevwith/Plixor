@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Plus, NotebookPen, ChevronRight } from "lucide-react";
+import { CalendarClock, Plus, NotebookPen, ChevronRight, Search, X, FileText, AlertTriangle, BookOpen } from "lucide-react";
 import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
@@ -12,6 +12,7 @@ import {
   Button,
   Card,
   EmptyState,
+  FilterTabs,
   FormField,
   Input,
   Select,
@@ -45,6 +46,8 @@ const formatDate = (value) =>
 const TeacherAssignments = () => {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [assignmentQuery, setAssignmentQuery] = useState("");
   const [briefFile, setBriefFile] = useState(null);
   const [form, setForm] = useState({
     title: "",
@@ -166,21 +169,26 @@ const TeacherAssignments = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex items-center justify-between gap-3">
         <div>
           <h1
-            className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--color-text)] m-0"
+            className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text)] m-0"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Assignments
           </h1>
-          <p className="text-sm text-[var(--color-text-secondary)] mt-1 mb-0">
+          <p className="hidden text-sm text-[var(--color-text-secondary)] mt-1 mb-0 sm:block">
             Work students hand in as a document, graded against your rubric.
           </p>
         </div>
-        <Button onClick={() => setShowForm((v) => !v)}>
-          <Plus size={16} />
-          New assignment
+        <Button
+          size="sm"
+          onClick={() => setShowForm((v) => !v)}
+          aria-label="New assignment"
+          title="New assignment"
+          className="btn-fx-static -mr-3 h-11 w-11 shrink-0 rounded-l-full rounded-r-none p-0 sm:-mr-6 lg:-mr-8"
+        >
+          <Plus size={18} />
         </Button>
       </div>
 
@@ -213,7 +221,7 @@ const TeacherAssignments = () => {
                   <option value="">Choose a class</option>
                   {(sections.data || []).map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name} · {s.department}
+                      {s.name} · {s.department} · {s.subject || "General"}
                     </option>
                   ))}
                 </Select>
@@ -266,11 +274,11 @@ const TeacherAssignments = () => {
 
             <FormField
               label="Assignment file (optional)"
-              hint="PDF, Word, text or source code, up to 10 MB. Students can download this file."
+              hint="PDF, Word (DOCX), PowerPoint (PPTX), notebook, text or source code, up to 10 MB. Students can download this file."
             >
               <input
                 type="file"
-                accept=".pdf,.docx,.txt,.md,.csv,.json,.ipynb,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.php,.rb,.go,.rs,.swift,.kt,.kts,.scala,.sh,.bat,.ps1,.sql,.yaml,.yml,.toml,.ini,.log"
+                accept=".pdf,.docx,.pptx,.txt,.md,.csv,.json,.ipynb,.xml,.html,.css,.js,.jsx,.ts,.tsx,.py,.java,.c,.h,.cpp,.hpp,.cs,.php,.rb,.go,.rs,.swift,.kt,.kts,.scala,.sh,.bat,.ps1,.sql,.yaml,.yml,.toml,.ini,.log"
                 onChange={(event) =>
                   setBriefFile(event.target.files?.[0] || null)
                 }
@@ -334,129 +342,351 @@ const TeacherAssignments = () => {
         />
       )}
 
-      <div className="grid gap-3.5">
-        {(assignments.data || []).map((a) => {
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <FilterTabs
+          label="Filter assignments"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          items={["All", "Open", "Closed"]}
+          className="self-start"
+        />
+
+        <div className="relative w-full md:w-72">
+          <Search size={15} className="text-[var(--color-text-muted)] pointer-events-none absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={assignmentQuery}
+            onChange={(event) => setAssignmentQuery(event.target.value)}
+            placeholder="Search assignments..."
+            className="w-full h-10 pl-9 pr-8 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] text-[13px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-border)] focus:border-[var(--color-primary)]"
+          />
+          {assignmentQuery && (
+            <button
+              type="button"
+              onClick={() => setAssignmentQuery("")}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text)] cursor-pointer"
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="bg-[var(--color-card)] border border-[var(--color-border)] rounded-[var(--radius-lg)] shadow-[var(--shadow-sm)] overflow-x-auto">
+        <table className="w-full text-left border-collapse min-w-[700px]">
+          <thead>
+            <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[12px] font-semibold text-[var(--color-text-muted)]">
+              <th className="py-3 px-6">Assignment</th>
+              <th className="py-3 px-4">Due date</th>
+              <th className="py-3 px-4 text-right">Marks</th>
+              <th className="py-3 px-4">Criteria</th>
+              <th className="py-3 px-4">Status</th>
+              <th className="py-3 px-6 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--color-border)] text-[13.5px]">
+            {(assignments.data || [])
+              .filter((a) => {
+                const st = ASSIGNMENT_STATUS[a.status] || ASSIGNMENT_STATUS.draft;
+                const matchesStatus = statusFilter === "All" || st.label === statusFilter;
+                const query = assignmentQuery.trim().toLowerCase();
+                const classDetails = [
+                  a.section_department,
+                  a.section_subject,
+                  a.section_name,
+                ].filter(Boolean).join(" · ");
+                const matchesQuery =
+                  !query ||
+                  a.title.toLowerCase().includes(query) ||
+                  classDetails.toLowerCase().includes(query);
+                return matchesStatus && matchesQuery;
+              })
+              .map((a) => {
+                const st = ASSIGNMENT_STATUS[a.status] || ASSIGNMENT_STATUS.draft;
+                return (
+                  <tr key={a.id} className="group hover:bg-[var(--color-surface-subtle)] transition-colors">
+                    <td className="py-4 px-6">
+                      <Link to={`/assignments/${a.id}`} className="block">
+                        <span
+                          className="block font-bold text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors"
+                          style={{ fontFamily: "var(--font-display)" }}
+                        >
+                          {a.title}
+                        </span>
+                        <span className="block text-[12.5px] text-[var(--color-text-muted)] mt-0.5">
+                          {[a.section_department, a.section_subject, a.section_name]
+                            .filter(Boolean)
+                            .join(" · ") || "Assignment"}
+                        </span>
+                      </Link>
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--color-text-secondary)] tabular-nums">
+                        <CalendarClock size={13} />
+                        {formatDate(a.due_at)}
+                      </span>
+                    </td>
+                    <td className="py-4 px-4 text-right font-semibold tabular-nums text-[var(--color-text)]">
+                      {a.total_marks}
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      {a.criteria.length === 0 ? (
+                        <span className="text-[12.5px] font-semibold text-[var(--color-warning)]">
+                          0 criteria
+                        </span>
+                      ) : (
+                        <span className="text-[13px] text-[var(--color-text-secondary)] tabular-nums">
+                          {a.criteria.length} {a.criteria.length === 1 ? "criterion" : "criteria"}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-4 px-4">
+                      <Badge tone={st.tone}>{st.label}</Badge>
+                    </td>
+                    <td className="py-4 px-6 text-right">
+                      <Link
+                        to={`/assignments/${a.id}`}
+                        className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--color-primary)] whitespace-nowrap"
+                      >
+                        <span>Open</span>
+                        <ChevronRight size={14} className="transition-transform duration-150 group-hover:translate-x-0.5" />
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+          </tbody>
+        </table>
+
+        {(assignments.data || []).filter((a) => {
           const st = ASSIGNMENT_STATUS[a.status] || ASSIGNMENT_STATUS.draft;
-          return (
-            <Link key={a.id} to={`/assignments/${a.id}`} className="block">
-              <Card
-                interactive
-                className="flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="text-base font-bold text-[var(--color-text)] truncate"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
-                    {a.title}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)] mt-1.5 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CalendarClock size={13} />
-                      Due {formatDate(a.due_at)}
-                    </span>
-                    <span>{a.total_marks} marks</span>
-                    <span>{a.criteria.length} criteria</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <Badge tone={st.tone}>{st.label}</Badge>
-                  <ChevronRight
-                    size={16}
-                    className="text-[var(--color-text-muted)]"
-                  />
-                </div>
-              </Card>
-            </Link>
-          );
-        })}
+          const matchesStatus = statusFilter === "All" || st.label === statusFilter;
+          const query = assignmentQuery.trim().toLowerCase();
+          const classDetails = [a.section_department, a.section_subject, a.section_name]
+            .filter(Boolean)
+            .join(" · ");
+          return matchesStatus && (!query || a.title.toLowerCase().includes(query) || classDetails.toLowerCase().includes(query));
+        }).length === 0 && (
+          <div className="py-12 text-center text-[13.5px] text-[var(--color-text-muted)]">
+            No assignments match your current filter.
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
 const StudentAssignments = () => {
+  const navigate = useNavigate();
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [subjectFilter, setSubjectFilter] = useState("All Subjects");
+  const [assignmentQuery, setAssignmentQuery] = useState("");
+
   const available = useQuery({
     queryKey: ["student-assignments"],
     queryFn: async () => (await api.get("/assignments/student/available")).data,
     refetchInterval: 15000,
   });
 
+  const assignments = available.data || [];
+  const subjectOptions = Array.from(new Set(assignments.map((a) => {
+    const department = a.section_department?.trim();
+    const subject = a.section_subject?.trim();
+    const name = a.section_name?.trim();
+    return [department, subject, name].filter(Boolean).join(" · ") || "General";
+  })));
+
+  const getTab = (assignment) => {
+    if (assignment.state === "grading_failed") return "Review";
+    if (assignment.state === "evaluated") return "Marked";
+    if (assignment.state === "closed" || assignment.status === "closed") return "Closed";
+    return "Open";
+  };
+
+  const filteredAssignments = assignments.filter((assignment) => {
+    const tab = getTab(assignment);
+    if (statusFilter !== "All" && tab !== statusFilter) return false;
+
+    const department = assignment.section_department?.trim();
+    const subjectName = assignment.section_subject?.trim();
+    const name = assignment.section_name?.trim();
+    const subject = [department, subjectName, name].filter(Boolean).join(" · ") || "General";
+    if (subjectFilter !== "All Subjects" && subject !== subjectFilter) return false;
+
+    const query = assignmentQuery.trim().toLowerCase();
+    return !query || assignment.title.toLowerCase().includes(query) || subject.toLowerCase().includes(query);
+  });
+
+  const counts = {
+    All: assignments.length,
+    Open: assignments.filter((a) => getTab(a) === "Open").length,
+    Closed: assignments.filter((a) => getTab(a) === "Closed").length,
+    Review: assignments.filter((a) => getTab(a) === "Review").length,
+    Marked: assignments.filter((a) => getTab(a) === "Marked").length,
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
         <h1
-          className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--color-text)] m-0"
+          className="m-0 text-2xl font-extrabold tracking-tight text-[var(--color-text)] sm:text-3xl"
           style={{ fontFamily: "var(--font-display)" }}
         >
           My Assignments
         </h1>
-        <p className="text-sm text-[var(--color-text-secondary)] mt-1 mb-0">
-          Upload your work as a PDF, Word document, text, or source file.
+        <p className="mb-0 mt-1 text-sm text-[var(--color-text-secondary)]">
+          View, submit, and track assignments for your enrolled sections.
         </p>
       </div>
 
       {available.isError && (
         <ErrorNotice
-          message={friendlyError(
-            available.error,
-            "Assignments could not be loaded."
-          )}
+          message={friendlyError(available.error, "Assignments could not be loaded.")}
           onRetry={() => available.refetch()}
         />
       )}
 
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <FilterTabs
+          label="Filter assignments"
+          value={statusFilter}
+          onChange={setStatusFilter}
+          items={[
+            { value: "All", label: "All", count: counts.All },
+            { value: "Open", label: "Open", count: counts.Open },
+            { value: "Closed", label: "Closed", count: counts.Closed },
+            { value: "Review", label: "Review", count: counts.Review },
+            { value: "Marked", label: "Marked", count: counts.Marked },
+          ]}
+          className="self-start"
+        />
+
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-semibold text-[var(--color-text-secondary)]">Subject:</span>
+            <select
+              value={subjectFilter}
+              onChange={(event) => setSubjectFilter(event.target.value)}
+              className="h-10 min-w-[150px] rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 text-[13px] text-[var(--color-text)] outline-none focus:border-[var(--color-primary)]"
+            >
+              <option>All Subjects</option>
+              {subjectOptions.map((subject) => <option key={subject}>{subject}</option>)}
+            </select>
+          </div>
+          <div className="relative w-full sm:w-72">
+            <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)]" />
+            <input
+              type="text"
+              value={assignmentQuery}
+              onChange={(event) => setAssignmentQuery(event.target.value)}
+              placeholder="Search assignments or subject"
+              className="h-10 w-full rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] pl-9 pr-8 text-[13px] text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] outline-none focus:border-[var(--color-primary)] focus:ring-2 focus:ring-[var(--color-primary-border)]"
+            />
+            {assignmentQuery && (
+              <button type="button" onClick={() => setAssignmentQuery("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] hover:text-[var(--color-text)]">
+                <X size={15} />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
       {available.isLoading && <SkeletonRows count={3} height={84} />}
 
-      {available.data?.length === 0 && (
+      {!available.isLoading && filteredAssignments.length === 0 && (
         <EmptyState
           icon={NotebookPen}
-          title="Nothing due right now"
-          description="Published assignments for your sections will appear here."
+          title="No assignments found"
+          description="Try another filter or check back for newly published work."
         />
       )}
 
-      <div className="grid gap-3.5">
-        {(available.data || []).map((a) => {
-          const state = STATE_COPY[a.state] || STATE_COPY.not_started;
-          return (
-            <Link key={a.id} to={`/assignments/${a.id}`} className="block">
-              <Card
-                interactive
-                className="flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0 flex-1">
-                  <div
-                    className="text-base font-bold text-[var(--color-text)] truncate"
-                    style={{ fontFamily: "var(--font-display)" }}
+      {filteredAssignments.length > 0 && (
+        <div className="overflow-x-auto rounded-[var(--radius-lg)] border border-[var(--color-border)] bg-[var(--color-card)] shadow-[var(--shadow-sm)]">
+          <table className="w-full min-w-[820px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-subtle)] text-[12px] font-semibold text-[var(--color-text-muted)]">
+                <th className="px-6 py-3.5">Assignment</th>
+                <th className="px-4 py-3.5">Subject</th>
+                <th className="px-4 py-3.5">Due Date</th>
+                <th className="px-4 py-3.5">Open / Close</th>
+                <th className="px-4 py-3.5 text-center">Marks</th>
+                <th className="px-6 py-3.5 text-left">My Score</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--color-border)] text-[13.5px]">
+              {filteredAssignments.map((assignment) => {
+                const tab = getTab(assignment);
+                const department = assignment.section_department?.trim();
+                const subjectName = assignment.section_subject?.trim();
+                const name = assignment.section_name?.trim();
+                const subject = [department, subjectName, name].filter(Boolean).join(" · ") || "General";
+                const closed = tab === "Closed";
+
+                return (
+                  <tr
+                    key={assignment.id}
+                    role="link"
+                    tabIndex={0}
+                    onClick={() => navigate(`/assignments/${assignment.id}`)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        navigate(`/assignments/${assignment.id}`);
+                      }
+                    }}
+                    className="group cursor-pointer transition-colors hover:bg-[var(--color-surface-subtle)] focus-visible:bg-[var(--color-surface-subtle)] focus-visible:outline-none"
                   >
-                    {a.title}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)] mt-1.5 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CalendarClock size={13} />
-                      Due {formatDate(a.due_at)}
-                    </span>
-                    <span>Out of {a.total_marks}</span>
-                  </div>
-                  {a.state === "evaluated" && a.total_score != null && (
-                    <div className="text-sm font-bold text-[var(--color-success)] mt-1.5 tabular-nums">
-                      Score: {a.total_score} / {a.total_marks}
-                    </div>
-                  )}
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <Badge tone={state.tone}>{state.label}</Badge>
-                  <ChevronRight
-                    size={16}
-                    className="text-[var(--color-text-muted)]"
-                  />
-                </div>
-              </Card>
-            </Link>
-          );
-        })}
-      </div>
+                    <td className="px-6 py-4">
+                      <div className="flex min-w-[220px] items-center gap-3">
+                        <FileText size={16} className="shrink-0 text-[var(--color-primary)]" />
+                        <span className="truncate font-bold text-[var(--color-text)] group-hover:text-[var(--color-primary)]" style={{ fontFamily: "var(--font-display)" }}>
+                          {assignment.title}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--color-primary-border)] bg-[var(--color-primary-soft)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[var(--color-primary)]">
+                        <BookOpen size={13} />{subject}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap">
+                      <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[var(--color-text-secondary)] tabular-nums">
+                        <CalendarClock size={13} />{formatDate(assignment.due_at)}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4">
+                      <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold ${closed ? "border border-red-200 bg-red-50 text-red-600" : "border border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+                        {closed ? <X size={13} /> : <CalendarClock size={13} />}
+                        {closed ? "Closed" : "Open"}
+                      </span>
+                    </td>
+                    <td className="px-4 py-4 text-center font-semibold tabular-nums text-[var(--color-text)]">
+                      {assignment.total_marks}
+                    </td>
+                    <td className="px-6 py-4">
+                      {tab === "Review" && (
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-md border border-orange-200 bg-orange-50 px-2.5 py-1.5 text-[12px] font-semibold text-orange-700">
+                          <AlertTriangle size={13} />Under Review
+                        </span>
+                      )}
+                      {tab === "Marked" && assignment.total_score != null && (
+                        <span className="inline-flex whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[12px] font-extrabold text-emerald-700 tabular-nums">
+                          {assignment.total_score} / {assignment.total_marks}
+                        </span>
+                      )}
+                      {tab !== "Review" && (tab !== "Marked" || assignment.total_score == null) && (
+                        <span className="text-[12.5px] text-[var(--color-text-muted)]">—</span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };

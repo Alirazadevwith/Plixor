@@ -23,6 +23,23 @@ def test_submission_text_is_numbered_for_line_feedback():
     assert "Line 2: Second wrong point" in numbered
 
 
+def test_criterion_feedback_always_has_three_labeled_sections():
+    from graph.nodes import _format_criterion_feedback
+
+    feedback = _format_criterion_feedback(
+        "How to improve: Write out Softmax(QKᵀ / √dk)V explicitly.",
+        score=2.0,
+        maximum=5.0,
+        description="Explain the attention calculation.",
+    )
+
+    assert feedback.index("What went well:") < feedback.index(
+        "Why marks were deducted:"
+    ) < feedback.index("How to improve:")
+    assert "Write out Softmax(QKᵀ / √dk)V explicitly." in feedback
+    assert "Explain the attention calculation." in feedback
+
+
 def test_normalise_mark_scales_to_total():
     assert normalise_mark(48.0, 60.0, 100.0) == 80.0
 
@@ -41,7 +58,7 @@ async def test_grades_from_uploaded_document(db, make_assignment_submission):
     )
     await ai_service.evaluate_assignment_submission(submission.id, db)
     await db.refresh(submission)
-    assert submission.status == SubmissionStatus.evaluated
+    assert submission.status == SubmissionStatus.submitted
     assert submission.raw_score is not None
     assert submission.total_score is not None
 
@@ -259,7 +276,7 @@ async def test_failed_assignment_grading_can_be_retried(file_db, monkeypatch):
         select(AssignmentSubmission).where(AssignmentSubmission.id == submission_id)
     )
     await file_db.refresh(refreshed)
-    assert refreshed.status == SubmissionStatus.evaluated
+    assert refreshed.status == SubmissionStatus.submitted
     count = await file_db.scalar(
         select(func.count(Evaluation.id)).where(
             Evaluation.assignment_submission_id == submission_id
@@ -306,7 +323,7 @@ async def test_grades_directly_from_document_when_text_not_extracted(
     await ai_service.evaluate_assignment_submission(submission.id, db)
     await db.refresh(submission)
 
-    assert submission.status == SubmissionStatus.evaluated
+    assert submission.status == SubmissionStatus.submitted
     assert submission.raw_score is not None
     assert submission.total_score is not None
 

@@ -93,6 +93,7 @@ class TokenResponse(BaseModel):
 class SectionCreate(BaseModel):
     name: str = Field(min_length=1)
     department: str = Field(min_length=1)
+    subject: str = Field(min_length=1)
     semester: str = Field(min_length=1)
 
 
@@ -100,6 +101,7 @@ class SectionResponse(SafeResponseModel):
     id: uuid.UUID
     name: str
     department: str
+    subject: str
     semester: str
     teacher_id: uuid.UUID
     created_at: datetime
@@ -107,7 +109,7 @@ class SectionResponse(SafeResponseModel):
 
 class StudentCreate(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=6)
+    password: Optional[str] = Field(default=None, min_length=6)
     full_name: str = Field(min_length=1)
     roll_number: str = Field(min_length=1)
     department: str = Field(min_length=1)
@@ -126,6 +128,7 @@ class StudentSummaryResponse(SafeResponseModel):
 
 class StudentResponse(StudentSummaryResponse):
     temporary_password: Optional[str] = None
+    average_score: Optional[float] = None
 
 
 class MCQOptionCreate(BaseModel):
@@ -171,6 +174,22 @@ class QuestionCreate(BaseModel):
     rubrics: Optional[List[RubricCriterionCreate]] = None
 
 
+class RubricCriterionEdit(BaseModel):
+    id: uuid.UUID
+    criterion_name: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    keywords: str = Field(min_length=1)
+    marks: float = Field(gt=0)
+
+
+class QuestionEdit(BaseModel):
+    model_config = ConfigDict(protected_namespaces=())
+    question_text: str = Field(min_length=1)
+    model_answer: Optional[str] = None
+    marks: float = Field(gt=0)
+    rubrics: List[RubricCriterionEdit] = Field(default_factory=list)
+
+
 class QuestionResponse(SafeResponseModel):
     model_config = ConfigDict(from_attributes=True, protected_namespaces=())
     id: uuid.UUID
@@ -184,6 +203,10 @@ class QuestionResponse(SafeResponseModel):
     order_index: int
     options: List[MCQOptionResponse] = []
     rubrics: List[RubricCriterionResponse] = []
+
+
+class FlashcardMasteryUpdate(BaseModel):
+    is_mastered: bool
 
 
 class ExamCreate(BaseModel):
@@ -267,6 +290,9 @@ class AssignmentResponse(SafeResponseModel):
     cutoff_at: Optional[datetime] = None
     status: AssignmentStatus
     created_at: datetime
+    section_name: Optional[str] = None
+    section_department: Optional[str] = None
+    section_subject: Optional[str] = None
     criteria: List[RubricCriterionResponse] = []
     brief: Optional["AssignmentFileResponse"] = None
 
@@ -287,6 +313,7 @@ class AssignmentPublishResponse(BaseModel):
 
 class AssignmentDocumentResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
+    id: uuid.UUID
     filename: str
     content_type: str
     size_bytes: int
@@ -309,6 +336,7 @@ class AssignmentSubmissionResponse(SafeResponseModel):
     is_late: bool
     created_at: datetime
     document: Optional[AssignmentDocumentResponse] = None
+    documents: List[AssignmentDocumentResponse] = Field(default_factory=list)
 
 
 class AssignmentRosterRow(BaseModel):
@@ -320,6 +348,7 @@ class AssignmentRosterRow(BaseModel):
     raw_score: Optional[float] = None
     total_score: Optional[float] = None
     word_count: Optional[int] = None
+    document_count: int = 0
     needs_review: bool = False
     submission_id: Optional[uuid.UUID] = None
 
@@ -348,6 +377,10 @@ class StudentAssignmentListRow(BaseModel):
     state: str
     is_late: bool = False
     total_score: Optional[float] = None
+    section_id: uuid.UUID
+    section_name: Optional[str] = None
+    section_department: Optional[str] = None
+    section_subject: Optional[str] = None
 
 
 class StudentAnswerSave(BaseModel):
@@ -401,6 +434,10 @@ class StudentAnswerResponse(SafeResponseModel):
     selected_option_id: Optional[uuid.UUID] = None
     saved_at: datetime
     attachment: Optional[AttachmentResponse] = None
+
+
+class ExtractedAnswerTextResponse(BaseModel):
+    extracted_text: str
 
 
 class SubmissionResponse(SafeResponseModel):
@@ -493,6 +530,12 @@ class EvaluationResponse(SafeResponseModel):
     mcq_results: List[MCQResultResponse] = []
 
 
+class CriterionScoreOverride(BaseModel):
+    criterion_id: uuid.UUID
+    score: float = Field(ge=0)
+
+
 class OverrideRequest(BaseModel):
     total_score: float = Field(ge=0)
     override_reason: str = Field(min_length=1)
+    criterion_scores: List[CriterionScoreOverride] = []

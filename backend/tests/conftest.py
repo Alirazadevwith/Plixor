@@ -161,6 +161,7 @@ def make_section(db, make_teacher):
         section = Section(
             name=kw.get("name", "Section A"),
             department=kw.get("department", "CS"),
+            subject=kw.get("subject", "General"),
             semester=kw.get("semester", "Fall 2026"),
             teacher_id=teacher.id,
         )
@@ -429,7 +430,7 @@ def make_assignment_submission(db, make_assignment, make_student):
                 quality_flag=kw.get("quality_flag"),
             ))
             await db.flush()
-            await db.refresh(submission, attribute_names=["attachment"])
+            await db.refresh(submission, attribute_names=["attachments"])
 
         submission.assignment = assignment
         submission.student = student

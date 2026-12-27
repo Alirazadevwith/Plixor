@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -6,22 +6,17 @@ import * as zod from "zod";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpenCheck,
   Check,
-  ChevronDown,
   Eye,
   EyeOff,
-  GraduationCap,
   Lock,
   Mail,
-  ShieldCheck,
   User,
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
-import { useTheme } from "../hooks/useTheme";
 import friendlyError from "../lib/errors";
 import ErrorNotice from "../components/ErrorNotice";
-import { BrandLogo, Button, Card, FormField, Input, Navbar, Select } from "../components/ui";
+import { BrandLogo, Button, FormField, Input } from "../components/ui";
 import AccountRecovery from "../components/AccountRecovery";
 
 const loginSchema = zod.object({
@@ -36,24 +31,6 @@ const registerSchema = zod.object({
   role: zod.enum(["teacher", "student"]),
 });
 
-const HIGHLIGHTS = [
-  {
-    title: "Rubric-guided grading",
-    detail: "Consistent criterion scores with partial credit and clear reasoning.",
-    Icon: Check,
-  },
-  {
-    title: "Educator oversight built in",
-    detail: "Review AI-assisted evaluations and adjust any score in seconds.",
-    Icon: ShieldCheck,
-  },
-  {
-    title: "Built for every role",
-    detail: "Dedicated workspaces for faculty, students, and platform admins.",
-    Icon: BookOpenCheck,
-  },
-];
-
 const Login = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [isRegister, setIsRegister] = useState(
@@ -62,9 +39,9 @@ const Login = () => {
   const [apiError, setApiError] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const submitArrowRef = useRef(null);
   const [recovery, setRecovery] = useState(null);
   const { login, register } = useApp();
-  const { isNavbarDark } = useTheme();
   const navigate = useNavigate();
 
   const {
@@ -72,12 +49,36 @@ const Login = () => {
     handleSubmit,
     setError,
     setFocus,
+    setValue,
+    watch,
     getValues,
     formState: { errors, isSubmitting },
     reset,
   } = useForm({
     resolver: zodResolver(isRegister ? registerSchema : loginSchema),
+    defaultValues: { role: "teacher" },
   });
+  const selectedRole = watch("role") || "teacher";
+
+  const animateAuthCorners = () => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const arrow = submitArrowRef.current;
+    if (!arrow) return;
+
+    arrow.getAnimations().forEach((animation) => animation.cancel());
+    arrow.animate(
+      [
+        { transform: "translateX(0)", opacity: 1 },
+        { transform: "translateX(460px)", opacity: 0 },
+      ],
+      {
+        duration: 1100,
+        easing: "cubic-bezier(0.35, 0, 0.2, 1)",
+        fill: "forwards",
+      }
+    );
+  };
 
   const onSubmit = async (data) => {
     setApiError("");
@@ -87,7 +88,7 @@ const Login = () => {
         const account = await register(data.email, data.password, data.role, data.fullName);
         setIsRegister(false);
         setSearchParams({}, { replace: true });
-        reset();
+        reset({ role: "teacher" });
         if (account.verification_required) {
           setRecovery({ step: "verify", email: data.email });
         } else {
@@ -133,94 +134,70 @@ const Login = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[var(--color-text)]">
-      <Navbar
-        left={
-          <Link
-            to="/"
-            aria-label="PLIXOR home"
-            className="flex items-center shrink-0 transition-opacity hover:opacity-85"
-          >
-            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-navbar-text)" }} />
-          </Link>
-        }
-        right={
-          <Link to="/">
-            <Button
-              variant="navbar"
-              size="sm"
-              className="group"
-            >
-              <ArrowLeft
-                size={15}
-                className="transition-transform duration-150 group-hover:-translate-x-0.5"
-              />
-              <span className="hidden sm:inline">Back to home</span>
-            </Button>
-          </Link>
-        }
+    <div
+      className="relative min-h-screen flex flex-col overflow-hidden bg-[#F5F7FA] text-[#202B40]"
+      style={{
+        "--font-display": '"Lexend Deca", sans-serif',
+        "--font-sans": '"Noto Sans", sans-serif',
+        "--color-text": "#202B40",
+        "--color-text-secondary": "#46536B",
+        "--color-text-muted": "#64728A",
+        "--color-border": "#DCE2EB",
+        "--color-input-bg": "#FFFFFF",
+        "--color-surface-subtle": "#FAFBFD",
+        "--color-card": "#FFFFFF",
+      }}
+    >
+      <div aria-hidden="true" className="hero-grid-bg pointer-events-none absolute inset-0" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[14%] left-1/2 -translate-x-1/2 w-[780px] h-[460px] rounded-full bg-[radial-gradient(ellipse_at_center,rgba(49,88,197,0.13)_0%,rgba(245,247,250,0)_68%)]"
       />
 
-      <main className="flex-1 min-h-0 grid lg:grid-cols-[1.02fr_0.98fr]">
-        <aside className="hidden lg:flex relative overflow-hidden flex-col justify-between p-10 xl:p-12 auth-showcase-surface text-[var(--color-inverse-text)]">
-          <div aria-hidden="true" className="absolute inset-0 auth-showcase-grid opacity-70 pointer-events-none" />
+      <header className="relative z-10 h-16 px-5 sm:px-8 flex items-center justify-between max-w-[1200px] w-full mx-auto">
+        <Link
+          to="/"
+          aria-label="Back to PLIXOR home"
+          className="inline-flex items-center shrink-0 text-[var(--color-primary)] transition-opacity hover:opacity-80"
+        >
+          <BrandLogo size="md" />
+        </Link>
+        <Link
+          to="/"
+          className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#46536B] hover:text-[#202B40] transition-colors whitespace-nowrap"
+        >
+          <ArrowLeft size={14} />
+          <span>Back to home</span>
+        </Link>
+      </header>
 
-          <div className="relative z-10 max-w-lg my-auto">
-            <h1
-              className="animate-rise-in text-3xl xl:text-4xl font-extrabold tracking-tight leading-[1.12] m-0"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              Thoughtful grading.
-              <br />
-              Total clarity.
-            </h1>
-            <p className="animate-rise-in delay-75 text-sm xl:text-base text-[var(--color-inverse-muted)] leading-relaxed mt-3 mb-6 max-w-md">
-              PLIXOR unites structured exams, rubric-grounded evaluation, and transparent feedback inside one calm, reliable workspace.
-            </p>
-
-            <div className="animate-rise-in delay-150 space-y-2.5">
-              {HIGHLIGHTS.map(({ title, detail, Icon }) => (
-                <div
-                  key={title}
-                  className="px-4 py-3 rounded-[var(--radius-lg)] border transition-colors duration-200 flex items-start gap-3"
-                  style={{
-                    borderColor: "var(--color-inverse-border)",
-                    background: "color-mix(in srgb, var(--color-inverse-text) 5%, transparent)",
-                  }}
-                >
-                  <div
-                    className="w-8 h-8 rounded-[var(--radius-md)] flex items-center justify-center shrink-0"
-                    style={{
-                      background: "color-mix(in srgb, var(--color-primary) 26%, transparent)",
-                      color: "var(--color-inverse-text)",
-                    }}
-                  >
-                    <Icon size={16} />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[var(--color-inverse-text)]">
-                      {title}
-                    </div>
-                    <div className="text-xs text-[var(--color-inverse-muted)] mt-0.5 leading-relaxed">
-                      {detail}
-                    </div>
-                  </div>
-                </div>
-              ))}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-5 py-8 sm:py-10">
+        <div className="w-full max-w-[448px] animate-stage-enter">
+          {!recovery && (
+            <div key={isRegister ? "register-heading" : "login-heading"} className="flex flex-col items-center gap-3 text-center mb-7 animate-fade-in">
+              <h1
+                className="text-[32px] sm:text-[38px] font-bold tracking-[-0.03em] text-[#202B40] leading-[1.06] m-0"
+                style={{ fontFamily: "var(--font-display)" }}
+              >
+                {isRegister ? "Create your workspace." : "Welcome back."}
+              </h1>
+              <p className="text-[14.5px] text-[#64728A] m-0">
+                {isRegister
+                  ? "Structured assessment for educators and students."
+                  : "Resume grading queues, rubrics, and feedback sheets."}
+              </p>
             </div>
-          </div>
+          )}
 
-          <div className="relative z-10 animate-rise-in delay-225 flex items-center justify-between text-xs text-[var(--color-inverse-muted)] pt-4 border-t border-[var(--color-inverse-border)]">
-            <span>Clear criteria · Partial credit · Educator oversight</span>
-            <span>© 2025 PLIXOR</span>
-          </div>
-        </aside>
+          <div className="relative">
+            <span aria-hidden="true" className="auth-corner auth-corner-tl hidden sm:block absolute -top-2 -left-2 w-2.5 h-2.5 border-t border-l border-[#B8C4D6]" />
+            <span aria-hidden="true" className="auth-corner auth-corner-tr hidden sm:block absolute -top-2 -right-2 w-2.5 h-2.5 border-t border-r border-[#B8C4D6]" />
+            <span aria-hidden="true" className="auth-corner auth-corner-bl hidden sm:block absolute -bottom-2 -left-2 w-2.5 h-2.5 border-b border-l border-[#B8C4D6]" />
+            <span aria-hidden="true" className="auth-corner auth-corner-br hidden sm:block absolute -bottom-2 -right-2 w-2.5 h-2.5 border-b border-r border-[#B8C4D6]" />
 
-        <section className="flex flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-7 lg:px-8 lg:py-6 min-h-[calc(100vh-var(--navbar-height))]">
-          <div className="w-full max-w-[430px]">
-            <div className="animate-scale-fade-in">
-              <Card padding="none" className="p-5 sm:p-6 shadow-[var(--shadow-md)]">
-                {recovery ? (
+            <div className="bg-white border border-[#DCE2EB] rounded-[8px] shadow-[0_1px_2px_rgba(32,43,64,0.04),0_28px_60px_-32px_rgba(32,43,64,0.2)] overflow-hidden">
+              {recovery ? (
+                <div className="p-6 sm:p-7">
                   <AccountRecovery
                     key={recovery.step}
                     step={recovery.step}
@@ -229,261 +206,243 @@ const Login = () => {
                     onVerified={() => navigate("/dashboard")}
                     onDone={(message) => {
                       setRecovery(null);
-                      reset();
+                      reset({ role: "teacher" });
                       setSuccessMsg(message);
                     }}
                   />
-                ) : (
-                  <>
-                <div key={isRegister ? "register-header" : "login-header"} className="animate-fade-in mb-3.5">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-1">
-                    <span className="w-1.5 h-1.5 rounded-[var(--radius-full)] bg-[var(--color-primary)]" />
-                    {isRegister ? "Create workspace account" : "PLIXOR workspace"}
-                  </div>
-                  <h2
-                    className="text-xl sm:text-2xl font-extrabold tracking-tight text-[var(--color-text)] m-0 leading-tight"
-                    style={{ fontFamily: "var(--font-display)" }}
-                  >
-                    {isRegister ? "Create your account" : "Welcome back"}
-                  </h2>
-                  <p className="text-xs sm:text-[13px] text-[var(--color-text-secondary)] mt-1 mb-0 leading-snug">
-                    {isRegister
-                      ? "Set up your account to start creating or joining assessments."
-                      : "Sign in to continue to your assessments, rubrics, and feedback."}
-                  </p>
                 </div>
-
-                <div
-                  role="tablist"
-                  aria-label="Account access mode"
-                  className="grid grid-cols-2 p-1 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] mb-3.5"
-                >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={!isRegister}
-                    onClick={() => switchMode(false)}
-                    className={`h-8 rounded-[var(--radius-sm)] text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer border-0 ${
-                      !isRegister
-                        ? "bg-[var(--color-card)] text-[var(--color-text)] shadow-[var(--shadow-xs)]"
-                        : "bg-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    }`}
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={isRegister}
-                    onClick={() => switchMode(true)}
-                    className={`h-8 rounded-[var(--radius-sm)] text-xs sm:text-sm font-semibold transition-all duration-200 cursor-pointer border-0 ${
-                      isRegister
-                        ? "bg-[var(--color-card)] text-[var(--color-text)] shadow-[var(--shadow-xs)]"
-                        : "bg-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]"
-                    }`}
-                  >
-                    Create account
-                  </button>
-                </div>
-
-                {successMsg && (
-                  <div className="mb-3 animate-fade-in">
-                    <ErrorNotice tone="success" message={successMsg} compact />
-                  </div>
-                )}
-
-                {apiError && (
-                  <div className="mb-3 animate-fade-in">
-                    <ErrorNotice message={apiError} compact />
-                  </div>
-                )}
-
-                <form
-                  key={isRegister ? "register-form" : "login-form"}
-                  onSubmit={handleSubmit(onSubmit)}
-                  noValidate
-                  className="space-y-2.5 animate-fade-in"
-                >
-                  {isRegister && (
-                    <FormField
-                      label="Full name"
-                      htmlFor="fullName"
-                      error={errors.fullName?.message}
-                    >
-                      <div className="relative group">
-                        <User
-                          size={15}
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
-                        />
-                        <Input
-                          id="fullName"
-                          type="text"
-                          autoComplete="name"
-                          error={Boolean(errors.fullName)}
-                          placeholder="Your full name"
-                          className="h-10 pl-10 rounded-[var(--radius-md)]"
-                          {...registerField("fullName")}
-                        />
-                      </div>
-                    </FormField>
-                  )}
-
-                  <FormField
-                    label="Email address"
-                    htmlFor="email"
-                    error={errors.email?.message}
-                  >
-                    <div className="relative group">
-                      <Mail
-                        size={15}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
-                      />
-                      <Input
-                        id="email"
-                        type="email"
-                        autoComplete="email"
-                        error={Boolean(errors.email)}
-                        placeholder="you@institution.edu"
-                        className="h-10 pl-10 rounded-[var(--radius-md)]"
-                        {...registerField("email", {
-                          setValueAs: (value) => value.trim(),
-                        })}
-                      />
-                    </div>
-                  </FormField>
-
-                  {isRegister && (
-                    <FormField
-                      label="I am a"
-                      htmlFor="role"
-                      error={errors.role?.message}
-                    >
-                      <div className="relative group">
-                        <GraduationCap
-                          size={15}
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
-                        />
-                        <Select
-                          id="role"
-                          error={Boolean(errors.role)}
-                          className="h-10 pl-10 pr-10 appearance-none rounded-[var(--radius-md)]"
-                          {...registerField("role")}
-                        >
-                          <option value="student">Student</option>
-                          <option value="teacher">Teacher</option>
-                        </Select>
-                        <ChevronDown
-                          size={15}
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none"
-                        />
-                      </div>
-                    </FormField>
-                  )}
-
-                  <FormField
-                    label="Password"
-                    htmlFor="password"
-                    error={errors.password?.message}
-                  >
-                    <div className="relative group">
-                      <Lock
-                        size={15}
-                        className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
-                      />
-                      <Input
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        autoComplete={isRegister ? "new-password" : "current-password"}
-                        error={Boolean(errors.password)}
-                        placeholder={
-                          isRegister ? "At least 6 characters" : "Enter your password"
-                        }
-                        className="h-10 pl-10 pr-11 rounded-[var(--radius-md)]"
-                        {...registerField("password")}
+              ) : (
+                <>
+                  <div className="p-1.5 bg-[#FAFBFD] border-b border-[#DCE2EB]">
+                    <div role="tablist" aria-label="Account access mode" className="relative grid grid-cols-2">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-y-0 w-1/2 rounded-[6px] bg-white border border-[#DCE2EB] shadow-[0_1px_2px_rgba(32,43,64,0.06)] transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                          isRegister ? "translate-x-full" : "translate-x-0"
+                        }`}
                       />
                       <button
                         type="button"
-                        onClick={() => setShowPassword((visible) => !visible)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        aria-pressed={showPassword}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-[var(--radius-sm)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] cursor-pointer transition-colors"
-                      >
-                        {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
-                      </button>
-                    </div>
-                  </FormField>
-
-                  {!isRegister && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => changeStep("forgot")}
-                        className="text-xs font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
-                      >
-                        Forgot password?
-                      </button>
-                    </div>
-                  )}
-
-                  <Button
-                    type="submit"
-                    fullWidth
-                    size="md"
-                    loading={isSubmitting}
-                    className="mt-1 h-10 group"
-                  >
-                    {isSubmitting
-                      ? isRegister
-                        ? "Creating account..."
-                        : "Signing in..."
-                      : isRegister
-                        ? "Create account"
-                        : "Sign in"}
-                    {!isSubmitting && (
-                      <ArrowRight
-                        size={16}
-                        className="transition-transform duration-150 group-hover:translate-x-0.5"
-                      />
-                    )}
-                  </Button>
-                </form>
-
-                <div className="mt-3.5 pt-3.5 border-t border-[var(--color-border)] text-center text-xs sm:text-[13px] text-[var(--color-text-secondary)]">
-                  {isRegister ? (
-                    <>
-                      Already have an account?{" "}
-                      <button
-                        type="button"
+                        role="tab"
+                        aria-selected={!isRegister}
                         onClick={() => switchMode(false)}
-                        className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                        className={`relative z-10 h-9 text-[13px] font-semibold transition-colors cursor-pointer border-0 bg-transparent ${
+                          !isRegister ? "text-[#202B40]" : "text-[#64728A] hover:text-[#202B40]"
+                        }`}
                       >
                         Sign in
                       </button>
-                    </>
-                  ) : (
-                    <>
-                      New to PLIXOR?{" "}
                       <button
                         type="button"
+                        role="tab"
+                        aria-selected={isRegister}
                         onClick={() => switchMode(true)}
-                        className="font-semibold text-[var(--color-primary)] hover:underline cursor-pointer bg-transparent border-0 p-0"
+                        className={`relative z-10 h-9 text-[13px] font-semibold transition-colors cursor-pointer border-0 bg-transparent ${
+                          isRegister ? "text-[#202B40]" : "text-[#64728A] hover:text-[#202B40]"
+                        }`}
                       >
-                        Create an account
+                        Create account
                       </button>
-                    </>
-                  )}
-                </div>
-                  </>
-                )}
-              </Card>
-            </div>
+                    </div>
+                  </div>
 
-            <p className="animate-rise-in delay-150 text-center text-xs text-[var(--color-text-muted)] mt-3 mb-0">
-              Administrator access is provisioned separately. © 2025 PLIXOR.
-            </p>
+                  <div key={isRegister ? "register-form" : "login-form"} className="p-6 sm:p-7 animate-fade-in">
+                    {isRegister && (
+                      <div className="mb-5">
+                        <span className="block text-[12.5px] font-semibold text-[#46536B] mb-2">
+                          Account type
+                        </span>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          {[
+                            { value: "teacher", title: "Educator", detail: "Rubrics & grading" },
+                            { value: "student", title: "Student", detail: "Feedback & study" },
+                          ].map((item) => {
+                            const selected = selectedRole === item.value;
+                            return (
+                              <button
+                                key={item.value}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() =>
+                                  setValue("role", item.value, {
+                                    shouldDirty: true,
+                                    shouldValidate: true,
+                                  })
+                                }
+                                className={`px-4 py-3 rounded-[8px] border text-left transition-all duration-150 cursor-pointer ${
+                                  selected
+                                    ? "border-[var(--color-primary)] bg-[var(--color-primary-soft)] ring-1 ring-[var(--color-primary-border)]"
+                                    : "border-[#DCE2EB] bg-white hover:border-[#C7D0DE] hover:bg-[#FAFBFD]"
+                                }`}
+                              >
+                                <span className="flex items-center justify-between gap-2">
+                                  <span className="text-[13.5px] font-bold text-[#202B40] leading-none">
+                                    {item.title}
+                                  </span>
+                                  {selected && (
+                                    <span className="w-4 h-4 rounded-full bg-[var(--color-primary)] text-[var(--color-primary-text)] inline-flex items-center justify-center shrink-0">
+                                      <Check size={10} strokeWidth={3} />
+                                    </span>
+                                  )}
+                                </span>
+                                <span className="block text-[11.5px] text-[#64728A] mt-1.5">
+                                  {item.detail}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {errors.role?.message && (
+                          <p role="alert" className="text-xs text-[var(--color-danger)] mt-1.5">
+                            {errors.role.message}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {successMsg && (
+                      <div className="mb-3 animate-fade-in">
+                        <ErrorNotice tone="success" message={successMsg} compact />
+                      </div>
+                    )}
+                    {apiError && (
+                      <div className="mb-3 animate-fade-in">
+                        <ErrorNotice message={apiError} compact />
+                      </div>
+                    )}
+
+                    <form
+                      onSubmit={handleSubmit(onSubmit)}
+                      noValidate
+                      className="space-y-4"
+                    >
+                      {isRegister && (
+                        <FormField label="Full name" htmlFor="fullName" error={errors.fullName?.message}>
+                          <div className="relative group">
+                            <User
+                              size={16}
+                              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9FAEC4] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                            />
+                            <Input
+                              id="fullName"
+                              type="text"
+                              autoComplete="name"
+                              error={Boolean(errors.fullName)}
+                              placeholder="Your full name"
+                              className="h-11 pl-10 rounded-[8px]"
+                              {...registerField("fullName")}
+                            />
+                          </div>
+                        </FormField>
+                      )}
+
+                      <FormField label="Email address" htmlFor="email" error={errors.email?.message}>
+                        <div className="relative group">
+                          <Mail
+                            size={16}
+                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9FAEC4] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                          />
+                          <Input
+                            id="email"
+                            type="email"
+                            autoComplete="email"
+                            error={Boolean(errors.email)}
+                            placeholder="you@institution.edu"
+                            className="h-11 pl-10 rounded-[8px]"
+                            {...registerField("email", {
+                              setValueAs: (value) => value.trim(),
+                            })}
+                          />
+                        </div>
+                      </FormField>
+
+                      <FormField label="Password" htmlFor="password" error={errors.password?.message}>
+                        <div className="relative group">
+                          <Lock
+                            size={16}
+                            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#9FAEC4] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
+                          />
+                          <Input
+                            id="password"
+                            type={showPassword ? "text" : "password"}
+                            autoComplete={isRegister ? "new-password" : "current-password"}
+                            error={Boolean(errors.password)}
+                            placeholder={isRegister ? "At least 6 characters" : "Enter your password"}
+                            className="h-11 pl-10 pr-11 rounded-[8px]"
+                            {...registerField("password")}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((visible) => !visible)}
+                            aria-label={showPassword ? "Hide password" : "Show password"}
+                            aria-pressed={showPassword}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 h-8 w-8 inline-flex items-center justify-center rounded-[6px] text-[#8592A6] hover:text-[#202B40] hover:bg-[#F5F7FA] cursor-pointer transition-colors"
+                          >
+                            {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                          </button>
+                        </div>
+                        {!isRegister && (
+                          <div className="mt-1.5 text-right">
+                            <button
+                              type="button"
+                              onClick={() => changeStep("forgot")}
+                              className="text-[12px] font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] cursor-pointer bg-transparent border-0 p-0"
+                            >
+                              Forgot password?
+                            </button>
+                          </div>
+                        )}
+                      </FormField>
+
+                      <Button
+                        type="submit"
+                        fullWidth
+                        size="lg"
+                        loading={isSubmitting}
+                        onClick={animateAuthCorners}
+                        className="btn-fx-static mt-1 h-11 rounded-[8px]"
+                      >
+                        {isSubmitting
+                          ? isRegister
+                            ? "Creating account..."
+                            : "Signing in..."
+                          : isRegister
+                            ? `Create ${selectedRole === "teacher" ? "Educator" : "Student"} account`
+                            : "Sign in"}
+                        <ArrowRight ref={submitArrowRef} size={16} aria-hidden="true" />
+                      </Button>
+                      {isRegister && (
+                        <p className="text-center text-[11.5px] text-[#8592A6] pt-0.5 m-0">
+                          Protected workspace access for courses, rubrics, and gradebooks.
+                        </p>
+                      )}
+                    </form>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
-        </section>
+
+          {!recovery && (
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-[13px] text-[#64728A]">
+              <span>{isRegister ? "Already have an account?" : "New to PLIXOR?"}</span>
+              <button
+                type="button"
+                onClick={() => switchMode(!isRegister)}
+                className="font-semibold text-[var(--color-primary)] hover:text-[var(--color-primary-hover)] hover:underline underline-offset-4 cursor-pointer bg-transparent border-0 p-0"
+              >
+                {isRegister ? "Sign in" : "Create an account"}
+              </button>
+            </div>
+          )}
+        </div>
       </main>
+
+      <footer className="relative z-10 min-h-14 px-5 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 max-w-[1200px] w-full mx-auto text-[12px] text-[#8592A6]">
+        <span>© 2025 PLIXOR</span>
+        <span>Administrator access is provisioned separately.</span>
+        <span>Rubric-led academic evaluation</span>
+      </footer>
     </div>
   );
 };

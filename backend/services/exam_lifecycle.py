@@ -136,13 +136,8 @@ async def process_due_assignments(db: AsyncSession) -> int:
                 db.add(submission)
                 await db.flush()
                 db.add(Evaluation(assignment_submission_id=submission.id, total_score=0.0))
-            elif submission.status == SubmissionStatus.in_progress:
-                submission.status = SubmissionStatus.evaluated
-                submission.submitted_at = now
-                submission.raw_score = 0.0
-                submission.total_score = 0.0
-                db.add(submission)
-                db.add(Evaluation(assignment_submission_id=submission.id, total_score=0.0))
+            # A saved document is still only a draft until the student turns
+            # it in. Closing the assignment must not submit or grade drafts.
 
     await db.flush()
     return len(assignments)

@@ -1,6 +1,15 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Layers3, RotateCcw, Trash2, Upload } from "lucide-react";
+import {
+  BookOpen,
+  CalendarDays,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import api from "../api/api";
 import friendlyError from "../lib/errors";
 import ErrorNotice from "../components/ErrorNotice";
@@ -53,6 +62,34 @@ const Flashcards = () => {
     },
   });
 
+  const updateMastery = useMutation({
+    mutationFn: async ({ deckId, cardId, is_mastered }) =>
+      (
+        await api.patch(
+          `/flashcards/decks/${deckId}/cards/${cardId}/mastery`,
+          { is_mastered }
+        )
+      ).data,
+    onSuccess: (updatedCard) => {
+      setStudyDeck((current) => {
+        if (!current) return current;
+        const cards = current.cards.map((card) =>
+          card.id === updatedCard.id
+            ? { ...card, is_mastered: updatedCard.is_mastered }
+            : card
+        );
+        return {
+          ...current,
+          cards,
+          mastered_count: cards.filter((card) => card.is_mastered).length,
+        };
+      });
+      queryClient.invalidateQueries({ queryKey: ["flashcard-decks"] });
+    },
+    onError: (error) =>
+      setUploadError(friendlyError(error, "Flashcard progress could not be saved.")),
+  });
+
   const openDeck = async (deckId) => {
     try {
       const deck = (await api.get(`/flashcards/decks/${deckId}`)).data;
@@ -94,16 +131,18 @@ const Flashcards = () => {
             Flashcards
           </h1>
           <p className="text-sm text-[var(--color-text-muted)] mt-1 mb-0">
-            Generate and review study flashcard decks from your course material.
+            Review key course definitions and study before assessments.
           </p>
         </div>
         <Button
           onClick={() => fileInputRef.current?.click()}
           loading={generateDeck.isPending}
-          className="self-start sm:self-auto"
+          size="sm"
+          aria-label="Upload study material"
+          title="Upload study material"
+          className="btn-fx-static -mr-3 h-11 w-11 shrink-0 self-start rounded-l-full rounded-r-none p-0 sm:-mr-6 sm:self-auto lg:-mr-8"
         >
-          <Upload size={16} />
-          {generateDeck.isPending ? "Generating..." : "Upload Study Material"}
+          <Plus size={18} />
         </Button>
         <input
           ref={fileInputRef}
@@ -124,51 +163,104 @@ const Flashcards = () => {
       {isLoading ? (
         <SkeletonGrid count={3} height={196} />
       ) : decks.length > 0 ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {decks.map((deck) => (
-            <Card
-              key={deck.id}
-              interactive
-              className="flex flex-col justify-between gap-5"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-3">
-                  <div className="w-11 h-11 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
-                    <Layers3 size={20} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {decks.map((deck) => {
+            const cardCount = deck.card_count ?? deck.cards?.length ?? 0;
+            const masteredCount = deck.mastered_count ?? 0;
+            const masteryPercent = cardCount
+              ? Math.round((masteredCount / cardCount) * 100)
+              : 0;
+
+            return (
+              <Card
+                key={deck.id}
+                className="group flex min-h-[204px] w-full max-w-[440px] flex-col gap-4 border-[var(--color-border)] transition-[border-color,box-shadow] duration-200 hover:border-[var(--color-primary-border)] hover:shadow-[var(--shadow-md)]"
+              >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <div className="min-w-0">
+                    <p className="m-0 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
+                      Study deck
+                    </p>
+                    <p className="m-0 truncate text-xs text-[var(--color-text-secondary)]">
+                      {deck.source_filename || "Study material"}
+                    </p>
                   </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="rounded-full border border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-2.5 py-1 text-xs font-medium tabular-nums text-[var(--color-text-secondary)]">
+                    {deck.card_count ?? deck.cards?.length ?? 0} cards
+                  </span>
                   <Button
                     variant="ghost"
                     size="icon"
                     aria-label={`Delete ${deck.title}`}
                     onClick={() => deleteDeck.mutate(deck.id)}
-                    className="text-[var(--color-text-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
+                    className="btn-fx-static h-8 w-8 text-[var(--color-text-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
                   >
                     <Trash2 size={16} />
                   </Button>
                 </div>
+              </div>
+              <div className="min-w-0 flex-1">
                 <h2
-                  className="text-base font-bold text-[var(--color-text)] mt-4 mb-1.5 leading-snug"
+                  className="m-0 truncate text-lg font-semibold leading-snug text-[var(--color-text)]"
                   style={{ fontFamily: "var(--font-display)" }}
                 >
                   {deck.title}
                 </h2>
-                <Badge tone="neutral" className="tabular-nums">
-                  {deck.card_count} cards
-                </Badge>
+                <p className="mt-2 mb-0 flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+                  <CalendarDays size={13} className="shrink-0" />
+                  Created{" "}
+                  {deck.created_at
+                    ? new Date(deck.created_at).toLocaleDateString(undefined, {
+                        dateStyle: "medium",
+                      })
+                    : "recently"}
+                </p>
               </div>
-              <Button
-                variant="outline"
-                fullWidth
-                onClick={() => openDeck(deck.id)}
-              >
-                Study Deck
-              </Button>
-            </Card>
-          ))}
+              <div>
+                <div className="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                  <span className="text-[var(--color-text-muted)]">Mastery</span>
+                  <span className="font-semibold tabular-nums text-[var(--color-text)]">
+                    {masteredCount} / {cardCount}
+                    <span className="ml-1.5 text-[var(--color-text-muted)]">
+                      ({masteryPercent}%)
+                    </span>
+                  </span>
+                </div>
+                <div
+                  className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-surface-subtle)]"
+                  role="progressbar"
+                  aria-label={`${deck.title} mastery`}
+                  aria-valuemin={0}
+                  aria-valuemax={cardCount}
+                  aria-valuenow={masteredCount}
+                >
+                  <div
+                    className="h-full rounded-full bg-[var(--color-success)] transition-[width] duration-300"
+                    style={{ width: `${masteryPercent}%` }}
+                  />
+                </div>
+              </div>
+              <div className="border-t border-[var(--color-border)] pt-3">
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onClick={() => openDeck(deck.id)}
+                  className="btn-fx-static group-hover:border-[var(--color-primary-border)] group-hover:text-[var(--color-primary)]"
+                >
+                  <BookOpen size={16} />
+                  Start study session
+                </Button>
+              </div>
+              </Card>
+            );
+          })}
         </div>
       ) : (
         <EmptyState
-          icon={Layers3}
+          icon={null}
           title="No flashcard decks yet"
           description="Upload a PDF, document, or text file to automatically generate a study deck."
           actionLabel="Upload Material"
@@ -209,25 +301,42 @@ const Flashcards = () => {
         }
       >
         {activeCard && (
-          <button
-            type="button"
-            onClick={() => setCardFlipped((flipped) => !flipped)}
-            className={`w-full min-h-[260px] p-7 rounded-[var(--radius-lg)] border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center text-center ${
-              cardFlipped
-                ? "bg-[var(--color-primary-soft)] border-[var(--color-primary-border)]"
-                : "bg-[var(--color-surface-subtle)] border-[var(--color-border-strong)] hover:border-[var(--color-primary)]"
-            }`}
-          >
-            <Badge tone={cardFlipped ? "primary" : "neutral"} className="mb-4">
-              {cardFlipped ? "Answer" : "Question"}
-            </Badge>
-            <span className="max-w-md text-lg font-semibold leading-relaxed text-[var(--color-text)]">
-              {cardFlipped ? activeCard.answer : activeCard.question}
-            </span>
-            <span className="mt-5 text-xs font-medium text-[var(--color-text-muted)]">
-              Click card to {cardFlipped ? "view question" : "reveal answer"}
-            </span>
-          </button>
+          <div className="flex flex-col items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setCardFlipped((flipped) => !flipped)}
+              className={`w-full min-h-[260px] p-7 rounded-[var(--radius-lg)] border transition-all duration-200 cursor-pointer flex flex-col items-center justify-center text-center ${
+                cardFlipped
+                  ? "bg-[var(--color-primary-soft)] border-[var(--color-primary-border)]"
+                  : "bg-[var(--color-surface-subtle)] border-[var(--color-border-strong)] hover:border-[var(--color-primary)]"
+              }`}
+            >
+              <Badge tone={cardFlipped ? "primary" : "neutral"} className="mb-4">
+                {cardFlipped ? "Answer" : "Question"}
+              </Badge>
+              <span className="max-w-md text-lg font-semibold leading-relaxed text-[var(--color-text)]">
+                {cardFlipped ? activeCard.answer : activeCard.question}
+              </span>
+              <span className="mt-5 text-xs font-medium text-[var(--color-text-muted)]">
+                Click card to {cardFlipped ? "view question" : "reveal answer"}
+              </span>
+            </button>
+            <Button
+              size="sm"
+              variant={activeCard.is_mastered ? "success" : "secondary"}
+              loading={updateMastery.isPending}
+              onClick={() =>
+                updateMastery.mutate({
+                  deckId: studyDeck.id,
+                  cardId: activeCard.id,
+                  is_mastered: !activeCard.is_mastered,
+                })
+              }
+            >
+              {activeCard.is_mastered && <Check size={14} />}
+              {activeCard.is_mastered ? "Mastered · undo" : "Mark as mastered"}
+            </Button>
+          </div>
         )}
       </Modal>
     </div>

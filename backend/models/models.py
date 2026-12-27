@@ -72,6 +72,7 @@ class Section(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(255), nullable=False)
     department: Mapped[str] = mapped_column(String(255), nullable=False)
+    subject: Mapped[str] = mapped_column(String(255), nullable=False, default="General")
     semester: Mapped[str] = mapped_column(String(255), nullable=False)
     teacher_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
@@ -85,9 +86,14 @@ class Section(Base):
 
 class Student(Base):
     __tablename__ = "students"
+    __table_args__ = (
+        UniqueConstraint("user_id", "section_id", name="uq_students_user_section"),
+        Index("ix_students_section_id", "section_id"),
+    )
+
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("users.id", ondelete="CASCADE"), unique=True, nullable=False
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     roll_number: Mapped[str] = mapped_column(String(50), nullable=False)
     section_id: Mapped[uuid.UUID] = mapped_column(
@@ -135,6 +141,7 @@ class Flashcard(Base):
     question: Mapped[str] = mapped_column(Text, nullable=False)
     answer: Mapped[str] = mapped_column(Text, nullable=False)
     order_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_mastered: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
 
     deck: Mapped["FlashcardDeck"] = relationship("FlashcardDeck", back_populates="cards")
 
@@ -173,6 +180,18 @@ class Assignment(Base):
         uselist=False,
     )
 
+    @property
+    def section_name(self) -> Optional[str]:
+        return self.section.name if self.section is not None else None
+
+    @property
+    def section_department(self) -> Optional[str]:
+        return self.section.department if self.section is not None else None
+
+    @property
+    def section_subject(self) -> Optional[str]:
+        return self.section.subject if self.section is not None else None
+
 
 class AssignmentSubmission(Base):
     __tablename__ = "assignment_submissions"
@@ -199,11 +218,11 @@ class AssignmentSubmission(Base):
 
     assignment: Mapped["Assignment"] = relationship()
     student: Mapped["Student"] = relationship()
-    attachment: Mapped[Optional["AnswerAttachment"]] = relationship(
+    attachments: Mapped[List["AnswerAttachment"]] = relationship(
         "AnswerAttachment",
         back_populates="assignment_submission",
         cascade="all, delete-orphan",
-        uselist=False,
+        order_by="AnswerAttachment.uploaded_at",
     )
     evaluation: Mapped[Optional["Evaluation"]] = relationship(
         "Evaluation",
@@ -211,6 +230,14 @@ class AssignmentSubmission(Base):
         cascade="all, delete-orphan",
         uselist=False,
     )
+
+    @property
+    def attachment(self) -> Optional["AnswerAttachment"]:
+        return self.attachments[0] if self.attachments else None
+
+    @attachment.setter
+    def attachment(self, value: Optional["AnswerAttachment"]) -> None:
+        self.attachments = [] if value is None else [value]
 
 
 class Exam(Base):
@@ -396,6 +423,10 @@ class AnswerAttachment(Base):
             "CASE WHEN assignment_id IS NOT NULL THEN 1 ELSE 0 END) = 1",
             name="ck_answer_attachments_one_parent",
         ),
+        Index(
+            "ix_answer_attachments_assignment_submission_id",
+            "assignment_submission_id",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     answer_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -407,7 +438,6 @@ class AnswerAttachment(Base):
     assignment_submission_id: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid,
         ForeignKey("assignment_submissions.id", ondelete="CASCADE"),
-        unique=True,
         nullable=True,
     )
     assignment_id: Mapped[Optional[uuid.UUID]] = mapped_column(
@@ -435,7 +465,7 @@ class AnswerAttachment(Base):
         "StudentAnswer", back_populates="attachment"
     )
     assignment_submission: Mapped[Optional["AssignmentSubmission"]] = relationship(
-        "AssignmentSubmission", back_populates="attachment"
+        "AssignmentSubmission", back_populates="attachments"
     )
     assignment: Mapped[Optional["Assignment"]] = relationship(
         "Assignment", back_populates="brief"

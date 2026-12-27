@@ -3,7 +3,6 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  ShieldCheck,
   CheckCircle2,
   PartyPopper,
   ArrowLeft,
@@ -33,7 +32,6 @@ const TakeExam = () => {
   const [localAnswers, setLocalAnswers] = useState({});
   const [attachedQuestionIds, setAttachedQuestionIds] = useState({});
   const [warnings, setWarnings] = useState(0);
-  const [warningMsg, setWarningMsg] = useState("");
   const [timeLeft, setTimeLeft] = useState(0);
   const [clockNow, setClockNow] = useState(() => Date.now());
   const [expiresAt, setExpiresAt] = useState(null);
@@ -264,7 +262,6 @@ const TakeExam = () => {
 
     const handleFullscreenChange = () => {
       if (!document.fullscreenElement) {
-        setWarningMsg("Fullscreen exited!");
         logCheatingMutation.mutate({
           eventType: "fullscreen_exit",
           eventData: "Exited fullscreen mode",
@@ -274,7 +271,6 @@ const TakeExam = () => {
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
-        setWarningMsg("Tab switch detected!");
         logCheatingMutation.mutate({
           eventType: "tab_switch",
           eventData: "Switched tab/minimized window",
@@ -294,7 +290,6 @@ const TakeExam = () => {
           e.key === "i")
       ) {
         e.preventDefault();
-        setWarningMsg("Copy/Paste/Select All disabled.");
         logCheatingMutation.mutate({
           eventType: "key_violation",
           eventData: `Pressed Ctrl+${e.key}`,
@@ -398,107 +393,120 @@ const TakeExam = () => {
             </Button>
           }
         />
-        <div className="flex-1 flex items-center justify-center p-5 sm:p-8">
-          <Card padding="lg" className="w-full max-w-xl text-center">
-            <div className="w-16 h-16 mx-auto mb-5 rounded-[var(--radius-full)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] flex items-center justify-center">
-              <ShieldCheck size={30} />
+        <div className="flex-1 flex items-center justify-center p-4 sm:p-8">
+          <Card
+            padding="lg"
+            className="w-full max-w-2xl shadow-[var(--shadow-md)]"
+          >
+            <div className="mb-5 flex items-center border-b border-[var(--color-border)] pb-5">
+              <div className="min-w-0 flex-1">
+                <div className="mb-1 text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                  Exam waiting area
+                </div>
+                <h1
+                  className="m-0 truncate text-xl font-bold text-[var(--color-text)] sm:text-2xl"
+                  style={{ fontFamily: "var(--font-display)" }}
+                >
+                  {exam?.title}
+                </h1>
+                <p className="m-0 mt-0.5 text-sm text-[var(--color-text-muted)]">
+                  {exam?.subject}
+                </p>
+              </div>
+              {secondsUntilStart > 0 && !examWindowExpired && (
+                <Badge tone="warning" className="hidden shrink-0 sm:inline-flex">
+                  Scheduled
+                </Badge>
+              )}
             </div>
-            <h1
-              className="text-2xl sm:text-3xl font-extrabold text-[var(--color-text)] m-0"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              {exam?.title}
-            </h1>
-            <p className="text-sm text-[var(--color-text-muted)] mt-1.5 mb-6">
-              {exam?.subject}
-            </p>
 
-            <div className="grid grid-cols-3 gap-4 py-4 border-y border-[var(--color-border)] mb-5">
-              <div>
-                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+            <div className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
+              <div className="rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)] px-2 py-3 text-center sm:px-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)] sm:text-[11px]">
                   Duration
                 </div>
-                <div className="text-lg font-bold text-[var(--color-text)] tabular-nums mt-1">
+                <div className="mt-1 text-base font-bold tabular-nums text-[var(--color-text)] sm:text-lg">
                   {exam?.duration_minutes} min
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+              <div className="rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)] px-2 py-3 text-center sm:px-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)] sm:text-[11px]">
                   Total marks
                 </div>
-                <div className="text-lg font-bold text-[var(--color-text)] tabular-nums mt-1">
+                <div className="mt-1 text-base font-bold tabular-nums text-[var(--color-text)] sm:text-lg">
                   {exam?.total_marks}
                 </div>
               </div>
-              <div>
-                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+              <div className="rounded-[var(--radius-sm)] bg-[var(--color-surface-subtle)] px-2 py-3 text-center sm:px-3">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)] sm:text-[11px]">
                   Max warnings
                 </div>
-                <div className="text-lg font-bold text-[var(--color-danger)] tabular-nums mt-1">
+                <div className="mt-1 text-base font-bold tabular-nums text-[var(--color-danger)] sm:text-lg">
                   2
                 </div>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left mb-5">
-              <div className="p-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
-                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+            <div className="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   Starts
                 </div>
-                <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] tabular-nums mt-0.5">
+                <div className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--color-text)] sm:text-sm">
                   {formatDateTime(exam?.start_time)}
                 </div>
               </div>
-              <div className="p-3 rounded-[var(--radius-md)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)]">
-                <div className="text-[11px] font-semibold uppercase text-[var(--color-text-muted)]">
+              <div className="rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] px-3 py-2.5">
+                <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--color-text-muted)]">
                   Ends
                 </div>
-                <div className="text-xs sm:text-sm font-semibold text-[var(--color-text)] tabular-nums mt-0.5">
+                <div className="mt-0.5 text-xs font-semibold tabular-nums text-[var(--color-text)] sm:text-sm">
                   {formatDateTime(exam?.end_time)}
                 </div>
               </div>
             </div>
 
             {secondsUntilStart > 0 && !examWindowExpired && (
-              <div className="p-4 rounded-[var(--radius-md)] bg-[var(--color-primary-soft)] border border-[var(--color-primary-border)] mb-5">
-                <div className="text-xs font-semibold uppercase tracking-wider text-[var(--color-primary)] mb-1">
+              <div className="mb-4 rounded-[var(--radius-md)] border border-[var(--color-primary-border)] bg-[var(--color-primary-soft)] px-4 py-4 text-center sm:py-5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)]">
                   Exam starts in
                 </div>
                 <div
                   role="timer"
                   aria-live="off"
-                  className="text-3xl font-extrabold text-[var(--color-text)] font-mono tabular-nums"
+                  className="mt-1 text-4xl font-extrabold tabular-nums text-[var(--color-text)] sm:text-5xl"
+                  style={{ fontFamily: "var(--font-mono)" }}
                 >
                   {formatCountdown(secondsUntilStart)}
                 </div>
-                <div className="text-xs text-[var(--color-text-secondary)] mt-1.5">
-                  The exam begins automatically when the scheduled window opens.
+                <div className="mt-1 text-xs text-[var(--color-text-secondary)]">
+                  The exam will begin automatically when the scheduled time arrives.
                 </div>
               </div>
             )}
 
             {examWindowExpired && (
-              <div className="mb-5 text-left">
+              <div className="mb-4">
                 <ErrorNotice message="This exam window has ended." compact />
               </div>
             )}
 
             {startError && (
-              <div className="mb-5 text-left">
+              <div className="mb-4">
                 <ErrorNotice message={startError} compact />
               </div>
             )}
 
-            <div className="p-4 sm:p-5 rounded-[var(--radius-md)] bg-[var(--color-danger-soft)] border border-[var(--color-danger-border)] text-left mb-6">
-              <div className="flex items-center gap-2 text-sm font-bold text-[var(--color-danger)] mb-2.5">
+            <div className="mb-4 rounded-[var(--radius-md)] border border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] p-3.5 sm:p-4">
+              <div className="mb-2 flex items-center gap-2 text-sm font-bold text-[var(--color-danger)]">
                 <AlertTriangle size={15} />
                 Academic integrity rules
               </div>
-              <ul className="list-disc pl-5 m-0 space-y-1.5 text-xs sm:text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                <li>Examination runs in fullscreen mode.</li>
-                <li>Exiting fullscreen or switching tabs triggers a warning.</li>
+              <ul className="m-0 grid list-disc grid-cols-1 gap-x-6 gap-y-1.5 pl-5 text-xs leading-relaxed text-[var(--color-text-secondary)] sm:grid-cols-2">
+                <li>Exam runs in fullscreen mode.</li>
+                <li>Switching tabs or exiting fullscreen triggers a warning.</li>
                 <li>Copy, paste, cut, and select-all shortcuts are disabled.</li>
-                <li>After 2 warnings, the exam is submitted automatically.</li>
+                <li>After 2 warnings, your exam is submitted automatically.</li>
                 <li>Your answers auto-save every 30 seconds.</li>
               </ul>
             </div>
@@ -567,12 +575,10 @@ const TakeExam = () => {
         }
         right={
           <div className="flex items-center gap-2 sm:gap-3">
-            {warningMsg && (
-              <Badge tone="danger" className="hidden sm:inline-flex">
-                <AlertTriangle size={12} />
-                {warnings}/2 Warnings
-              </Badge>
-            )}
+            <Badge tone="danger" className="inline-flex whitespace-nowrap">
+              <AlertTriangle size={12} />
+              {warnings}/2 Warnings
+            </Badge>
             <div
               className={`px-3 sm:px-4 py-1.5 rounded-[var(--radius-sm)] border text-right ${
                 isTimeLow

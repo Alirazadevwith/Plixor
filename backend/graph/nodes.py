@@ -1,3 +1,4 @@
+import re
 import uuid
 from typing import Dict, Any
 from sqlalchemy import select
@@ -87,10 +88,66 @@ def _number_submission_lines(text: str) -> str:
     )
 
 
+def _format_criterion_feedback(
+    feedback: str, score: float, maximum: float, description: str
+) -> str:
+    labels = {
+        "strength": re.compile(r"What went well\s*:", re.IGNORECASE),
+        "deduction": re.compile(r"Why marks were deducted\s*:", re.IGNORECASE),
+        "improvement": re.compile(r"How to improve\s*:", re.IGNORECASE),
+    }
+    matches = sorted(
+        (
+            (match.start(), match.end(), section)
+            for section, pattern in labels.items()
+            if (match := pattern.search(feedback))
+        ),
+        key=lambda item: item[0],
+    )
+    sections = {"strength": "", "deduction": "", "improvement": ""}
+    if matches:
+        prefix = feedback[: matches[0][0]].strip()
+        if prefix:
+            sections["strength" if score > 0 else "deduction"] = prefix
+        for index, (start, end, section) in enumerate(matches):
+            section_end = matches[index + 1][0] if index + 1 < len(matches) else len(feedback)
+            sections[section] = feedback[end:section_end].strip()
+    elif feedback.strip():
+        sections["deduction" if score < maximum else "strength"] = feedback.strip()
+
+    if not sections["strength"]:
+        sections["strength"] = (
+            "The answer demonstrated some understanding of this criterion."
+            if score > 0
+            else "No clear evidence for this criterion was identified."
+        )
+    if not sections["deduction"]:
+        sections["deduction"] = (
+            "No marks were deducted for this criterion."
+            if score >= maximum
+            else f"The answer did not fully demonstrate this criterion: {description}"
+        )
+    if not sections["improvement"]:
+        sections["improvement"] = (
+            f"To meet this criterion, address: {description}"
+        )
+
+    return "\n\n".join(
+        f"{label}: {sections[key]}"
+        for key, label in (
+            ("strength", "What went well"),
+            ("deduction", "Why marks were deducted"),
+            ("improvement", "How to improve"),
+        )
+    )
+
+
 async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig):
     question_text = state["question_text"]
     student_answer = state["student_answer"] or ""
-    student_document = state.get("student_document")
+    student_documents = state.get("student_documents") or []
+    if not student_documents and state.get("student_document"):
+        student_documents = [state["student_document"]]
     criterion = state["criterion"]
     retrieved_chunks = state["retrieved_chunks"]
 
@@ -103,9 +160,12 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
     answer_for_prompt = student_answer
     if answer_for_prompt:
         answer_for_prompt = _number_submission_lines(answer_for_prompt)
-    if not answer_for_prompt and student_document:
-        filename = student_document.get("filename") or "submission"
-        answer_for_prompt = f"[See attached document: {filename}]"
+    if not answer_for_prompt and student_documents:
+        filenames = ", ".join(
+            document.get("filename") or "submission"
+            for document in student_documents
+        )
+        answer_for_prompt = f"[See attached documents: {filenames}]"
 
     prompt = (
         f"Evaluate the student's subjective answer based on this single rubric criterion. "
@@ -115,35 +175,36 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
         f"Associated Keywords: '{criterion['keywords']}'.\n"
         f"Maximum marks for this criterion: {criterion['marks']}.\n"
         f"Reference retrieved chunks: {retrieved_chunks}.\n"
-        f"Feedback requirements: Keep the existing criterion-level summary, but add exact line-by-line mistakes. "
-        f"For every missing or incorrect point, cite the relevant student line or section number, quote a short relevant fragment, "
-        f"explain why it loses marks, and give one concrete correction. "
-        f"Use this format: 'Line X: [issue] - [why] - [correction].' If there is no corresponding line, use 'Section: [issue] - [why] - [correction].'"
+        f"Feedback requirements: Write exactly three short paragraphs, using these exact labels in this order: "
+        f"'What went well:', 'Why marks were deducted:', and 'How to improve:'. "
+        f"Explain strengths and every missing or incorrect point; give a concrete correction. "
+        f"Cite Line X or Section where relevant, and quote only a short relevant fragment. "
+        f"Never omit a label; if there is no deduction, say so explicitly."
     )
 
-    if not student_answer and student_document:
+    if student_documents:
         from langchain_core.messages import HumanMessage
 
-        message = HumanMessage(
-            content=[
-                {"type": "text", "text": prompt},
-                {
+        content = [{"type": "text", "text": prompt}]
+        content.extend(
+            {
                     "type": "media",
-                    "mime_type": student_document["mime_type"],
-                    "data": student_document["data"],
-                },
-            ]
+                    "mime_type": document["mime_type"],
+                    "data": document["data"],
+            }
+            for document in student_documents
         )
+        message = HumanMessage(content=content)
         response = await invoke_structured(structured_llm, [message])
     else:
         response = await invoke_structured(structured_llm, prompt)
 
-    feedback = (response.feedback or "").strip()
-    if not feedback:
-        feedback = (
-            f"No clear evidence was found for this criterion. "
-            f"Review the answer and add the missing point described by: {criterion['description']}"
-        )
+    feedback = _format_criterion_feedback(
+        (response.feedback or "").strip(),
+        float(response.score),
+        float(criterion["marks"]),
+        criterion["description"],
+    )
 
     return {
         "criterion_scores": [

@@ -100,12 +100,16 @@ async def get_current_student(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ) -> Student:
-    """The Student row for the calling user.
+    """Return one enrollment row for features that are user-wide.
 
-    Replaces the `select(Student).where(Student.user_id == current_user.id)`
-    that was repeated in eight route bodies.
+    Section-scoped routes must resolve the enrollment for their specific section.
     """
-    result = await db.execute(select(Student).where(Student.user_id == current_user.id))
+    result = await db.execute(
+        select(Student)
+        .where(Student.user_id == current_user.id)
+        .order_by(Student.id)
+        .limit(1)
+    )
     student = result.scalar_one_or_none()
     if not student:
         raise HTTPException(
@@ -173,11 +177,14 @@ async def get_accessible_exam(
     exam = await load_exam(id, db)
 
     if current_user.role == UserRole.student:
-        result = await db.execute(select(Student).where(Student.user_id == current_user.id))
-        student = result.scalar_one_or_none()
+        student_id = await db.scalar(
+            select(Student.id).where(
+                Student.user_id == current_user.id,
+                Student.section_id == exam.section_id,
+            )
+        )
         if (
-            not student
-            or exam.section_id != student.section_id
+            student_id is None
             or exam.status == ExamStatus.draft
             or exam.archived_at is not None
         ):
@@ -222,11 +229,14 @@ async def get_accessible_assignment(
     assignment = await load_assignment(id, db)
 
     if current_user.role == UserRole.student:
-        result = await db.execute(select(Student).where(Student.user_id == current_user.id))
-        student = result.scalar_one_or_none()
+        student_id = await db.scalar(
+            select(Student.id).where(
+                Student.user_id == current_user.id,
+                Student.section_id == assignment.section_id,
+            )
+        )
         if (
-            not student
-            or assignment.section_id != student.section_id
+            student_id is None
             or assignment.status == AssignmentStatus.draft
         ):
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
@@ -236,6 +246,26 @@ async def get_accessible_assignment(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
 
     return assignment
+
+
+async def get_current_student_for_assignment(
+    assignment: Assignment = Depends(get_accessible_assignment),
+    current_user: User = Depends(require_student),
+    db: AsyncSession = Depends(get_db),
+) -> Student:
+    result = await db.execute(
+        select(Student).where(
+            Student.user_id == current_user.id,
+            Student.section_id == assignment.section_id,
+        )
+    )
+    student = result.scalar_one_or_none()
+    if not student:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Messages.NO_ACCESS,
+        )
+    return student
 
 
 async def get_accessible_assignment_submission(
@@ -256,11 +286,13 @@ async def get_accessible_assignment_submission(
         return submission
 
     if current_user.role == UserRole.student:
-        student_result = await db.execute(
-            select(Student).where(Student.user_id == current_user.id)
+        is_own_submission = await db.scalar(
+            select(Student.id).where(
+                Student.id == submission.student_id,
+                Student.user_id == current_user.id,
+            )
         )
-        student = student_result.scalar_one_or_none()
-        if not student or submission.student_id != student.id:
+        if not is_own_submission:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.NO_ACCESS)
         return submission
 

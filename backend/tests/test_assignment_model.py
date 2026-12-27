@@ -68,8 +68,32 @@ async def test_attachment_requires_exactly_one_parent(db, make_answer, make_subm
 
 async def test_attachment_content_is_deferred(db, make_assignment_submission):
     assignment_submission = await make_assignment_submission(with_document=True)
-    await db.refresh(assignment_submission, attribute_names=["attachment"])
-    attachment_id = assignment_submission.attachment.id
+    await db.refresh(assignment_submission, attribute_names=["attachments"])
+    attachment_id = assignment_submission.attachments[0].id
     db.expire_all()
     loaded = await db.get(AnswerAttachment, attachment_id)
     assert "content" in inspect(loaded).unloaded
+
+
+async def test_assignment_submission_accepts_multiple_documents(
+    db, make_assignment_submission
+):
+    submission = await make_assignment_submission(with_document=True)
+    db.add(
+        AnswerAttachment(
+            assignment_submission_id=submission.id,
+            filename="second.txt",
+            content_type="text/plain",
+            size_bytes=1,
+            content=b"x",
+            extracted_text="second document text",
+            extraction_status="ok",
+        )
+    )
+    await db.flush()
+    await db.refresh(submission, attribute_names=["attachments"])
+
+    assert [attachment.filename for attachment in submission.attachments] == [
+        "submission.txt",
+        "second.txt",
+    ]

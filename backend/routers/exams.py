@@ -11,9 +11,9 @@ from core.database import get_db
 from core.messages import Messages, exam_marks_mismatch
 from core.dependencies import (
     get_accessible_exam,
-    get_current_student,
     get_current_user,
     get_owned_exam,
+    require_student,
     require_teacher,
 )
 from models.models import Exam, Question, MCQOption, RubricCriterion, Student, Submission, User
@@ -22,6 +22,7 @@ from schemas.schemas import (
     ExamCreate,
     ExamResponse,
     QuestionCreate,
+    QuestionEdit,
     QuestionResponse,
     RubricCriterionResponse,
 )
@@ -111,12 +112,10 @@ async def get_exams(current_user: User = Depends(get_current_user), db: AsyncSes
             Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
         )
     else:
-        student_result = await db.execute(select(Student).where(Student.user_id == current_user.id))
-        student = student_result.scalar_one_or_none()
-        if not student:
-            return []
         query = select(Exam).where(
-            Exam.section_id == student.section_id,
+            Exam.section_id.in_(
+                select(Student.section_id).where(Student.user_id == current_user.id)
+            ),
             Exam.status != ExamStatus.draft,
             Exam.archived_at.is_(None),
             Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
@@ -154,24 +153,29 @@ async def create_exam(
 
 @router.get("/student/available", response_model=List[ExamResponse])
 async def get_available_exams(
-    student: Student = Depends(get_current_student),
+    current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
     now = datetime.now(timezone.utc)
     result = await db.execute(
         select(Exam)
+        .join(
+            Student,
+            (Student.section_id == Exam.section_id)
+            & (Student.user_id == current_user.id),
+        )
         .outerjoin(
             Submission,
-            (Submission.exam_id == Exam.id) & (Submission.student_id == student.id),
+            (Submission.exam_id == Exam.id) & (Submission.student_id == Student.id),
         )
         .where(
-            Exam.section_id == student.section_id,
             Exam.status == ExamStatus.active,
             Exam.archived_at.is_(None),
             Exam.exam_type.notin_([ExamType.cp, ExamType.assignment]),
             Exam.end_time >= now,
             Submission.id.is_(None),
         )
+        .distinct()
     )
     return list(result.scalars().all())
 
@@ -235,7 +239,10 @@ async def get_exam_questions(
     if hide_answers:
         # Once the student has handed in, the answer key is theirs to see.
         student_result = await db.execute(
-            select(Student).where(Student.user_id == current_user.id)
+            select(Student).where(
+                Student.user_id == current_user.id,
+                Student.section_id == exam.section_id,
+            )
         )
         student = student_result.scalar_one_or_none()
         if student:
@@ -334,6 +341,7 @@ async def generate_questions_ai(
         bloom_level=config.bloom_level,
         num_questions=config.num_questions,
         marks=config.marks,
+        question_type=config.question_type,
     )
 
     saved_questions = []
@@ -439,6 +447,54 @@ async def update_question(
         .options(selectinload(Question.options), selectinload(Question.rubrics))
     )
     return q_res.scalar_one()
+
+
+@router.patch("/{id}/questions/{qid}", response_model=QuestionResponse)
+async def edit_question(
+    qid: uuid.UUID,
+    q_in: QuestionEdit,
+    exam: Exam = Depends(get_owned_exam),
+    db: AsyncSession = Depends(get_db),
+):
+    q_result = await db.execute(
+        select(Question)
+        .where(Question.id == qid, Question.exam_id == exam.id)
+        .options(selectinload(Question.options), selectinload(Question.rubrics))
+    )
+    question = q_result.scalar_one_or_none()
+    if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=Messages.QUESTION_NOT_FOUND,
+        )
+
+    existing_rubrics = {rubric.id: rubric for rubric in question.rubrics}
+    if set(existing_rubrics) != {rubric.id for rubric in q_in.rubrics}:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=Messages.RUBRIC_CHANGED,
+        )
+
+    question.question_text = q_in.question_text.strip()
+    question.model_answer = q_in.model_answer.strip() if q_in.model_answer else None
+    question.marks = q_in.marks
+
+    rubric_total = sum(rubric.marks for rubric in q_in.rubrics)
+    for rubric_edit in q_in.rubrics:
+        rubric = existing_rubrics[rubric_edit.id]
+        rubric.criterion_name = rubric_edit.criterion_name.strip()
+        rubric.description = rubric_edit.description.strip()
+        rubric.keywords = rubric_edit.keywords.strip()
+        rubric.marks = rubric_edit.marks
+        rubric.weight = rubric_edit.marks / rubric_total
+
+    await db.commit()
+    updated_result = await db.execute(
+        select(Question)
+        .where(Question.id == question.id)
+        .options(selectinload(Question.options), selectinload(Question.rubrics))
+    )
+    return updated_result.scalar_one()
 
 
 @router.delete("/{id}/questions/{qid}", status_code=status.HTTP_204_NO_CONTENT)

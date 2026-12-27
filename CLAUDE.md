@@ -138,20 +138,25 @@ of its own. That is what lets an assignment refuse a sub-20-word upload
 teacher's worksheet be accepted with no extractable text at all while a
 student's submission is not. Do not move a policy into `extract_text`.
 
-Extraction is pure library work — `pypdf` and `python-docx`, no LLM, no OCR,
-no new dependency. IBM Docling was evaluated and rejected: its PDF pipeline
+
+Extraction uses `pypdf`, `python-docx`, and the standard-library zip/XML
+parsers — no LLM, no OCR, no new dependency. Text-based PDFs, DOCX, PPTX,
+notebooks, and UTF-8 text/source files can be extracted; legacy binary `.doc`
+and `.ppt` files must be saved as DOCX/PPTX first. IBM Docling was evaluated
+and rejected: its PDF pipeline
 mandatorily loads an ML layout model (`import torch`, ~3-6 GB with the CUDA
 stack), and its torch-free path yields only text in reading order, which
 `pypdf` already provides. A scanned PDF is therefore `no_text` by
 construction. DOCX is read by walking `document.element.body` so tables stay
-in document order, and every extraction is normalized (NFKC, de-hyphenation
-across line breaks, whitespace collapse) before `keyword_coverage` scores it.
+in document order; PPTX extracts slide text in slide and paragraph order.
+Every extraction is normalized (NFKC, de-hyphenation across line breaks,
+whitespace collapse) before `keyword_coverage` scores it.
 
 File type is decided by **magic bytes**, not filename or
-`Content-Type` (client-controlled). A `.docx` additionally has its
-`word/document.xml` central-directory size-checked against
-`MAX_DOCX_XML_BYTES` *before* any decompression — a small zip can declare a
-huge uncompressed XML and OOM the parser otherwise. Uploads are read in
+`Content-Type` (client-controlled). DOCX and PPTX XML entries are central-
+directory size-checked against `MAX_DOCX_XML_BYTES` *before* decompression —
+a small zip can declare huge uncompressed XML and OOM the parser otherwise.
+Uploads are read in
 1 MB chunks up to `MAX_UPLOAD_BYTES` (`_read_within_limit`) rather than
 materialized in one `await upload.read()`, so an oversized body is rejected
 without ever being fully buffered.

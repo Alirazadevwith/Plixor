@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from models.enums import ExamStatus, QuestionType, SubmissionStatus
-from models.models import Evaluation, Exam, RubricCriterion, Submission
+from models.models import CriterionScore, Evaluation, Exam, RubricCriterion, Submission
 from services.ai_service import ai_service
 from tests.conftest import auth_headers
 
@@ -72,6 +72,40 @@ async def test_teacher_can_manually_grade_submitted_work_without_ai_result(
     assert sub.total_score == 7.5
     exam = await db.get(Exam, sub.exam_id)
     assert exam.status == ExamStatus.evaluated
+
+
+async def test_manual_grade_updates_criterion_scores(
+    db, client, make_submission, make_question
+):
+    sub = await make_submission(status=SubmissionStatus.submitted)
+    question = await make_question(exam=sub.exam, question_type=QuestionType.subjective)
+    rubric = question.rubrics[0]
+    evaluation = Evaluation(submission_id=sub.id, total_score=5.0)
+    db.add(evaluation)
+    await db.flush()
+    criterion_score = CriterionScore(
+        evaluation_id=evaluation.id,
+        criterion_id=rubric.id,
+        score=2.5,
+        feedback="Original feedback",
+        similarity_score=0.5,
+    )
+    db.add(criterion_score)
+    await db.flush()
+
+    res = await client.post(
+        f"/api/submissions/{sub.id}/override",
+        json={
+            "total_score": 7.5,
+            "override_reason": "Criterion marks reviewed",
+            "criterion_scores": [{"criterion_id": str(rubric.id), "score": 4.0}],
+        },
+        headers=auth_headers(sub.exam.teacher),
+    )
+
+    assert res.status_code == 200
+    await db.refresh(criterion_score)
+    assert criterion_score.score == 4.0
 
 
 async def test_manual_grade_rejects_score_above_exam_total(client, make_submission):

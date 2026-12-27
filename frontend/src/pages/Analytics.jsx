@@ -3,12 +3,9 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
-  CheckCircle2,
   FileSpreadsheet,
   FileText,
   ShieldCheck,
-  TrendingUp,
-  Users,
 } from "lucide-react";
 import api from "../api/api";
 import ErrorNotice from "../components/ErrorNotice";
@@ -28,13 +25,6 @@ import {
   TableRow,
 } from "../components/ui";
 
-const TONE_ICON_STYLES = {
-  primary: "bg-[var(--color-primary-soft)] text-[var(--color-primary)]",
-  success: "bg-[var(--color-success-soft)] text-[var(--color-success)]",
-  danger: "bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
-  info: "bg-[var(--color-accent-alt-soft)] text-[var(--color-accent-alt)]",
-};
-
 const TONE_VALUE_STYLES = {
   primary: "text-[var(--color-primary)]",
   success: "text-[var(--color-success)]",
@@ -42,27 +32,20 @@ const TONE_VALUE_STYLES = {
   info: "text-[var(--color-accent-alt)]",
 };
 
-const StatCard = ({ label, value, tone = "primary", icon: Icon }) => (
-  <Card className="flex items-center justify-between gap-4">
+const StatCard = ({ label, value, tone = "primary" }) => (
+  <Card padding="sm" className="flex min-h-[92px] items-center">
     <div className="min-w-0">
-      <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-1.5">
+      <div className="text-xs font-semibold text-[var(--color-text-muted)] mb-1">
         {label}
       </div>
       <div
-        className={`text-3xl font-bold tracking-tight tabular-nums ${
+        className={`text-2xl font-bold tracking-tight tabular-nums ${
           TONE_VALUE_STYLES[tone] || "text-[var(--color-text)]"
         }`}
         style={{ fontFamily: "var(--font-display)" }}
       >
         {value}
       </div>
-    </div>
-    <div
-      className={`w-11 h-11 rounded-[var(--radius-md)] flex items-center justify-center shrink-0 ${
-        TONE_ICON_STYLES[tone] || TONE_ICON_STYLES.primary
-      }`}
-    >
-      <Icon size={20} strokeWidth={2} />
     </div>
   </Card>
 );
@@ -143,32 +126,28 @@ const Analytics = () => {
       )}
 
       {summaryLoading ? (
-        <SkeletonGrid count={4} height={106} />
+        <SkeletonGrid count={4} height={92} />
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <StatCard
             label="Average Score"
             value={summary?.average_score.toFixed(1)}
             tone="primary"
-            icon={TrendingUp}
           />
           <StatCard
             label="Pass Rate"
             value={`${summary?.pass_rate.toFixed(1)}%`}
             tone="success"
-            icon={CheckCircle2}
           />
           <StatCard
             label="Suspicious Logs"
             value={summary?.cheating_incidents}
             tone="danger"
-            icon={AlertTriangle}
           />
           <StatCard
             label="Total Attempts"
             value={summary?.total_submissions}
             tone="info"
-            icon={Users}
           />
         </div>
       )}
