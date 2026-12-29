@@ -127,7 +127,7 @@ export const ThemePalettePanel = () => {
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      {[preset.colors.background, preset.colors.sidebar, preset.colors.button].map(
+                      {[preset.colors.background, preset.colors.appSidebar || preset.colors.sidebar, preset.colors.button].map(
                         (swatch, idx) => (
                           <span
                             key={idx}
@@ -156,7 +156,7 @@ export const ThemePalettePanel = () => {
                 >
                   <input
                     type="color"
-                    value={theme[key]}
+                    value={(key === "navbar" && theme.appNavbar) || (key === "sidebar" && theme.appSidebar) || theme[key]}
                     onChange={(e) => updateTheme({ [key]: e.target.value })}
                     className="w-8 h-8 rounded-[var(--radius-sm)] border border-[var(--color-border-strong)] bg-transparent p-0 cursor-pointer shrink-0"
                   />
@@ -165,7 +165,7 @@ export const ThemePalettePanel = () => {
                       {label}
                     </div>
                     <div className="text-[11px] font-mono text-[var(--color-text-muted)] uppercase">
-                      {theme[key]}
+                      {(key === "navbar" && theme.appNavbar) || (key === "sidebar" && theme.appSidebar) || theme[key]}
                     </div>
                   </div>
                 </label>

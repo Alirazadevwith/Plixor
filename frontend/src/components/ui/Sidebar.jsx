@@ -64,14 +64,14 @@ export const Sidebar = ({
     <div
       className="h-full flex flex-col border-r"
       style={{
-        background: "#FFFFFF",
-        color: "#55524B",
-        borderColor: "#E7E5DF",
+        background: "var(--color-sidebar)",
+        color: "var(--color-sidebar-text)",
+        borderColor: "var(--color-sidebar-border)",
       }}
     >
       <div
         className="h-[var(--navbar-height)] px-5 flex items-center justify-between border-b shrink-0"
-        style={{ borderColor: "#E7E5DF" }}
+        style={{ borderColor: "var(--color-sidebar-border)" }}
       >
         <Link
           to={homePath}
@@ -80,7 +80,7 @@ export const Sidebar = ({
           aria-label="PLIXOR home"
           style={{ color: "var(--color-sidebar-text)" }}
         >
-          <BrandLogo size="sm" />
+          <BrandLogo size="md" typed />
         </Link>
         {mobileOpen && (
           <button
@@ -104,7 +104,7 @@ export const Sidebar = ({
           <div key={group.title}>
             <div
               className="px-3 mb-2 text-[11px] font-semibold tracking-[0.06em] uppercase"
-              style={{ color: "#8C897F" }}
+              style={{ color: "var(--color-sidebar-muted)" }}
             >
               {group.title}
             </div>
@@ -123,11 +123,11 @@ export const Sidebar = ({
                     className="relative flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-sm)] text-[13.5px] whitespace-nowrap transition-[background-color,color,font-weight] duration-300 ease-out"
                     style={{
                       fontWeight: active ? 700 : 500,
-                      background: active ? "var(--color-primary-soft)" : "transparent",
-                      color: active ? "var(--color-primary)" : "#55524B",
+                      background: active ? "var(--color-sidebar-active-bg)" : "transparent",
+                      color: active ? "var(--color-sidebar-active-text)" : "var(--color-sidebar-text)",
                     }}
                     onMouseEnter={(e) => {
-                      if (!active) e.currentTarget.style.background = "#FAF9F6";
+                      if (!active) e.currentTarget.style.background = "var(--color-sidebar-hover)";
                     }}
                     onMouseLeave={(e) => {
                       if (!active) e.currentTarget.style.background = "transparent";
@@ -143,7 +143,7 @@ export const Sidebar = ({
         ))}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute left-3 w-[3px] rounded-full bg-[var(--color-primary)] transition-[top,height,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
+          className="pointer-events-none absolute left-3 w-[3px] rounded-full bg-[var(--color-sidebar-active-text)] transition-[top,height,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]"
           style={activeIndicator}
         />
       </nav>

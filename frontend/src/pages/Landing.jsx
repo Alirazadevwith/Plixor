@@ -461,7 +461,7 @@ export default function Landing() {
             aria-label="PLIXOR home"
             className="flex items-center shrink-0 transition-opacity hover:opacity-85"
           >
-            <BrandLogo size="md" />
+            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-text)" }} />
           </a>
         }
         center={
@@ -1188,7 +1188,7 @@ Automate exam grading against structured rubrics, give educators final sign-off 
                 aria-label="PLIXOR home"
                 className="inline-flex items-center"
               >
-                <BrandLogo size="md" />
+                <BrandLogo size="md" typed={false} colorStyle={{ color: "var(--color-text)" }} />
               </a>
               <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed mt-3 mb-0">
                 Rubric-grounded assessment, transparent feedback, and teacher oversight.

@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import api from "../api/api";
 
 const AppContext = createContext(null);
@@ -16,6 +17,7 @@ const readStoredAvatar = (userId) => {
 };
 
 export const AppProvider = ({ children }) => {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem("user");
     return saved ? JSON.parse(saved) : null;
@@ -51,7 +53,8 @@ export const AppProvider = ({ children }) => {
     localStorage.removeItem("user");
     setUser(null);
     setAvatarUrl("");
-  }, []);
+    queryClient.clear();
+  }, [queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +79,7 @@ export const AppProvider = ({ children }) => {
   }, [logout, syncUser]);
 
   const startSession = ({ access_token, user: userData }) => {
+    queryClient.clear();
     localStorage.setItem("token", access_token);
     syncUser(userData);
     return userData;

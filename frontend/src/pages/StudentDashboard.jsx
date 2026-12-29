@@ -135,6 +135,7 @@ const StudentDashboard = ({ user }) => {
     data: mySubmissions = [],
     isLoading: mySubmissionsLoading,
     error: mySubmissionsError,
+    refetch: refetchMySubmissions,
   } = useQuery({
     queryKey: ["my-submissions"],
     refetchOnMount: "always",
@@ -306,7 +307,9 @@ const StudentDashboard = ({ user }) => {
           </div>
 
           <CardContent className="p-0">
-            {mySubmissionsLoading ? <div className="p-5"><SkeletonRows count={4} height={48} /></div> : mySubmissionsError ? (
+            {mySubmissionsLoading ? <div className="p-5"><SkeletonRows count={4} height={48} /></div> : isMissingStudentRecord(mySubmissionsError) ? (
+              <EmptyState preset="noSection" bare onAction={() => refetchMySubmissions()} />
+            ) : mySubmissionsError ? (
               <p role="alert" className="p-5 text-sm text-[var(--color-danger)]">
                 {friendlyError(mySubmissionsError, "Your assessment results could not be loaded.")}
               </p>

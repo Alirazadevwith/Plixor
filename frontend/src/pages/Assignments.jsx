@@ -664,7 +664,7 @@ const StudentAssignments = () => {
                       </span>
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold ${closed ? "border border-red-200 bg-red-50 text-red-600" : "border border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+                      <span className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[12px] font-semibold ${closed ? "border border-[var(--color-danger-border)] bg-[var(--color-danger-soft)] text-[var(--color-danger)]" : "border border-[var(--color-success-border)] bg-[var(--color-success-soft)] text-[var(--color-success)]"}`}>
                         {closed ? <X size={13} /> : <CalendarClock size={13} />}
                         {closed ? "Closed" : "Open"}
                       </span>
@@ -679,7 +679,7 @@ const StudentAssignments = () => {
                         </span>
                       )}
                       {tab === "Marked" && assignment.total_score != null && (
-                        <span className="inline-flex whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-[12px] font-extrabold text-emerald-700 tabular-nums">
+                        <span className="inline-flex whitespace-nowrap rounded-md border border-[var(--color-success-border)] bg-[var(--color-success-soft)] px-2.5 py-1.5 text-[12px] font-extrabold text-[var(--color-success)] tabular-nums">
                           {assignment.total_score} / {assignment.total_marks}
                         </span>
                       )}

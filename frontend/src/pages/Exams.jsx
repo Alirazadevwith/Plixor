@@ -302,7 +302,7 @@ const Exams = () => {
 
       {examsLoading ? (
         <SkeletonGrid count={3} height={290} />
-      ) : isMissingStudentRecord(mySubmissionsError) ? (
+      ) : isStudent && isMissingStudentRecord(mySubmissionsError) ? (
         <EmptyState preset="noSection" onAction={() => refetchMySubmissions()} />
       ) : filteredExams.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">

@@ -1,4 +1,6 @@
-import logoImage from "../../assets/logo.png";
+import { useEffect, useState } from "react";
+
+const WORDMARK = "PLIXOR";
 
 export const BrandMark = ({ size = 34, className = "" }) => (
   <svg
@@ -35,22 +37,82 @@ export const BrandMark = ({ size = 34, className = "" }) => (
 );
 
 export const BrandLogo = ({
+  typed = true,
   size = "md",
   className = "",
+  colorStyle,
 }) => {
-  const imageHeight =
+  const reducedMotion =
+    typeof window !== "undefined" &&
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+  const [count, setCount] = useState(() => (typed && !reducedMotion ? 0 : WORDMARK.length));
+  const [phase, setPhase] = useState("typing");
+
+  useEffect(() => {
+    if (!typed || reducedMotion) {
+      setCount(WORDMARK.length);
+      return;
+    }
+
+    if (phase === "typing") {
+      if (count >= WORDMARK.length) {
+        const timer = window.setTimeout(() => setPhase("deleting"), 2600);
+        return () => window.clearTimeout(timer);
+      }
+      const timer = window.setTimeout(
+        () => setCount((prev) => Math.min(prev + 1, WORDMARK.length)),
+        150
+      );
+      return () => window.clearTimeout(timer);
+    }
+
+    if (count <= 1) {
+      const timer = window.setTimeout(() => setPhase("typing"), 520);
+      return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(
+      () => setCount((prev) => Math.max(prev - 1, 1)),
+      85
+    );
+    return () => window.clearTimeout(timer);
+  }, [count, phase, typed, reducedMotion]);
+
+  const iconSize = size === "lg" ? 40 : size === "sm" ? 28 : 34;
+  const textClass =
     size === "lg"
-      ? "h-10"
+      ? "text-xl tracking-wide"
       : size === "sm"
-        ? "h-6"
-        : "h-7";
+        ? "text-base tracking-wide"
+        : "text-[19px] tracking-wide";
+
+  const displayed = typed && !reducedMotion ? WORDMARK.slice(0, count) : WORDMARK;
 
   return (
-    <img
-      src={logoImage}
-      alt="PLIXOR"
-      className={`block w-auto max-w-full object-contain ${imageHeight} ${className}`}
-    />
+    <span
+      className={`inline-flex items-center gap-2.5 select-none ${className}`}
+      style={colorStyle}
+    >
+      <BrandMark size={iconSize} />
+      <span
+        className={`grid font-extrabold leading-none ${textClass}`}
+        style={{ fontFamily: "var(--font-display)" }}
+      >
+        <span aria-hidden="true" className="col-start-1 row-start-1 invisible">
+          {WORDMARK}
+          <span className="inline-block w-[4px]" />
+        </span>
+        <span className="col-start-1 row-start-1 inline-flex items-center">
+          <span>{displayed}</span>
+          {typed && !reducedMotion && (
+            <span
+              aria-hidden="true"
+              className="brand-typing-cursor inline-block w-[2px] h-[0.88em] ml-[2px] rounded-full bg-current"
+            />
+          )}
+        </span>
+      </span>
+    </span>
   );
 };
 
@@ -74,7 +136,45 @@ export const BrandLoader = ({
       color: "var(--color-inverse-text)",
     }}
   >
-    <img src={logoImage} alt="PLIXOR" className="mb-5 h-auto w-52 max-w-[70vw]" />
+    <div className="relative w-24 h-24 flex items-center justify-center mb-5">
+      <div
+        aria-hidden="true"
+        className="absolute inset-0 rounded-full border-2"
+        style={{
+          borderColor: "color-mix(in srgb, var(--color-inverse-text) 16%, transparent)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="brand-orbit-ring absolute inset-0 rounded-full"
+      >
+        <span
+          className="absolute -top-[3px] left-1/2 -translate-x-1/2 w-[6px] h-[6px] rounded-full"
+          style={{
+            background: "color-mix(in srgb, var(--color-primary) 75%, var(--color-inverse-text))",
+            boxShadow:
+              "0 0 10px color-mix(in srgb, var(--color-primary) 80%, transparent)",
+          }}
+        />
+      </div>
+      <div
+        className="w-16 h-16 rounded-full flex items-center justify-center shadow-[var(--shadow-md)]"
+        style={{
+          background: "color-mix(in srgb, var(--color-inverse-text) 8%, transparent)",
+          border: "1px solid color-mix(in srgb, var(--color-inverse-text) 16%, transparent)",
+          color: "var(--color-inverse-text)",
+        }}
+      >
+        <BrandMark size={38} />
+      </div>
+    </div>
+
+    <div
+      className="text-xl font-extrabold tracking-tight"
+      style={{ fontFamily: "var(--font-display)" }}
+    >
+      PLIXOR
+    </div>
     <div
       className="text-[11px] font-medium uppercase tracking-[0.26em] mt-1.5"
       style={{ color: "var(--color-inverse-muted)" }}

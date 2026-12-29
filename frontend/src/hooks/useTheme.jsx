@@ -1,9 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-const STORAGE_KEY = "plixor-theme-v2";
+const STORAGE_KEY = "plixor-theme-v3";
+const PREVIOUS_STORAGE_KEY = "plixor-theme-v2";
 
 export const DEFAULT_THEME = {
-  presetId: "royal-indigo",
+  presetId: "plixor-default",
+  appNavbar: "#FAF9F6",
+  appSidebar: "#FFFFFF",
   button: "#1C366F",
   navbar: "#251E59",
   sidebar: "#251E59",
@@ -15,6 +18,21 @@ export const DEFAULT_THEME = {
 };
 
 export const PRESET_THEMES = [
+  {
+    id: "plixor-default",
+    name: "Plixor Default",
+    description: "Light workspace with indigo accents",
+    colors: {
+      button: "#1C366F",
+      navbar: "#251E59",
+      sidebar: "#251E59",
+      card: "#FFFFFF",
+      text: "#221F1D",
+      background: "#F5FFFC",
+      appNavbar: "#FAF9F6",
+      appSidebar: "#FFFFFF",
+    },
+  },
   {
     id: "royal-indigo",
     name: "Royal Indigo",
@@ -122,11 +140,23 @@ function adjustHex(hex, amount) {
   return `#${nr.toString(16).padStart(2, "0")}${ng.toString(16).padStart(2, "0")}${nb.toString(16).padStart(2, "0")}`;
 }
 
+function readStored(key) {
+  const raw = localStorage.getItem(key);
+  return raw ? JSON.parse(raw) : null;
+}
+
 function loadSavedTheme() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_THEME;
-    const parsed = JSON.parse(raw);
+    let parsed = readStored(STORAGE_KEY);
+    if (!parsed) {
+      const previous = readStored(PREVIOUS_STORAGE_KEY);
+      if (previous && previous.presetId !== "royal-indigo") {
+        parsed = { ...previous, appNavbar: "", appSidebar: "" };
+      } else if (previous) {
+        parsed = { bgImage: previous.bgImage, bgOverlayOpacity: previous.bgOverlayOpacity };
+      }
+    }
+    if (!parsed) return DEFAULT_THEME;
     return {
       ...DEFAULT_THEME,
       ...parsed,
@@ -138,6 +168,39 @@ function loadSavedTheme() {
   } catch {
     return DEFAULT_THEME;
   }
+}
+
+function chromeVariables(navbar, sidebar, button) {
+  const darkNavbar = isDarkColor(navbar);
+  const darkSidebar = isDarkColor(sidebar);
+  return {
+    "--color-navbar": navbar,
+    "--color-navbar-text": darkNavbar ? "#F8FAFC" : "#0F172A",
+    "--color-navbar-muted": darkNavbar ? "rgba(226, 232, 240, 0.72)" : "#64748B",
+    "--color-navbar-border": darkNavbar
+      ? "rgba(255, 255, 255, 0.10)"
+      : "color-mix(in srgb, var(--color-navbar) 86%, #0F172A)",
+    "--color-sidebar": sidebar,
+    "--color-sidebar-text": darkSidebar ? "#F8FAFC" : "#0F172A",
+    "--color-sidebar-muted": darkSidebar ? "rgba(226, 232, 240, 0.68)" : "#64748B",
+    "--color-sidebar-border": darkSidebar
+      ? "rgba(255, 255, 255, 0.10)"
+      : "color-mix(in srgb, var(--color-sidebar) 86%, #0F172A)",
+    "--color-sidebar-hover": darkSidebar
+      ? "rgba(255, 255, 255, 0.09)"
+      : "rgba(15, 23, 42, 0.05)",
+    "--color-sidebar-active-bg": darkSidebar
+      ? "rgba(255, 255, 255, 0.16)"
+      : `color-mix(in srgb, ${button} 13%, transparent)`,
+    "--color-sidebar-active-border": darkSidebar
+      ? "rgba(255, 255, 255, 0.22)"
+      : `color-mix(in srgb, ${button} 30%, transparent)`,
+    "--color-sidebar-active-text": darkSidebar
+      ? "#FFFFFF"
+      : isDarkColor(button)
+        ? button
+        : "#0F172A",
+  };
 }
 
 function applyThemeToRoot(theme) {
@@ -154,8 +217,6 @@ function applyThemeToRoot(theme) {
 
   root.style.setProperty("--color-bg", theme.background);
   root.style.setProperty("--color-card", theme.card);
-  root.style.setProperty("--color-navbar", theme.navbar);
-  root.style.setProperty("--color-sidebar", theme.sidebar);
   root.style.setProperty("--color-primary", theme.button);
   root.style.setProperty("--color-primary-hover", primaryHover);
   root.style.setProperty("--color-primary-text", darkButton ? "#FFFFFF" : "#0F172A");
@@ -186,44 +247,8 @@ function applyThemeToRoot(theme) {
     darkCard ? "rgba(15, 23, 42, 0.55)" : theme.card
   );
 
-  root.style.setProperty("--color-navbar-text", darkNavbar ? "#F8FAFC" : "#0F172A");
-  root.style.setProperty(
-    "--color-navbar-muted",
-    darkNavbar ? "rgba(226, 232, 240, 0.72)" : "#64748B"
-  );
-  root.style.setProperty(
-    "--color-navbar-border",
-    darkNavbar ? "rgba(255, 255, 255, 0.10)" : "color-mix(in srgb, var(--color-navbar) 86%, #0F172A)"
-  );
-
-  root.style.setProperty("--color-sidebar-text", darkSidebar ? "#F8FAFC" : "#0F172A");
-  root.style.setProperty(
-    "--color-sidebar-muted",
-    darkSidebar ? "rgba(226, 232, 240, 0.68)" : "#64748B"
-  );
-  root.style.setProperty(
-    "--color-sidebar-border",
-    darkSidebar ? "rgba(255, 255, 255, 0.10)" : "color-mix(in srgb, var(--color-sidebar) 86%, #0F172A)"
-  );
-  root.style.setProperty(
-    "--color-sidebar-hover",
-    darkSidebar ? "rgba(255, 255, 255, 0.09)" : "rgba(15, 23, 42, 0.05)"
-  );
-  root.style.setProperty(
-    "--color-sidebar-active-bg",
-    darkSidebar
-      ? "rgba(255, 255, 255, 0.16)"
-      : "color-mix(in srgb, var(--color-primary) 13%, transparent)"
-  );
-  root.style.setProperty(
-    "--color-sidebar-active-border",
-    darkSidebar
-      ? "rgba(255, 255, 255, 0.22)"
-      : "color-mix(in srgb, var(--color-primary) 30%, transparent)"
-  );
-  root.style.setProperty(
-    "--color-sidebar-active-text",
-    darkSidebar ? "#FFFFFF" : darkButton ? theme.button : "#0F172A"
+  Object.entries(chromeVariables(theme.navbar, theme.sidebar, theme.button)).forEach(
+    ([name, value]) => root.style.setProperty(name, value)
   );
 
   root.style.setProperty(
@@ -256,6 +281,7 @@ function applyThemeToRoot(theme) {
     theme.bgImage ? String(theme.bgOverlayOpacity) : "0"
   );
 
+  root.style.colorScheme = darkCard ? "dark" : "light";
   root.dataset.themeMode = darkCard ? "dark" : "light";
   root.dataset.navbarDark = darkNavbar ? "true" : "false";
   root.dataset.sidebarDark = darkSidebar ? "true" : "false";
@@ -280,6 +306,8 @@ export const ThemeProvider = ({ children }) => {
     setTheme((prev) => ({
       ...prev,
       ...patch,
+      ...(patch.navbar !== undefined && { appNavbar: "" }),
+      ...(patch.sidebar !== undefined && { appSidebar: "" }),
       presetId: patch.presetId !== undefined ? patch.presetId : "custom",
     }));
   };
@@ -289,6 +317,8 @@ export const ThemeProvider = ({ children }) => {
     if (!preset) return;
     setTheme((prev) => ({
       ...prev,
+      appNavbar: "",
+      appSidebar: "",
       ...preset.colors,
       presetId: preset.id,
     }));
@@ -312,6 +342,7 @@ export const ThemeProvider = ({ children }) => {
     setTheme(DEFAULT_THEME);
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(PREVIOUS_STORAGE_KEY);
     } catch {
       return;
     }
@@ -327,6 +358,11 @@ export const ThemeProvider = ({ children }) => {
       setBgImage,
       setBgOverlayOpacity,
       resetTheme,
+      appChromeStyle: chromeVariables(
+        theme.appNavbar || theme.navbar,
+        theme.appSidebar || theme.sidebar,
+        theme.button
+      ),
       isNavbarDark: isDarkColor(theme.navbar),
       isSidebarDark: isDarkColor(theme.sidebar),
       isCardDark: isDarkColor(theme.card),

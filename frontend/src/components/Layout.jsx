@@ -28,7 +28,7 @@ import ErrorNotice from "./ErrorNotice";
 
 const Layout = () => {
   const { user, avatarUrl, logout, isTeacher, isAdmin } = useApp();
-  const { isNavbarDark } = useTheme();
+  const { appChromeStyle } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -160,7 +160,7 @@ const Layout = () => {
   })();
 
   return (
-    <div className="flex bg-transparent">
+    <div className="flex bg-transparent" style={appChromeStyle}>
       <Sidebar
         homePath={isAdmin ? "/admin" : "/dashboard"}
         sectionLabel={isAdmin ? "Administration" : "Workspace"}
@@ -175,10 +175,6 @@ const Layout = () => {
 
       <div className="flex-1 min-w-0 lg:pl-[var(--sidebar-width)] flex flex-col">
         <Navbar
-          background="#FAF9F6"
-          foreground="#141518"
-          borderColor="#E7E5DF"
-          showPaletteButton={false}
           left={
             <div className="flex items-center gap-2.5 min-w-0">
               <button
@@ -197,12 +193,12 @@ const Layout = () => {
                 <button
                   type="button"
                   onClick={() => navigate("/dashboard")}
-                  className="text-[#8C897F] hover:text-[#141518] transition-colors cursor-pointer"
+                  className="text-[var(--color-navbar-muted)] hover:text-[var(--color-navbar-text)] transition-colors cursor-pointer"
                 >
                   Workspace
                 </button>
-                <span className="text-[#D4D0C6]">/</span>
-                <span className="truncate font-semibold text-[#141518]">{activeTabLabel}</span>
+                <span className="text-[var(--color-navbar-muted)]">/</span>
+                <span className="truncate font-semibold text-[var(--color-navbar-text)]">{activeTabLabel}</span>
               </nav>
             </div>
           }
@@ -218,18 +214,18 @@ const Layout = () => {
                     }}
                     aria-label="Notifications"
                     aria-expanded={notificationOpen}
-                    className="relative h-9 w-9 rounded-lg inline-flex items-center justify-center text-[#626059] hover:text-[#141518] hover:bg-[#F3F1EC] transition-colors cursor-pointer"
+                    className="relative h-9 w-9 rounded-lg inline-flex items-center justify-center text-[var(--color-navbar-muted)] hover:text-[var(--color-navbar-text)] hover:bg-[var(--color-sidebar-hover)] transition-colors cursor-pointer"
                   >
                     <Bell size={17} />
                     {evaluationQueue.length > 0 && (
-                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D13C3C] ring-2 ring-[#FAF9F6]" />
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D13C3C] ring-2 ring-[var(--color-navbar)]" />
                     )}
                   </button>
 
                   {notificationOpen && (
-                    <div className="absolute right-0 mt-2 w-72 bg-white border border-[#E7E5DF] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50">
-                      <div className="px-4 py-3 border-b border-[#ECEAE4]">
-                        <p className="text-[13px] font-semibold text-[#141518]">Notifications</p>
+                    <div className="absolute right-0 mt-2 w-72 bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50">
+                      <div className="px-4 py-3 border-b border-[var(--color-border)]">
+                        <p className="text-[13px] font-semibold text-[var(--color-text)]">Notifications</p>
                       </div>
                       {evaluationQueue.length > 0 ? (
                         <div className="p-3">
@@ -239,9 +235,9 @@ const Layout = () => {
                               setNotificationOpen(false);
                               navigate("/submissions");
                             }}
-                            className="w-full text-left p-2.5 rounded-lg hover:bg-[#FAF9F6] transition-colors cursor-pointer"
+                            className="w-full text-left p-2.5 rounded-lg hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer"
                           >
-                            <p className="text-[13px] font-medium text-[#141518]">
+                            <p className="text-[13px] font-medium text-[var(--color-text)]">
                               {evaluationQueue.length} {evaluationQueue.length === 1 ? "submission needs" : "submissions need"} review
                             </p>
                             <p className="text-[12px] text-[var(--color-primary)] font-medium mt-1">
@@ -252,8 +248,8 @@ const Layout = () => {
                       ) : (
                         <div className="px-4 py-7 text-center">
                           <CheckCircle2 className="w-5 h-5 text-[var(--color-primary)] mx-auto mb-2" />
-                          <p className="text-[13px] font-medium text-[#141518]">All caught up</p>
-                          <p className="text-[12px] text-[#8C897F] mt-0.5">No pending items right now.</p>
+                          <p className="text-[13px] font-medium text-[var(--color-text)]">All caught up</p>
+                          <p className="text-[12px] text-[var(--color-text-muted)] mt-0.5">No pending items right now.</p>
                         </div>
                       )}
                     </div>
@@ -268,9 +264,9 @@ const Layout = () => {
                   onClick={() => setProfileOpen((open) => !open)}
                   className="h-10 pl-1.5 pr-3 rounded-[var(--radius-full)] border flex items-center gap-2.5 cursor-pointer transition-all duration-150 hover:opacity-90"
                   style={{
-                    borderColor: "#E7E5DF",
-                    background: "#FFFFFF",
-                    color: "#141518",
+                    borderColor: "var(--color-navbar-border)",
+                    background: "var(--color-card)",
+                    color: "var(--color-text)",
                   }}
                 >
                   <Avatar src={avatarUrl} name={user?.full_name} size="sm" />
@@ -285,15 +281,15 @@ const Layout = () => {
                   />
                 </button>
                 {profileOpen && (
-                  <div className="absolute top-12 right-0 w-60 bg-white border border-[#E7E5DF] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50 animate-fade-in">
-                    <div className="px-4 py-3 border-b border-[#ECEAE4]">
-                      <p className="text-[13px] font-semibold text-[#141518] truncate">
+                  <div className="absolute top-12 right-0 w-60 bg-[var(--color-card)] border border-[var(--color-border)] rounded-xl shadow-[0_12px_32px_rgba(15,23,42,0.12)] overflow-hidden z-50 animate-fade-in">
+                    <div className="px-4 py-3 border-b border-[var(--color-border)]">
+                      <p className="text-[13px] font-semibold text-[var(--color-text)] truncate">
                         {user?.full_name}
                       </p>
-                      <p className="text-[12px] text-[#626059] truncate mt-0.5">
+                      <p className="text-[12px] text-[var(--color-text-secondary)] truncate mt-0.5">
                         {user?.email}
                       </p>
-                      <p className="text-[11px] text-[#8C897F] capitalize truncate mt-0.5">
+                      <p className="text-[11px] text-[var(--color-text-muted)] capitalize truncate mt-0.5">
                         {user?.role}
                       </p>
                     </div>
@@ -302,9 +298,9 @@ const Layout = () => {
                       <Link
                         to="/profile"
                         onClick={() => setProfileOpen(false)}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#141518] hover:bg-[#FAF9F6] transition-colors"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors"
                       >
-                        <UserRound size={16} className="text-[#626059] shrink-0" />
+                        <UserRound size={16} className="text-[var(--color-text-secondary)] shrink-0" />
                         <span>Your profile</span>
                       </Link>
                       <button
@@ -314,7 +310,7 @@ const Layout = () => {
                           setPasswordError("");
                           setPasswordModalOpen(true);
                         }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#626059] hover:bg-[#FAF9F6] transition-colors cursor-pointer bg-transparent border-0 text-left"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer bg-transparent border-0 text-left"
                       >
                         <KeyRound size={16} className="shrink-0" />
                         <span>Change password</span>
@@ -322,7 +318,7 @@ const Layout = () => {
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[#626059] hover:bg-[#FDF2F2] hover:text-[#991B1B] transition-colors cursor-pointer bg-transparent border-0 text-left"
+                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[13px] font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-danger-soft)] hover:text-[var(--color-danger)] transition-colors cursor-pointer bg-transparent border-0 text-left"
                       >
                         <LogOut size={16} className="shrink-0" />
                         <span>Sign out</span>
