@@ -18,6 +18,7 @@ import {
   Button,
   Card,
   EmptyState,
+  LoadingState,
   Modal,
   SkeletonGrid,
 } from "../components/ui";
@@ -50,7 +51,7 @@ const Flashcards = () => {
       queryClient.invalidateQueries({ queryKey: ["flashcard-decks"] });
     },
     onError: (error) =>
-      setUploadError(friendlyError(error, "Flashcards could not be generated.")),
+      setUploadError(friendlyError(error, "We couldn't create your flashcards. Please try again.")),
   });
 
   const deleteDeck = useMutation({
@@ -98,7 +99,7 @@ const Flashcards = () => {
       setCardFlipped(false);
     } catch (error) {
       setUploadError(
-        friendlyError(error, "This flashcard deck could not be opened.")
+        friendlyError(error, "We couldn't open this deck. Please try again.")
       );
     }
   };
@@ -147,7 +148,7 @@ const Flashcards = () => {
         <input
           ref={fileInputRef}
           type="file"
-          accept=".pdf,.doc,.docx,.txt"
+          accept=".pdf,.docx,.txt"
           onChange={handleFile}
           className="hidden"
         />
@@ -162,6 +163,8 @@ const Flashcards = () => {
 
       {isLoading ? (
         <SkeletonGrid count={3} height={196} />
+      ) : decks.length === 0 && generateDeck.isPending ? (
+        <LoadingState label="Creating your flashcards..." />
       ) : decks.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {decks.map((deck) => {
@@ -260,10 +263,8 @@ const Flashcards = () => {
         </div>
       ) : (
         <EmptyState
+          preset="flashcardDecks"
           icon={null}
-          title="No flashcard decks yet"
-          description="Upload a PDF, document, or text file to automatically generate a study deck."
-          actionLabel="Upload Material"
           onAction={() => fileInputRef.current?.click()}
         />
       )}

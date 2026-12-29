@@ -19,6 +19,7 @@ from sqlalchemy.orm import selectinload
 
 from core.database import get_db
 from core.dependencies import (
+    get_current_student,
     get_accessible_assignment,
     get_accessible_assignment_submission,
     get_current_student_for_assignment,
@@ -102,7 +103,9 @@ async def _has_graded_submission(assignment_id: uuid.UUID, db: AsyncSession) -> 
     graded = await db.scalar(
         select(func.count(AssignmentSubmission.id)).where(
             AssignmentSubmission.assignment_id == assignment_id,
-            AssignmentSubmission.status == SubmissionStatus.evaluated,
+            AssignmentSubmission.status.in_(
+                (SubmissionStatus.submitted, SubmissionStatus.evaluated)
+            ),
         )
     )
     return bool(graded)
@@ -197,6 +200,24 @@ async def get_assignment(
     return response
 
 
+async def _drop_missed_placeholders(assignment_id: uuid.UUID, db: AsyncSession) -> None:
+    result = await db.execute(
+        select(AssignmentSubmission)
+        .where(
+            AssignmentSubmission.assignment_id == assignment_id,
+            AssignmentSubmission.status == SubmissionStatus.evaluated,
+        )
+        .options(
+            selectinload(AssignmentSubmission.attachments),
+            selectinload(AssignmentSubmission.evaluation),
+        )
+    )
+    for submission in result.scalars().all():
+        overridden = submission.evaluation is not None and submission.evaluation.is_overridden
+        if not submission.attachments and not overridden:
+            await db.delete(submission)
+
+
 @router.put("/{id}", response_model=AssignmentResponse)
 async def update_assignment(
     payload: AssignmentCreate,
@@ -230,16 +251,7 @@ async def update_assignment(
         assignment.status = AssignmentStatus.active
 
     if new_deadline != old_deadline and new_deadline > now:
-        stale_submissions = await db.execute(
-            select(AssignmentSubmission)
-            .where(AssignmentSubmission.assignment_id == assignment.id)
-            .options(
-                selectinload(AssignmentSubmission.attachments),
-                selectinload(AssignmentSubmission.evaluation),
-            )
-        )
-        for stale_submission in stale_submissions.scalars().all():
-            await db.delete(stale_submission)
+        await _drop_missed_placeholders(assignment.id, db)
     if not locked:
         assignment.instructions = payload.instructions
         assignment.total_marks = payload.total_marks
@@ -445,6 +457,7 @@ def _submission_window_closed(assignment: Assignment, now: Optional[datetime] = 
 async def list_available_assignments(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
+    _: Student = Depends(get_current_student),
 ):
     students_result = await db.execute(
         select(Student).where(Student.user_id == current_user.id)
@@ -515,7 +528,11 @@ async def list_available_assignments(
                 status=assignment.status,
                 state=state,
                 is_late=bool(submission.is_late) if submission else False,
-                total_score=submission.total_score if submission else None,
+                total_score=(
+                    submission.total_score
+                    if submission and submission.status == SubmissionStatus.evaluated
+                    else None
+                ),
                 section_id=assignment.section_id,
                 section_name=section.name if section else None,
                 section_department=section.department if section else None,
@@ -529,6 +546,7 @@ async def list_available_assignments(
 async def list_student_assignment_results(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
+    _: Student = Depends(get_current_student),
 ):
     result = await db.execute(
         select(AssignmentSubmission, Evaluation)
@@ -547,22 +565,14 @@ async def list_student_assignment_results(
         if submission.status == SubmissionStatus.in_progress and evaluation is None:
             continue
         assignment = submission.assignment
-        display_status = submission.status
-        display_score = submission.total_score
-        if evaluation is not None:
-            display_status = SubmissionStatus.evaluated
-            display_score = (
-                submission.total_score
-                if submission.total_score is not None
-                else evaluation.total_score
-            )
+        released = submission.status == SubmissionStatus.evaluated
         rows.append(
             StudentAssignmentResultRow(
                 id=submission.id,
                 assignment_id=assignment.id,
-                status=display_status,
+                status=submission.status,
                 submitted_at=submission.submitted_at,
-                total_score=display_score,
+                total_score=submission.total_score if released else None,
                 assignment={"title": assignment.title, "total_marks": assignment.total_marks},
             )
         )
@@ -967,10 +977,16 @@ async def get_assignment_evaluation_queue(
 
 @router.get("/submissions/{sid}/evaluation", response_model=AssignmentEvaluationResponse)
 async def get_assignment_submission_evaluation(
-    background_tasks: BackgroundTasks,
     submission: AssignmentSubmission = Depends(get_accessible_assignment_submission),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    if current_user.role == UserRole.student and submission.status not in (
+        SubmissionStatus.evaluated,
+        SubmissionStatus.grading_failed,
+    ):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET)
+
     evaluation = await db.scalar(
         select(Evaluation)
         .where(Evaluation.assignment_submission_id == submission.id)
@@ -1072,6 +1088,10 @@ async def approve_assignment_evaluation(
     )
     if not evaluation:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET)
+    if submission.status not in (SubmissionStatus.submitted, SubmissionStatus.evaluated):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.NOTHING_TO_APPROVE
+        )
 
     evaluation.needs_review = False
     evaluation.review_reason = None
@@ -1114,6 +1134,17 @@ async def override_assignment_score(
     evaluation.needs_review = False
     evaluation.override_by = current_user.id
     evaluation.override_reason = req.override_reason
+
+    if req.criterion_scores:
+        rows = await db.scalars(
+            select(CriterionScore).where(CriterionScore.evaluation_id == evaluation.id)
+        )
+        by_criterion = {row.criterion_id: row for row in rows}
+        for item in req.criterion_scores:
+            if item.criterion_id in by_criterion:
+                by_criterion[item.criterion_id].score = item.score
+        submission.raw_score = sum(row.score for row in by_criterion.values())
+        evaluation.total_score = submission.raw_score
 
     submission.total_score = req.total_score
     submission.status = SubmissionStatus.evaluated

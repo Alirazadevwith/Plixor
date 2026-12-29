@@ -172,60 +172,83 @@ async def get_section_students(
     return response
 
 
+async def _enroll_student(
+    db: AsyncSession,
+    section: Section,
+    *,
+    email: str,
+    password: str | None,
+    full_name: str,
+    roll_number: str,
+    department: str,
+    semester: str,
+):
+    email = email.strip().lower()
+    user = await db.scalar(select(User).where(func.lower(func.trim(User.email)) == email))
+    linked = False
+    temporary_password = None
+    if user is None:
+        if not password:
+            return None, None, Messages.STUDENT_PASSWORD_REQUIRED
+        user = User(
+            email=email,
+            password_hash=hash_password(password),
+            role=UserRole.student,
+            full_name=full_name,
+        )
+        db.add(user)
+        await db.flush()
+        temporary_password = password
+    else:
+        if user.role != UserRole.student:
+            return None, None, Messages.EMAIL_TAKEN
+        sections = list(
+            await db.scalars(select(Student.section_id).where(Student.user_id == user.id))
+        )
+        if section.id in sections:
+            return None, None, Messages.STUDENT_ALREADY_IN_SECTION
+        if sections or user.email_verified:
+            linked = True
+        else:
+            if not password:
+                return None, None, Messages.STUDENT_PASSWORD_REQUIRED
+            user.password_hash = hash_password(password)
+            user.full_name = full_name
+            user.email_verified = True
+            temporary_password = password
+
+    student = Student(
+        user_id=user.id,
+        roll_number=roll_number,
+        section_id=section.id,
+        department=department,
+        semester=semester,
+        temporary_password=temporary_password,
+        linked_account=linked,
+    )
+    db.add(student)
+    await db.flush()
+    return student, user, None
+
+
 @router.post("/{id}/students", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
 async def add_student_to_section(
     student_in: StudentCreate,
     section: Section = Depends(get_owned_section),
     db: AsyncSession = Depends(get_db),
 ):
-    student_email = str(student_in.email).strip().lower()
-    email_check = await db.execute(select(User).where(func.lower(func.trim(User.email)) == student_email))
-    user = email_check.scalar_one_or_none()
-    temporary_password = None
-    if user and user.role != UserRole.student:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=Messages.EMAIL_TAKEN,
-        )
-
-    if user is None:
-        if not student_in.password:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=Messages.STUDENT_PASSWORD_REQUIRED,
-            )
-        temporary_password = student_in.password
-        user = User(
-            email=student_email,
-            password_hash=hash_password(student_in.password),
-            role=UserRole.student,
-            full_name=student_in.full_name,
-        )
-        db.add(user)
-        await db.flush()
-    else:
-        existing_student = await db.scalar(
-            select(Student.id).where(
-                Student.user_id == user.id,
-                Student.section_id == section.id,
-            )
-        )
-        if existing_student:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=Messages.STUDENT_ALREADY_IN_SECTION,
-            )
-
-    student = Student(
-        user_id=user.id,
+    student, user, error = await _enroll_student(
+        db,
+        section,
+        email=str(student_in.email),
+        password=student_in.password,
+        full_name=student_in.full_name,
         roll_number=student_in.roll_number,
-        section_id=section.id,
         department=student_in.department,
         semester=student_in.semester,
-        temporary_password=temporary_password,
     )
-    db.add(student)
-    await db.flush()
+    if error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=error)
 
     res = StudentResponse.model_validate(student)
     res.user = UserResponse.model_validate(user)
@@ -296,48 +319,23 @@ async def import_students_csv(
             errors.append(f"Row {index}: invalid email")
             continue
 
-        user = await db.scalar(select(User).where(User.email == email))
-        is_new_user = user is None
-        if user and user.role != UserRole.student:
-            errors.append(f"Row {index}: {Messages.EMAIL_TAKEN}")
+        if password and len(password) < 6:
+            errors.append(f"Row {index}: password must be at least 6 characters")
             continue
 
-        if user:
-            existing_student = await db.scalar(
-                select(Student.id).where(
-                    Student.user_id == user.id,
-                    Student.section_id == section.id,
-                )
-            )
-            if existing_student:
-                errors.append(f"Row {index}: {Messages.STUDENT_ALREADY_IN_SECTION}")
-                continue
-        else:
-            if not password:
-                errors.append(f"Row {index}: missing password")
-                continue
-            if len(password) < 6:
-                errors.append(f"Row {index}: password must be at least 6 characters")
-                continue
-            user = User(
-                email=email,
-                password_hash=hash_password(password),
-                role=UserRole.student,
-                full_name=full_name,
-            )
-            db.add(user)
-            await db.flush()
-
-        student = Student(
-            user_id=user.id,
+        _, _, error = await _enroll_student(
+            db,
+            section,
+            email=email,
+            password=password,
+            full_name=full_name,
             roll_number=roll_number,
-            section_id=section.id,
             department=department,
             semester=semester,
-            temporary_password=password if is_new_user else None,
         )
-        db.add(student)
-        await db.flush()
+        if error:
+            errors.append(f"Row {index}: {error}")
+            continue
         imported_count += 1
 
     await db.commit()
@@ -360,10 +358,16 @@ async def reset_student_temporary_password(
     if not student:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.STUDENT_NOT_IN_SECTION)
 
+    if student.linked_account:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Messages.OWN_PASSWORD)
+
     temporary_password = f"Temp{secrets.token_urlsafe(8)}"
     student.user.password_hash = hash_password(temporary_password)
     siblings_result = await db.execute(
-        select(Student).where(Student.user_id == student.user_id)
+        select(Student).where(
+            Student.user_id == student.user_id,
+            Student.linked_account.is_(False),
+        )
     )
     for enrollment in siblings_result.scalars().all():
         enrollment.temporary_password = temporary_password
@@ -393,7 +397,7 @@ async def remove_student_from_section(
         .limit(1)
     )
     await db.delete(student)
-    if other_enrollment_id is None:
+    if other_enrollment_id is None and not student.linked_account:
         user = await db.get(User, student.user_id)
         if user:
             await db.delete(user)

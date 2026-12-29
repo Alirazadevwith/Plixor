@@ -118,7 +118,7 @@ const Sections = () => {
       setNewSection({ name: "", department: "", subject: "", semester: "" });
     },
     onError: (err) =>
-      setSectionError(friendlyError(err, "This section could not be created.")),
+      setSectionError(friendlyError(err, "We couldn't create the section. Please try again.")),
   });
 
   const updateSectionField = (name, value) => {
@@ -152,6 +152,8 @@ const Sections = () => {
     },
   });
 
+  const [linkedNotice, setLinkedNotice] = useState(null);
+
   const addStudentMutation = useMutation({
     mutationFn: async (stud) => {
       const res = await api.post(`/sections/${showStudentsModal}/students`, {
@@ -164,7 +166,15 @@ const Sections = () => {
       });
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (student) => {
+      setLinkedNotice(
+        student.linked_account
+          ? {
+              sectionId: showStudentsModal,
+              name: student.user?.full_name,
+            }
+          : null
+      );
       queryClient.invalidateQueries({
         queryKey: ["students", showStudentsModal],
       });
@@ -181,7 +191,7 @@ const Sections = () => {
       setShowAddStudent(false);
     },
     onError: (error) => {
-      const msg = friendlyError(error, "This student could not be added.");
+      const msg = friendlyError(error, "We couldn't add this student. Please try again.");
       if (/email/i.test(msg)) {
         setStudentFieldErrors({ email: msg });
         focusFirstInvalid({ email: msg }, studentRefs);
@@ -238,7 +248,7 @@ const Sections = () => {
       return res.data;
     },
     onError: (error) => {
-      setImportStatus(friendlyError(error, "The CSV could not be imported."));
+      setImportStatus(friendlyError(error, "We couldn't import the file. Please try again."));
       setImportHasErrors(true);
     },
     onSuccess: (data) => {
@@ -710,10 +720,7 @@ const Sections = () => {
         </div>
       ) : (
         <EmptyState
-          icon={Users}
-          title="No sections yet"
-          description="Create your first classroom section to enroll students and assign assessments."
-          actionLabel="Create Section"
+          preset="sections"
           onAction={() => setShowCreateModal(true)}
         />
       )}
@@ -846,6 +853,15 @@ const Sections = () => {
         }
       >
         <div className="flex flex-col gap-5">
+          {linkedNotice?.sectionId === showStudentsModal && (
+            <div
+              role="status"
+              className="px-3.5 py-2.5 rounded-[var(--radius-sm)] bg-[var(--color-primary-soft)] text-[var(--color-primary)] text-xs leading-relaxed"
+            >
+              {linkedNotice.name} already had an account and has been added.
+              Their name and password are unchanged.
+            </div>
+          )}
           <div className="relative w-full sm:w-80">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none" />
             <input
@@ -912,6 +928,7 @@ const Sections = () => {
                 <FormField
                   label="Password (new accounts only)"
                   error={studentFieldErrors.password}
+                  hint="Not used if the student already has an account."
                 >
                   <Input
                     ref={studentRefs.password}
@@ -1058,7 +1075,11 @@ const Sections = () => {
                       {student.user?.email}
                     </TableCell>
                     <TableCell>
-                      {student.temporary_password ? (
+                      {student.linked_account ? (
+                        <span className="text-xs text-[var(--color-text-muted)] whitespace-nowrap">
+                          Set by student
+                        </span>
+                      ) : student.temporary_password ? (
                         <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] whitespace-nowrap">
                           <KeyRound size={12} className="text-[var(--color-text-muted)] shrink-0" />
                           <span
@@ -1167,10 +1188,7 @@ const Sections = () => {
             </Table>
           ) : (
             <EmptyState
-              icon={Users}
-              title="No students enrolled"
-              description="Use Add Student or import a CSV roster to populate this section."
-              actionLabel="Add Student"
+              preset="sectionStudents"
               onAction={() => setShowAddStudent(true)}
             />
           )}

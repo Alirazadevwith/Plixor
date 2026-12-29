@@ -28,7 +28,7 @@ import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import {
   Badge,
   Button,
@@ -282,13 +282,13 @@ const LineByLineAnswerReview = ({
 const EXTRACTION_NOTE = {
   ok: null,
   no_text:
-    "No text could be read from this document, so it contributed nothing to the score.",
+    "We couldn't read any text in this file, so it wasn't scored.",
   unsupported:
-    "This file type could not be read, so it contributed nothing to the score.",
+    "This file type isn't supported, so it wasn't scored.",
   too_large:
-    "This file was too large to read, so it contributed nothing to the score.",
+    "This file was too large, so it wasn't scored.",
   failed:
-    "This document could not be opened, so it contributed nothing to the score.",
+    "We couldn't open this file, so it wasn't scored.",
 };
 
 const AttachedDocument = ({ attachment, submissionId, questionId }) => {
@@ -448,6 +448,7 @@ const Results = () => {
     data: mySubmissions = [],
     isLoading: mySubmissionsLoading,
     error: mySubmissionsError,
+    refetch: refetchMySubmissions,
   } = useQuery({
     queryKey: ["my-submissions", "my-results"],
     staleTime: 0,
@@ -658,7 +659,10 @@ const Results = () => {
   });
 
   const queueApproveMutation = useMutation({
-    mutationFn: async ({ submissionId, score, reason, assessmentType }) => {
+    mutationFn: async ({ submissionId, score, reason, assessmentType, unchanged, criterionScores }) => {
+      if (assessmentType === "assignment" && unchanged) {
+        return (await api.post(`/assignments/submissions/${submissionId}/approve`)).data;
+      }
       const prefix = assessmentType === "assignment"
         ? "/assignments/submissions"
         : "/submissions";
@@ -666,6 +670,7 @@ const Results = () => {
         await api.post(`${prefix}/${submissionId}/override`, {
           total_score: parseFloat(score),
           override_reason: reason,
+          criterion_scores: criterionScores,
         })
       ).data;
     },
@@ -752,7 +757,7 @@ const Results = () => {
     },
     onError: (err) => {
       setOverrideError(
-        friendlyError(err, "Score could not be updated. Please try again.")
+        friendlyError(err, "We couldn't update the score. Please try again.")
       );
     },
   });
@@ -780,7 +785,13 @@ const Results = () => {
   });
 
   const handleSaveQuestionScore = () => {
+    const activeQuestion = questions[activeQuestionIndex];
     if (!activeQuestion || activeQuestion.question_type !== "subjective") return;
+
+    const activeSubjEvals =
+      evaluation?.criterion_scores?.filter((score) =>
+        activeQuestion.rubrics?.some((rubric) => rubric.id === score.criterion_id)
+      ) || [];
 
     const oldQuestionScore = activeSubjEvals.reduce(
       (sum, item) => sum + Number(item.score || 0),
@@ -902,7 +913,7 @@ const Results = () => {
     const needsReview = Boolean(evaluation?.needs_review);
     const isAwaitingTeacherReview =
       activeSubmissionObj?.status === "submitted" &&
-      activeSubmissionObj.total_score != null;
+      (activeSubmissionObj.total_score != null || Boolean(activeSubmissionObj.awaiting_review));
 
     return (
       <div className="flex flex-col gap-5 animate-fade-in">
@@ -1071,10 +1082,9 @@ const Results = () => {
             <AlertTriangle size={18} className="shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
               <strong className="font-semibold">
-                Automatic grading could not complete.
+                Grading didn't finish.
               </strong>{" "}
-              The AI provider was unreachable or rejected the request. Nothing
-              has been scored.
+              No score has been given yet.
               {isTeacher && " Retry grading, or set the score manually below."}
               {isTeacher && (
                 <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -1094,7 +1104,7 @@ const Results = () => {
                     <span className="text-xs">
                       {friendlyError(
                         regradeMutation.error,
-                        "Grading could not be restarted."
+                        "We couldn't restart grading. Please try again."
                       )}
                     </span>
                   )}
@@ -1250,7 +1260,7 @@ const Results = () => {
             </Button>
           </Card>
         ) : evaluationError || questionsError ? (
-          <ErrorNotice message="The feedback for this submission could not be loaded." />
+          <ErrorNotice message="We couldn't load the feedback. Please try again." />
         ) : (
           <div className="plixor-grid-3pane h-auto xl:h-[calc(100vh-205px)]">
             <Card padding="none" className="flex flex-col overflow-hidden">
@@ -1730,8 +1740,13 @@ const Results = () => {
 
         {mySubmissionsLoading ? (
           <LoadingState label="Loading your results..." />
+        ) : isMissingStudentRecord(mySubmissionsError) ? (
+          <EmptyState preset="noSection" onAction={refetchMySubmissions} />
         ) : mySubmissionsError ? (
-          <ErrorNotice message="Your results could not be loaded right now." />
+          <ErrorNotice
+            message="We couldn't load your results. Please try again."
+            onRetry={() => refetchMySubmissions()}
+          />
         ) : mySubmissions.length > 0 ? (
           <Table>
             <TableHead>
@@ -1797,11 +1812,7 @@ const Results = () => {
             </TableBody>
           </Table>
         ) : (
-          <EmptyState
-            icon={Award}
-            title="No submissions recorded yet"
-            description="Complete an exam or assignment to view your grades and AI feedback here."
-          />
+          <EmptyState preset="myResults" onAction={() => navigate("/exams")} />
         )}
       </div>
     );
@@ -1976,7 +1987,7 @@ const Results = () => {
         {examSubmissionsLoading ? (
           <LoadingState label="Loading submissions..." />
         ) : examSubmissionsError ? (
-          <ErrorNotice message="Submissions for this exam could not be loaded." />
+          <ErrorNotice message="We couldn't load the submissions. Please try again." />
         ) : examSubmissions.length > 0 ? (
           <Table>
             <TableHead>
@@ -2081,11 +2092,7 @@ const Results = () => {
             </TableBody>
           </Table>
         ) : (
-          <EmptyState
-            icon={FileText}
-            title="No submissions yet"
-            description="Student submissions will appear here once they finish this exam."
-          />
+          <EmptyState preset="examSubmissions" />
         )}
       </div>
     );
@@ -2117,6 +2124,37 @@ const Results = () => {
       (sum, criterion) => sum + Number(criterion.awardedPoints || 0),
       0
     );
+    const queueIsAssignment = selectedQueueSubmission?.assessment_type === "assignment";
+    const queueOriginalScores = new Map(
+      (queueEvaluation?.criterion_scores || []).map((item) => [item.criterion_id, Number(item.score || 0)])
+    );
+    const queueScoreChange = queueCriteria.reduce(
+      (sum, criterion) =>
+        sum + Number(criterion.awardedPoints || 0) - (queueOriginalScores.get(criterion.criterion_id) || 0),
+      0
+    );
+    const queueEdited = queueCriteria.some(
+      (criterion) =>
+        Number(criterion.awardedPoints || 0) !== (queueOriginalScores.get(criterion.criterion_id) || 0)
+    );
+    const queueMaxTotal = Number(
+      (queueIsAssignment
+        ? selectedQueueSubmission?.assignment?.total_marks
+        : selectedQueueSubmission?.exam?.total_marks) || 0
+    );
+    const queueRubricMax = queueCriteria.reduce(
+      (sum, criterion) => sum + Number(criterion.maxPoints || 0),
+      0
+    );
+    let queueFinalScore = Number(selectedQueueSubmission?.total_score || 0);
+    if (queueEdited) {
+      if (!queueIsAssignment) {
+        queueFinalScore += queueScoreChange;
+      } else if (queueRubricMax > 0) {
+        queueFinalScore = (queueTotal / queueRubricMax) * queueMaxTotal;
+      }
+    }
+    queueFinalScore = Math.round(Math.max(0, Math.min(queueFinalScore, queueMaxTotal || queueFinalScore)) * 100) / 100;
     const queueGradingFailed =
       selectedQueueSubmission?.assessment_type === "assignment" &&
       selectedQueueSubmission.status === "grading_failed";
@@ -2242,7 +2280,7 @@ const Results = () => {
                   <p className="text-[24px] font-bold text-[var(--color-text)] leading-none mt-0.5 tabular-nums">
                     {queueGradingFailed || queueEvaluationPending
                       ? "—"
-                      : queueTotal || selectedQueueSubmission.total_score || 0}
+                      : queueFinalScore}
                     <span className="text-[14px] font-normal text-[var(--color-text-muted)]"> / {selectedQueueSubmission.assignment?.total_marks ?? selectedQueueSubmission.exam?.total_marks}</span>
                   </p>
                 </div>
@@ -2460,8 +2498,20 @@ const Results = () => {
                         loading={queueApproveMutation.isPending}
                         onClick={() => queueApproveMutation.mutate({
                           submissionId: selectedQueueSubmission.id,
-                          score: queueTotal || selectedQueueSubmission.total_score || 0,
-                          reason: queueNote || "Evaluation approved",
+                          score: queueFinalScore,
+                          reason:
+                            queueNote && queueNote !== queueEvaluation?.review_reason
+                              ? queueNote
+                              : "Evaluation approved",
+                          unchanged:
+                            !queueEdited &&
+                            queueNote === (queueEvaluation?.feedback_note || queueEvaluation?.override_reason || queueEvaluation?.review_reason || ""),
+                          criterionScores: queueEdited
+                            ? queueCriteria.map((criterion) => ({
+                                criterion_id: criterion.criterion_id,
+                                score: Number(criterion.awardedPoints || 0),
+                              }))
+                            : [],
                           assessmentType: selectedQueueSubmission.assessment_type,
                         })}
                       >
@@ -2518,7 +2568,7 @@ const Results = () => {
         {overviewLoading ? (
           <LoadingState label="Loading performance analytics..." />
         ) : overviewError ? (
-          <ErrorNotice message="Class performance could not be loaded right now." />
+          <ErrorNotice message="We couldn't load class performance. Please try again." />
         ) : examStats.length > 0 ? (
           <Table>
             <TableHead>
@@ -2587,9 +2637,8 @@ const Results = () => {
           </Table>
         ) : (
           <EmptyState
-            icon={BarChart3}
-            title="No assessments created yet"
-            description="Class performance metrics will appear here once you create exams or assignments."
+            preset="classPerformance"
+            onAction={() => navigate("/exams")}
           />
         )}
       </div>
@@ -2597,11 +2646,7 @@ const Results = () => {
   }
 
   return (
-    <EmptyState
-      icon={ShieldAlert}
-      title="Access denied"
-      description="You must be signed in as a student or teacher to view results."
-    />
+    <EmptyState preset="resultsDenied" />
   );
 };
 

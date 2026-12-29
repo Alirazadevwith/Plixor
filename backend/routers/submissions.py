@@ -22,6 +22,7 @@ from core.database import get_db
 from core.messages import Messages, upload_too_large
 from routers.uploads import content_disposition, read_within_limit
 from core.dependencies import (
+    get_current_student,
     get_current_user,
     require_student,
     require_teacher,
@@ -91,6 +92,17 @@ async def _require_time_remaining(submission: Submission, db: AsyncSession) -> N
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.TIME_EXPIRED
         )
+
+
+def _visible_to(submission: Submission, user: User) -> SubmissionResponse:
+    response = SubmissionResponse.model_validate(submission)
+    if user.role == UserRole.student and submission.status != SubmissionStatus.evaluated:
+        response.awaiting_review = (
+            submission.status == SubmissionStatus.submitted
+            and submission.total_score is not None
+        )
+        response.total_score = None
+    return response
 
 
 @router.post("/start/{exam_id}", response_model=SubmissionStartResponse)
@@ -180,6 +192,7 @@ async def start_submission(
 async def get_my_submissions(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
+    _: Student = Depends(get_current_student),
 ):
     subs_result = await db.execute(
         select(Submission)
@@ -188,7 +201,7 @@ async def get_my_submissions(
         .options(selectinload(Submission.exam))
         .order_by(Submission.started_at.desc())
     )
-    return list(subs_result.scalars().all())
+    return [_visible_to(sub, current_user) for sub in subs_result.scalars().all()]
 
 
 @router.get("/queue", response_model=List[SubmissionResponse])
@@ -246,7 +259,10 @@ async def get_submission(
 
     await _authorize_submission_read(submission, current_user, db)
 
-    return submission
+    if current_user.role != UserRole.student or submission.status == SubmissionStatus.evaluated:
+        return submission
+
+    return _visible_to(submission, current_user)
 
 
 @router.post("/{id}/save-answer", response_model=StudentAnswerResponse)
@@ -345,6 +361,14 @@ async def get_evaluation(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.SUBMISSION_NOT_FOUND)
 
     await _authorize_submission_read(submission, current_user, db)
+
+    if current_user.role == UserRole.student and submission.status not in (
+        SubmissionStatus.evaluated,
+        SubmissionStatus.grading_failed,
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
+        )
 
     eval_result = await db.execute(
         select(Evaluation)
@@ -464,6 +488,7 @@ async def get_student_exam_submissions(
     exam_id: uuid.UUID,
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
+    _: Student = Depends(get_current_student),
 ):
     subs_result = await db.execute(
         select(Submission)
@@ -474,7 +499,7 @@ async def get_student_exam_submissions(
             selectinload(Submission.exam),
         )
     )
-    return list(subs_result.scalars().all())
+    return [_visible_to(sub, current_user) for sub in subs_result.scalars().all()]
 
 
 

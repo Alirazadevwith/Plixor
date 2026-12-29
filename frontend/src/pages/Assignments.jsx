@@ -6,7 +6,7 @@ import api from "../api/api";
 import { useApp } from "../hooks/useApp";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import {
   Badge,
   Button,
@@ -120,7 +120,7 @@ const TeacherAssignments = () => {
       });
     },
     onError: (err) =>
-      setFormError(friendlyError(err, "This assignment could not be created.")),
+      setFormError(friendlyError(err, "We couldn't create the assignment. Please try again.")),
   });
 
   const submit = (e) => {
@@ -324,7 +324,7 @@ const TeacherAssignments = () => {
         <ErrorNotice
           message={friendlyError(
             assignments.error,
-            "Assignments could not be loaded."
+            "We couldn't load your assignments. Please try again."
           )}
           onRetry={() => assignments.refetch()}
         />
@@ -334,10 +334,7 @@ const TeacherAssignments = () => {
 
       {assignments.data?.length === 0 && (
         <EmptyState
-          icon={NotebookPen}
-          title="No assignments yet"
-          description="Create an assignment to collect documents and evaluate work with a rubric."
-          actionLabel="New assignment"
+          preset="teacherAssignments"
           onAction={() => setShowForm(true)}
         />
       )}
@@ -540,9 +537,16 @@ const StudentAssignments = () => {
         </p>
       </div>
 
-      {available.isError && (
+      {isMissingStudentRecord(available.error) && (
+        <EmptyState preset="noSection" onAction={() => available.refetch()} />
+      )}
+
+      {available.isError && !isMissingStudentRecord(available.error) && (
         <ErrorNotice
-          message={friendlyError(available.error, "Assignments could not be loaded.")}
+          message={friendlyError(
+            available.error,
+            "We couldn't load your assignments. Please try again."
+          )}
           onRetry={() => available.refetch()}
         />
       )}
@@ -594,7 +598,10 @@ const StudentAssignments = () => {
 
       {available.isLoading && <SkeletonRows count={3} height={84} />}
 
-      {!available.isLoading && filteredAssignments.length === 0 && (
+      {available.data?.length === 0 && (
+        <EmptyState preset="studentAssignments" />
+      )}
+      {available.data?.length > 0 && filteredAssignments.length === 0 && (
         <EmptyState
           icon={NotebookPen}
           title="No assignments found"

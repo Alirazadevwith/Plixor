@@ -17,28 +17,30 @@ the right audience for it.
 
 class Messages:
     # --- signing in ---
-    INVALID_CREDENTIALS = "The email address or password is incorrect."
+    INVALID_CREDENTIALS = "Incorrect email or password."
     SESSION_EXPIRED = "Your session has ended. Please sign in again."
-    ACCOUNT_INACTIVE = "This account has been deactivated. Please contact your administrator."
-    EMAIL_NOT_VERIFIED = "Please verify your email address. Enter the code we sent you."
-    CODE_INVALID = "That code is incorrect or has expired. Request a new one and try again."
+    ACCOUNT_INACTIVE = "Your account is disabled. Please contact your administrator."
+    EMAIL_NOT_VERIFIED = "Please verify your email with the code we sent you."
+    CODE_INVALID = "That code is wrong or has expired. Please request a new one."
     CODE_RESENT = "If this account needs a code, we have sent one. Check your inbox and spam folder."
     RESET_SENT = "If an account exists for that email, we have sent a reset code."
     PASSWORD_RESET_DONE = "Your password has been changed. You can sign in now."
-    EMAIL_SEND_FAILED = "We could not send the email. Please try again shortly."
-    EMAIL_UNAVAILABLE = "Email is not set up yet. Please contact your administrator."
-    EMAIL_TAKEN = "An account with that email address already exists."
-    CURRENT_PASSWORD_INCORRECT = "The current password is incorrect."
+    EMAIL_SEND_FAILED = "We couldn't send the email. Please try again."
+    EMAIL_UNAVAILABLE = "Email isn't available right now. Please contact support."
+    EMAIL_TAKEN = "An account with this email already exists."
+    CURRENT_PASSWORD_INCORRECT = "Your current password is incorrect."
 
     # --- permissions ---
-    NO_ACCESS = "You do not have permission to view this."
+    NO_ACCESS = "You don't have access to this."
     NO_ACCESS_EXAM = "This exam belongs to another teacher."
     NO_ACCESS_SECTION = "This section belongs to another teacher."
     NO_ACCESS_ASSIGNMENT = "This assignment belongs to another teacher."
     TEACHER_ONLY = "Only teachers can do this."
     ADMIN_ONLY = "Only administrators can do this."
     STUDENT_ONLY = "Only students can do this."
-    NO_STUDENT_RECORD = "Your student record has not been set up yet. Please contact your teacher."
+    NO_STUDENT_RECORD = (
+        "You're not in a class section yet. Please contact your teacher."
+    )
 
     # --- things that are not there ---
     EXAM_NOT_FOUND = "This exam is no longer available."
@@ -54,7 +56,12 @@ class Messages:
     CANNOT_MODIFY_SELF = "You cannot deactivate or demote your own admin account."
     CANNOT_DELETE_SELF = "You cannot delete your own admin account."
     NO_RESULT_YET = "This exam has not been graded yet."
+    NOTHING_TO_APPROVE = "There is no finished result waiting for approval."
     NO_ATTACHMENT = "No document was attached to this answer."
+    OWN_PASSWORD = (
+        "This student manages their own password. "
+        "They can use Forgot password on the sign-in page."
+    )
     FLASHCARD_DECK_NOT_FOUND = "This flashcard deck is no longer available."
     FLASHCARD_NOT_FOUND = "This flashcard is no longer available."
 
@@ -89,7 +96,7 @@ class Messages:
     NO_ASSIGNMENT_DOCUMENT = "No document is attached to this assignment."
     NO_ASSIGNMENT_FILE = "This assignment has no file to download."
     ASSIGNMENT_FILE_UNREADABLE = (
-        "This file could not be opened. Try saving it again and re-uploading."
+        "We couldn't open this file. Please save it again and re-upload."
     )
     ALREADY_GRADED = (
         "This submission is already graded. Edit the score directly instead."
@@ -97,6 +104,7 @@ class Messages:
     SCORE_EXCEEDS_EXAM_TOTAL = "The score cannot exceed the total marks for this exam."
 
     # --- uploads ---
+    FLASHCARD_TOO_SHORT = "Please upload notes with at least 20 words."
     UPLOAD_EMPTY = "This file is empty. Please check it and try again."
     UPLOAD = {
         "no_text": (
@@ -106,9 +114,9 @@ class Messages:
             "Unsupported file type. Use PDF, DOCX, PPTX, notebook (.ipynb), or UTF-8 text/source code. Save older .doc or .ppt files as DOCX or PPTX first."
         ),
         "too_large": "File is too large. Upload a smaller file.",
-        "failed": "Could not open this file. It may be damaged—try saving it again.",
+        "failed": "We couldn't open this file. Please save it again and re-upload.",
         "low_quality": (
-            "Text quality is too low to grade reliably. Upload a cleaner version."
+            "This file is hard to read. Please upload a clearer version."
         ),
         "insufficient_text": "Not enough text to grade. Upload a longer answer.",
         "encrypted": (
@@ -117,28 +125,24 @@ class Messages:
     }
 
     # --- grading ---
-    GRADING_UNAVAILABLE = (
-        "Automatic grading is unavailable right now. Try again shortly or grade manually."
-    )
+    GRADING_UNAVAILABLE = "Grading isn't available right now. Please try again shortly."
     GENERATION_UNAVAILABLE = (
-        "AI question generation is unavailable right now. Try again shortly or add questions manually."
+        "We couldn't create this right now. Please try again shortly."
     )
     GRADING_NOT_CONFIGURED = (
-        "Automatic grading is not configured. Contact your administrator."
+        "This feature isn't available yet. Please contact your administrator."
     )
     GENERATION_NOT_CONFIGURED = (
         "AI question generation is not configured. Contact your administrator."
     )
     GRADING_MODEL_UNAVAILABLE = (
-        "Automatic grading is misconfigured. Contact your administrator."
+        "This feature isn't available right now. Please contact your administrator."
     )
     GENERATION_MODEL_UNAVAILABLE = (
         "AI question generation is misconfigured. Contact your administrator."
     )
-    GRADING_BUSY = "Automatic grading is busy. Please try again in a few minutes."
-    QUESTION_NOT_ASSESSED = (
-        "Part of this submission could not be graded automatically and needs review."
-    )
+    GRADING_BUSY = "We're busy right now. Please try again in a few minutes."
+    QUESTION_NOT_ASSESSED = "Part of this submission needs review by your teacher."
 
     # --- last resort ---
     UNEXPECTED = "Something went wrong. Please try again."

@@ -10,6 +10,7 @@ from sqlalchemy.orm import selectinload
 from core.database import get_db
 from core.messages import Messages, exam_marks_mismatch
 from core.dependencies import (
+    get_current_student,
     get_accessible_exam,
     get_current_user,
     get_owned_exam,
@@ -155,6 +156,7 @@ async def create_exam(
 async def get_available_exams(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
+    _: Student = Depends(get_current_student),
 ):
     now = datetime.now(timezone.utc)
     result = await db.execute(

@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import { formatDateTime } from "../lib/dates";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
@@ -72,7 +72,11 @@ const Exams = () => {
     refetchInterval: 15000,
   });
 
-  const { data: mySubmissions = [] } = useQuery({
+  const {
+    data: mySubmissions = [],
+    error: mySubmissionsError,
+    refetch: refetchMySubmissions,
+  } = useQuery({
     queryKey: ["my-submissions"],
     queryFn: async () => (await api.get("/submissions/my")).data,
     enabled: isStudent,
@@ -120,7 +124,7 @@ const Exams = () => {
       });
     },
     onError: (err) =>
-      setCreateError(friendlyError(err, "This exam could not be created.")),
+      setCreateError(friendlyError(err, "We couldn't create the exam. Please try again.")),
   });
 
   const [createError, setCreateError] = useState("");
@@ -163,7 +167,7 @@ const Exams = () => {
       queryClient.invalidateQueries({ queryKey: ["exams"] });
     },
     onError: (err) =>
-      setPublishError(friendlyError(err, "This exam could not be published.")),
+      setPublishError(friendlyError(err, "We couldn't publish the exam. Please try again.")),
   });
 
   const handleCreateExam = (e) => {
@@ -298,6 +302,8 @@ const Exams = () => {
 
       {examsLoading ? (
         <SkeletonGrid count={3} height={290} />
+      ) : isMissingStudentRecord(mySubmissionsError) ? (
+        <EmptyState preset="noSection" onAction={() => refetchMySubmissions()} />
       ) : filteredExams.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-5 lg:grid-cols-3">
           {filteredExams.map((exam) => {
@@ -469,14 +475,10 @@ const Exams = () => {
         </div>
       ) : (
         <EmptyState
-          icon={FileText}
-          title={examStatusFilter === "all" ? "No examinations yet" : `No ${examStatusFilter} examinations`}
-          description={
-            isTeacher
-              ? "Create your first exam to author questions, attach rubrics, and schedule sessions."
-              : "No exams have been published to your sections yet."
-          }
-          actionLabel={isTeacher ? "New exam" : undefined}
+          preset={isTeacher ? "teacherExams" : "studentExams"}
+          {...(examStatusFilter !== "all" && {
+            title: `No ${examStatusFilter} examinations`,
+          })}
           onAction={isTeacher ? () => setShowCreateModal(true) : undefined}
         />
       )}

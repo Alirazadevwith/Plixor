@@ -27,6 +27,7 @@ const TakeExam = () => {
   const { id: examId } = useParams();
   const navigate = useNavigate();
   const [submissionId, setSubmissionId] = useState(null);
+  const examFinishedRef = useRef(false);
   const [examStarted, setExamStarted] = useState(false);
   const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
   const [localAnswers, setLocalAnswers] = useState({});
@@ -128,6 +129,7 @@ const TakeExam = () => {
       return { isAutoSubmit, isViolation };
     },
     onSuccess: (data) => {
+      examFinishedRef.current = true;
       if (document.fullscreenElement) {
         document.exitFullscreen().catch(() => {});
       }
@@ -150,7 +152,7 @@ const TakeExam = () => {
       setSubmitError(
         friendlyError(
           error,
-          "Couldn't submit your exam. Please try again."
+          "We couldn't submit your exam. Please try again."
         )
       );
     },
@@ -261,7 +263,7 @@ const TakeExam = () => {
     if (!examStarted || !submissionId) return;
 
     const handleFullscreenChange = () => {
-      if (!document.fullscreenElement) {
+      if (!document.fullscreenElement && !examFinishedRef.current) {
         logCheatingMutation.mutate({
           eventType: "fullscreen_exit",
           eventData: "Exited fullscreen mode",

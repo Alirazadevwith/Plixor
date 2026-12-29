@@ -13,7 +13,7 @@ import {
   X,
 } from "lucide-react";
 import api from "../api/api";
-import friendlyError from "../lib/errors";
+import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
 import {
   Badge,
@@ -106,7 +106,12 @@ const StudentDashboard = ({ user }) => {
     setCardFlipped(false);
   };
 
-  const { data: studentAvailableExams = [], isLoading: studentAvailableLoading } = useQuery({
+  const {
+    data: studentAvailableExams = [],
+    isLoading: studentAvailableLoading,
+    error: studentAvailableError,
+    refetch: refetchStudentAvailable,
+  } = useQuery({
     queryKey: ["student-available-exams"],
     queryFn: async () => (await api.get("/exams/student/available")).data,
     refetchInterval: 15000,
@@ -333,7 +338,9 @@ const StudentDashboard = ({ user }) => {
               {totalUpcoming > 0 && <span className="rounded-full bg-[var(--color-primary-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary)]">{totalUpcoming} pending</span>}
             </div>
 
-            {totalUpcoming === 0 ? (
+            {isMissingStudentRecord(studentAvailableError) ? (
+              <EmptyState preset="noSection" onAction={() => refetchStudentAvailable()} />
+            ) : totalUpcoming === 0 ? (
               <div className="mt-4 rounded-lg border border-dashed border-[var(--color-border)] bg-[var(--color-surface-subtle)] px-4 py-6 text-center">
                 <p className="mb-0 text-sm font-semibold">All caught up!</p>
                 <p className="mt-1 mb-0 text-xs text-[var(--color-text-muted)]">No active exams or pending assignments.</p>

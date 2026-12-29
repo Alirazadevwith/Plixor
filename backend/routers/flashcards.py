@@ -9,7 +9,7 @@ from core.config import settings
 from core.database import get_db
 from core.dependencies import require_student
 from core.messages import Messages, upload_message
-from models.models import Flashcard, FlashcardDeck, Student, User
+from models.models import Flashcard, FlashcardDeck, User
 from models.enums import ExtractionStatus
 from routers.uploads import read_within_limit
 from schemas.schemas import FlashcardMasteryUpdate
@@ -19,24 +19,15 @@ from services.document_service import extract_text
 router = APIRouter(prefix="/flashcards", tags=["flashcards"])
 
 
-async def _student_ids_for_user(user: User, db: AsyncSession) -> list[uuid.UUID]:
-    result = await db.scalars(select(Student.id).where(Student.user_id == user.id))
-    student_ids = list(result.all())
-    if not student_ids:
-        raise HTTPException(status_code=404, detail=Messages.NO_STUDENT_RECORD)
-    return student_ids
-
-
 @router.get("/decks")
 async def list_decks(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
-    student_ids = await _student_ids_for_user(current_user, db)
     result = await db.execute(
         select(FlashcardDeck)
         .options(selectinload(FlashcardDeck.cards))
-        .where(FlashcardDeck.student_id.in_(student_ids))
+        .where(FlashcardDeck.user_id == current_user.id)
         .order_by(FlashcardDeck.created_at.desc())
     )
     decks = result.scalars().unique().all()
@@ -59,7 +50,6 @@ async def generate_deck(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
-    student_ids = await _student_ids_for_user(current_user, db)
     data = await read_within_limit(file, settings.MAX_UPLOAD_BYTES)
     if data is None:
         raise HTTPException(status_code=413, detail=Messages.UPLOAD["too_large"])
@@ -69,13 +59,13 @@ async def generate_deck(
         raise HTTPException(status_code=400, detail=extracted.error or upload_message(extracted.status.value))
 
     if len(extracted.text.split()) < 20:
-        raise HTTPException(status_code=400, detail="Add at least 20 words of study material to generate flashcards.")
+        raise HTTPException(status_code=400, detail=Messages.FLASHCARD_TOO_SHORT)
 
     cards = await ai_service.generate_flashcards(extracted.text, num_cards=12)
 
     filename = (file.filename or "Study material").rsplit(".", 1)[0].strip() or "Study flashcards"
     deck = FlashcardDeck(
-        student_id=student_ids[0],
+        user_id=current_user.id,
         title=filename,
         source_filename=file.filename or "study-material",
         source_text=extracted.text,
@@ -108,11 +98,10 @@ async def get_deck(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
-    student_ids = await _student_ids_for_user(current_user, db)
     result = await db.execute(
         select(FlashcardDeck)
         .options(selectinload(FlashcardDeck.cards))
-        .where(FlashcardDeck.id == deck_id, FlashcardDeck.student_id.in_(student_ids))
+        .where(FlashcardDeck.id == deck_id, FlashcardDeck.user_id == current_user.id)
     )
     deck = result.scalar_one_or_none()
     if deck is None:
@@ -145,14 +134,13 @@ async def update_card_mastery(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
-    student_ids = await _student_ids_for_user(current_user, db)
     result = await db.execute(
         select(Flashcard)
         .join(Flashcard.deck)
         .where(
             Flashcard.id == card_id,
             Flashcard.deck_id == deck_id,
-            FlashcardDeck.student_id.in_(student_ids),
+            FlashcardDeck.user_id == current_user.id,
         )
     )
     card = result.scalar_one_or_none()
@@ -170,11 +158,10 @@ async def delete_deck(
     current_user: User = Depends(require_student),
     db: AsyncSession = Depends(get_db),
 ):
-    student_ids = await _student_ids_for_user(current_user, db)
     result = await db.execute(
         select(FlashcardDeck).where(
             FlashcardDeck.id == deck_id,
-            FlashcardDeck.student_id.in_(student_ids),
+            FlashcardDeck.user_id == current_user.id,
         )
     )
     deck = result.scalar_one_or_none()

@@ -552,7 +552,7 @@ async def test_evaluated_assignment_appears_in_student_results(
     assert row["assignment"]["title"]
 
 
-async def test_submitted_assignment_with_evaluation_is_reported_evaluated(
+async def test_unapproved_assignment_result_is_withheld_from_the_student(
     client, db, make_assignment_submission
 ):
     submission = await make_assignment_submission(status=SubmissionStatus.submitted)
@@ -571,8 +571,8 @@ async def test_submitted_assignment_with_evaluation_is_reported_evaluated(
     )
     assert res.status_code == 200
     row = next(r for r in res.json() if r["assignment_id"] == str(submission.assignment_id))
-    assert row["status"] == "evaluated"
-    assert row["total_score"] == 3.5
+    assert row["status"] == "submitted"
+    assert row["total_score"] is None
 
 
 async def test_other_student_cannot_download_document(

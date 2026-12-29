@@ -158,7 +158,7 @@ async def test_subjective_question_grades_from_an_uploaded_document(
     assert len(scores) == len(question.rubrics)
     assert "chlorophyll" in _StubStructuredLLM.last_prompt
     await db.refresh(sub)
-    assert sub.status == SubmissionStatus.evaluated
+    assert sub.status == SubmissionStatus.submitted
 
 
 async def test_low_quality_attachment_grades_and_flags_for_review(

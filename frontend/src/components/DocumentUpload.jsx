@@ -106,7 +106,7 @@ const DocumentUpload = ({
       onResult?.(data);
     },
     onError: (err) => {
-      setLocalError(friendlyError(err, "This file could not be uploaded."));
+      setLocalError(friendlyError(err, "We couldn't upload this file. Please try again."));
       if (fileInputRef.current) fileInputRef.current.value = "";
     },
   });
@@ -128,7 +128,7 @@ const DocumentUpload = ({
       onRemoved?.();
     },
     onError: (err) => {
-      setLocalError(friendlyError(err, "This file could not be removed."));
+      setLocalError(friendlyError(err, "We couldn't remove this file. Please try again."));
     },
   });
 

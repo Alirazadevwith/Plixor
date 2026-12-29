@@ -7,7 +7,7 @@ async def test_student_can_mark_flashcard_mastered_and_see_deck_progress(
 ):
     student = await make_student()
     deck = FlashcardDeck(
-        student_id=student.id,
+        user_id=student.user_id,
         title="Study deck",
         source_filename="study.pdf",
         source_text="A sufficiently long source text for a study deck.",
@@ -58,7 +58,7 @@ async def test_student_cannot_change_another_students_flashcard_mastery(
     owner = await make_student()
     other_student = await make_student()
     deck = FlashcardDeck(
-        student_id=owner.id,
+        user_id=owner.user_id,
         title="Private deck",
         source_filename="private.pdf",
         source_text="A sufficiently long source text for a study deck.",

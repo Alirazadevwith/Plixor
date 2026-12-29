@@ -205,7 +205,7 @@ The provider is whichever key you fill — no code change, no redeploy:
 | `GEMINI_API_KEY` | `gemini-2.5-pro` | `gemini-2.5-flash` |
 | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `openai/gpt-oss-20b` |
 
-Fill both and Gemini wins; `AI_PROVIDER` overrides that. Set neither and the app
+Fill both and Groq is used first with Gemini as the backup; `AI_PROVIDER` swaps them. `GROQ_API_KEYS` and `GEMINI_API_KEYS` take several comma-separated keys, and submissions are graded `GRADING_CONCURRENCY` (default 5) at a time. Set neither and the app
 still runs — login, sections, exam building, exam-taking and document upload all
 work; only AI generation and subjective grading are unavailable, and they say so
 rather than failing silently. The active provider is logged at startup.
@@ -314,6 +314,21 @@ python -m scripts.bootstrap_migrations && python -m uvicorn main:app --host 0.0.
 - Refresh `/login` on the frontend
 
 ---
+## Demo data
+
+Fill a database with sample sections, students, exams, assignments and results:
+
+```bash
+cd backend
+python -m scripts.seed_demo
+python -m scripts.seed_demo --remove
+```
+
+It asks for one password for the demo accounts, then you can sign in as
+`demo.teacher@example.com` or `demo.student@example.com`. It uses
+`DATABASE_URL`, needs no AI key, and does nothing if the demo data is already
+there. `--remove` deletes only the demo accounts and what belongs to them.
+
 ## License
 
 This project is proprietary. All rights reserved.

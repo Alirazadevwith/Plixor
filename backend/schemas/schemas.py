@@ -128,6 +128,7 @@ class StudentSummaryResponse(SafeResponseModel):
 
 class StudentResponse(StudentSummaryResponse):
     temporary_password: Optional[str] = None
+    linked_account: bool = False
     average_score: Optional[float] = None
 
 
@@ -448,6 +449,7 @@ class SubmissionResponse(SafeResponseModel):
     submitted_at: Optional[datetime] = None
     status: SubmissionStatus
     total_score: Optional[float] = None
+    awaiting_review: bool = False
     warning_count: int = 0
     student: Optional[StudentSummaryResponse] = None
     answers: List[StudentAnswerResponse] = []

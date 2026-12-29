@@ -24,7 +24,7 @@ async def test_a_failed_grading_can_be_retried_by_the_exams_teacher(
     assert res.status_code == 200
 
     await db.refresh(sub)
-    assert sub.status == SubmissionStatus.evaluated
+    assert sub.status == SubmissionStatus.submitted
 
 
 async def test_a_stuck_submission_can_be_retried(db, client, make_submission, make_question):
@@ -37,7 +37,7 @@ async def test_a_stuck_submission_can_be_retried(db, client, make_submission, ma
     )
     assert res.status_code == 200
     await db.refresh(sub)
-    assert sub.status == SubmissionStatus.evaluated
+    assert sub.status == SubmissionStatus.submitted
 
 
 async def test_regrade_clears_a_partial_evaluation_so_the_retry_can_proceed(

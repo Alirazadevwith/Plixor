@@ -132,7 +132,7 @@ const ExamBuilder = ({ exam }) => {
       queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
     },
     onError: (err) =>
-      setQuestionActionError(friendlyError(err, "Question could not be deleted.")),
+      setQuestionActionError(friendlyError(err, "We couldn't delete the question. Please try again.")),
   });
 
   const editQuestionMutation = useMutation({
@@ -165,7 +165,7 @@ const ExamBuilder = ({ exam }) => {
       setShowAiGenerate(false);
     },
     onError: (err) =>
-      setAiError(friendlyError(err, "Questions could not be generated.")),
+      setAiError(friendlyError(err, "We couldn't create the questions. Please try again.")),
   });
 
   const generateRubricMutation = useMutation({
@@ -180,7 +180,7 @@ const ExamBuilder = ({ exam }) => {
       queryClient.invalidateQueries({ queryKey: ["exam-questions", exam.id] });
     },
     onError: (err) =>
-      setQuestionActionError(friendlyError(err, "Rubric could not be generated.")),
+      setQuestionActionError(friendlyError(err, "We couldn't create the rubric. Please try again.")),
   });
 
   const handleManualAdd = (e) => {
@@ -231,7 +231,7 @@ const ExamBuilder = ({ exam }) => {
       },
       {
         onError: (err) =>
-          setManualError(friendlyError(err, "Question could not be added.")),
+          setManualError(friendlyError(err, "We couldn't add the question. Please try again.")),
       }
     );
   };
@@ -449,11 +449,7 @@ const ExamBuilder = ({ exam }) => {
         {questionsLoading ? (
           <SkeletonRows count={3} height={68} />
         ) : questions.length === 0 ? (
-          <EmptyState
-            icon={ClipboardList}
-            title="No questions yet"
-            description="Add a question using the panel on the right, or generate a draft set with AI."
-          />
+          <EmptyState preset="questions" />
         ) : (
           <div className="flex flex-col gap-3">
             {questions.map((q, idx) => {

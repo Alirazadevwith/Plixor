@@ -88,7 +88,7 @@ const Analytics = () => {
       link.click();
       link.remove();
     } catch (err) {
-      setExportError(friendlyError(err, "The results could not be exported."));
+      setExportError(friendlyError(err, "We couldn't export the results. Please try again."));
     }
   };
 
@@ -222,11 +222,7 @@ const Analytics = () => {
               </TableBody>
             </Table>
           ) : (
-            <EmptyState
-              icon={ShieldCheck}
-              title="No suspicious events recorded"
-              description="All student sessions completed with clean proctoring status."
-            />
+            <EmptyState preset="suspiciousEvents" />
           )}
         </Card>
 
@@ -272,12 +268,7 @@ const Analytics = () => {
               </div>
             </>
           ) : (
-            <EmptyState
-              icon={AlertTriangle}
-              title="Select a student"
-              description="Choose a flagged student from the audit log table to inspect their incident timeline."
-              className="border-0 bg-transparent py-10 px-4"
-            />
+            <EmptyState preset="selectStudent" bare className="py-10 px-4" />
           )}
         </Card>
       </div>

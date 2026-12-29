@@ -37,7 +37,8 @@ import {
   Badge,
   Button,
   Card,
-  EmptyState,
+  ListState,
+  StatCard,
   FormField,
   Input,
   Select,
@@ -53,14 +54,6 @@ const ROLE_TONE = {
   admin: "info",
   teacher: "primary",
   student: "success",
-};
-
-const KPI_TONE_STYLES = {
-  primary: "bg-[var(--color-primary-soft)] text-[var(--color-primary)]",
-  success: "bg-[var(--color-success-soft)] text-[var(--color-success)]",
-  accent: "bg-[var(--color-accent-alt-soft)] text-[var(--color-accent-alt)]",
-  warning: "bg-[var(--color-warning-soft)] text-[var(--color-warning)]",
-  danger: "bg-[var(--color-danger-soft)] text-[var(--color-danger)]",
 };
 
 const AdminDashboard = () => {
@@ -153,7 +146,7 @@ const AdminDashboard = () => {
       setShowAddUser(false);
     },
     onError: (err) => {
-      const msg = friendlyError(err, "User could not be created.");
+      const msg = friendlyError(err, "We couldn't create the user. Please try again.");
       if (/email/i.test(msg)) {
         setUserFieldErrors({ email: msg });
         focusFirstInvalid({ email: msg }, userRefs);
@@ -172,7 +165,7 @@ const AdminDashboard = () => {
       setActionError("");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "User could not be updated.")),
+      setActionError(friendlyError(err, "We couldn't update the user. Please try again.")),
   });
 
   const resetPasswordMutation = useMutation({
@@ -186,7 +179,7 @@ const AdminDashboard = () => {
       setActionNotice("Password updated.");
     },
     onError: (err) =>
-      setResetError(friendlyError(err, "Password could not be reset.")),
+      setResetError(friendlyError(err, "We couldn't reset the password. Please try again.")),
   });
 
   const deleteUserMutation = useMutation({
@@ -200,7 +193,7 @@ const AdminDashboard = () => {
       setActionNotice("User account deleted.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "User could not be deleted.")),
+      setActionError(friendlyError(err, "We couldn't delete the user. Please try again.")),
   });
 
   const bulkRegradeMutation = useMutation({
@@ -216,7 +209,7 @@ const AdminDashboard = () => {
       );
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Re-grading could not be started.")),
+      setActionError(friendlyError(err, "We couldn't start re-grading. Please try again.")),
   });
 
   const retrySingleMutation = useMutation({
@@ -229,7 +222,7 @@ const AdminDashboard = () => {
       setActionNotice("Submission queued for re-grading.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Submission could not be retried.")),
+      setActionError(friendlyError(err, "We couldn't retry this submission. Please try again.")),
   });
 
   const contentActionMutation = useMutation({
@@ -244,7 +237,7 @@ const AdminDashboard = () => {
       setActionNotice("Updated successfully.");
     },
     onError: (err) =>
-      setActionError(friendlyError(err, "Action could not be completed.")),
+      setActionError(friendlyError(err, "We couldn't complete that action. Please try again.")),
   });
 
   const handleExportCsv = async () => {
@@ -261,7 +254,7 @@ const AdminDashboard = () => {
       a.remove();
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      setActionError(friendlyError(err, "Report could not be exported."));
+      setActionError(friendlyError(err, "We couldn't export the report. Please try again."));
     }
   };
 
@@ -311,7 +304,6 @@ const AdminDashboard = () => {
         ? `${ov.users.teachers} teachers · ${ov.users.students} students · ${ov.users.admins} admins`
         : "Loading...",
       Icon: Users,
-      tone: "primary",
     },
     {
       label: "Sections & Exams",
@@ -320,7 +312,6 @@ const AdminDashboard = () => {
         ? `${ov.academic.active_exams} active exams · ${ov.academic.assignments} assignments`
         : "Loading...",
       Icon: BookOpen,
-      tone: "success",
     },
     {
       label: "Submissions",
@@ -329,7 +320,6 @@ const AdminDashboard = () => {
         ? `${ov.submissions.evaluated} evaluated · ${ov.submissions.pending} pending`
         : "Loading...",
       Icon: CheckCircle2,
-      tone: "accent",
     },
     {
       label: "Grading Queue",
@@ -340,7 +330,6 @@ const AdminDashboard = () => {
         ? `${ov.submissions.grading_failed} failed · ${ov.submissions.needs_review} flagged`
         : "Loading...",
       Icon: AlertTriangle,
-      tone: "warning",
     },
     {
       label: "Proctoring Alerts",
@@ -349,7 +338,6 @@ const AdminDashboard = () => {
         ? `Warning limit: ${ov.system_health.cheating_warning_limit}`
         : "Loading...",
       Icon: ShieldAlert,
-      tone: "danger",
     },
   ];
 
@@ -409,30 +397,14 @@ const AdminDashboard = () => {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
-        {kpis.map(({ label, value, sub, Icon, tone }) => (
-          <Card key={label} padding="sm" className="p-4 flex flex-col gap-2.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[var(--color-text-muted)]">
-                {label}
-              </span>
-              <div
-                className={`w-8 h-8 rounded-[var(--radius-sm)] flex items-center justify-center shrink-0 ${
-                  KPI_TONE_STYLES[tone] || KPI_TONE_STYLES.primary
-                }`}
-              >
-                <Icon size={16} />
-              </div>
-            </div>
-            <div
-              className="text-2xl font-bold text-[var(--color-text)] tabular-nums"
-              style={{ fontFamily: "var(--font-display)" }}
-            >
-              {value}
-            </div>
-            <div className="text-[11px] text-[var(--color-text-muted)] leading-snug">
-              {sub}
-            </div>
-          </Card>
+        {kpis.map(({ label, value, sub, Icon }) => (
+          <StatCard
+            key={label}
+            label={label}
+            value={value}
+            sub={sub}
+            icon={Icon}
+          />
         ))}
       </div>
 
@@ -699,116 +671,126 @@ const AdminDashboard = () => {
             </Select>
           </div>
 
-          <Table>
-            <TableHead>
-              <tr>
-                <TableHeader>User</TableHeader>
-                <TableHeader>Role</TableHeader>
-                <TableHeader>Status</TableHeader>
-                <TableHeader align="right">Actions</TableHeader>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {(users.data || []).map((u) => {
-                const isSelf = u.id === currentAdmin?.id;
-                const roleTone = ROLE_TONE[u.role] || "neutral";
-                return (
-                  <TableRow key={u.id}>
-                    <TableCell>
-                      <div className="font-semibold text-[var(--color-text)]">
-                        {u.full_name}{" "}
-                        {isSelf && (
-                          <span className="text-xs font-medium text-[var(--color-primary)]">
-                            (You)
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-xs text-[var(--color-text-muted)]">
-                        {u.email}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        <Select
-                          disabled={isSelf || updateUserMutation.isPending}
-                          value={u.role}
-                          onChange={(e) =>
-                            updateUserMutation.mutate({
-                              id: u.id,
-                              payload: { role: e.target.value },
-                            })
-                          }
-                          className="h-8 py-1 px-2.5 text-xs font-semibold w-auto"
-                        >
-                          <option value="student">student</option>
-                          <option value="teacher">teacher</option>
-                          <option value="admin">admin</option>
-                        </Select>
-                        <Badge tone={roleTone} className="hidden sm:inline-flex capitalize">
-                          {u.role}
+          <ListState
+            query={users}
+            preset="adminUsers"
+            bare
+            onAction={() => {
+              setSearch("");
+              setRoleFilter("");
+            }}
+          >
+            <Table>
+              <TableHead>
+                <tr>
+                  <TableHeader>User</TableHeader>
+                  <TableHeader>Role</TableHeader>
+                  <TableHeader>Status</TableHeader>
+                  <TableHeader align="right">Actions</TableHeader>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {(users.data || []).map((u) => {
+                  const isSelf = u.id === currentAdmin?.id;
+                  const roleTone = ROLE_TONE[u.role] || "neutral";
+                  return (
+                    <TableRow key={u.id}>
+                      <TableCell>
+                        <div className="font-semibold text-[var(--color-text)]">
+                          {u.full_name}{" "}
+                          {isSelf && (
+                            <span className="text-xs font-medium text-[var(--color-primary)]">
+                              (You)
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs text-[var(--color-text-muted)]">
+                          {u.email}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <Select
+                            disabled={isSelf || updateUserMutation.isPending}
+                            value={u.role}
+                            onChange={(e) =>
+                              updateUserMutation.mutate({
+                                id: u.id,
+                                payload: { role: e.target.value },
+                              })
+                            }
+                            className="h-8 py-1 px-2.5 text-xs font-semibold w-auto"
+                          >
+                            <option value="student">student</option>
+                            <option value="teacher">teacher</option>
+                            <option value="admin">admin</option>
+                          </Select>
+                          <Badge tone={roleTone} className="hidden sm:inline-flex capitalize">
+                            {u.role}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone={u.is_active ? "success" : "danger"}>
+                          {u.is_active ? "Active" : "Inactive"}
                         </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge tone={u.is_active ? "success" : "danger"}>
-                        {u.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
-                    <TableCell align="right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          title="Reset password"
-                          onClick={() => {
-                            setResetTarget(u);
-                            setResetPassword("");
-                            setResetError("");
-                          }}
-                        >
-                          <KeyRound size={13} />
-                          Reset
-                        </Button>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          disabled={isSelf || updateUserMutation.isPending}
-                          title={
-                            u.is_active ? "Deactivate user" : "Activate user"
-                          }
-                          onClick={() =>
-                            updateUserMutation.mutate({
-                              id: u.id,
-                              payload: { is_active: !u.is_active },
-                            })
-                          }
-                          className={
-                            u.is_active
-                              ? "text-[var(--color-warning)]"
-                              : "text-[var(--color-success)]"
-                          }
-                        >
-                          <Power size={13} />
-                          {u.is_active ? "Disable" : "Enable"}
-                        </Button>
-                        <Button
-                          variant="danger"
-                          size="icon"
-                          className="h-8 w-8"
-                          disabled={isSelf || deleteUserMutation.isPending}
-                          title="Delete user"
-                          aria-label={`Delete ${u.full_name}`}
-                          onClick={() => deleteUserMutation.mutate(u.id)}
-                        >
-                          <Trash2 size={13} />
-                        </Button>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
+                      </TableCell>
+                      <TableCell align="right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            title="Reset password"
+                            onClick={() => {
+                              setResetTarget(u);
+                              setResetPassword("");
+                              setResetError("");
+                            }}
+                          >
+                            <KeyRound size={13} />
+                            Reset
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            disabled={isSelf || updateUserMutation.isPending}
+                            title={
+                              u.is_active ? "Deactivate user" : "Activate user"
+                            }
+                            onClick={() =>
+                              updateUserMutation.mutate({
+                                id: u.id,
+                                payload: { is_active: !u.is_active },
+                              })
+                            }
+                            className={
+                              u.is_active
+                                ? "text-[var(--color-warning)]"
+                                : "text-[var(--color-success)]"
+                            }
+                          >
+                            <Power size={13} />
+                            {u.is_active ? "Disable" : "Enable"}
+                          </Button>
+                          <Button
+                            variant="danger"
+                            size="icon"
+                            className="h-8 w-8"
+                            disabled={isSelf || deleteUserMutation.isPending}
+                            title="Delete user"
+                            aria-label={`Delete ${u.full_name}`}
+                            onClick={() => deleteUserMutation.mutate(u.id)}
+                          >
+                            <Trash2 size={13} />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </ListState>
         </Card>
       )}
 
@@ -830,14 +812,7 @@ const AdminDashboard = () => {
               Retry All Failed
             </Button>
           </div>
-          {(gradingIssues.data || []).length === 0 ? (
-            <EmptyState
-              icon={CheckCircle2}
-              title="Queue is clear"
-              description="No failed or flagged submissions require attention right now."
-              className="border-0 bg-transparent py-8"
-            />
-          ) : (
+          <ListState query={gradingIssues} preset="gradingQueue" bare>
             <div className="flex flex-col gap-3">
               {(gradingIssues.data || []).map((item) => (
                 <div
@@ -905,7 +880,7 @@ const AdminDashboard = () => {
                 </div>
               ))}
             </div>
-          )}
+          </ListState>
         </Card>
       )}
 
@@ -917,14 +892,7 @@ const AdminDashboard = () => {
           >
             Proctoring & Academic Integrity Logs
           </h2>
-          {(proctoringLogs.data || []).length === 0 ? (
-            <EmptyState
-              icon={ShieldCheck}
-              title="No violations recorded"
-              description="All exams currently show clean proctoring status."
-              className="border-0 bg-transparent py-8"
-            />
-          ) : (
+          <ListState query={proctoringLogs} preset="violations" bare>
             <Table>
               <TableHead>
                 <tr>
@@ -977,7 +945,7 @@ const AdminDashboard = () => {
                 ))}
               </TableBody>
             </Table>
-          )}
+          </ListState>
         </Card>
       )}
 
@@ -995,46 +963,52 @@ const AdminDashboard = () => {
               Export CSV
             </Button>
           </div>
-          <Table>
-            <TableHead>
-              <tr>
-                <TableHeader>Title</TableHeader>
-                <TableHeader>Type</TableHeader>
-                <TableHeader>Teacher</TableHeader>
-                <TableHeader>Submissions</TableHeader>
-                <TableHeader>Avg Score</TableHeader>
-                <TableHeader>Pass Rate</TableHeader>
-              </tr>
-            </TableHead>
-            <TableBody>
-              {(analyticsRows.data || []).map((r) => (
-                <TableRow key={`${r.kind}-${r.id}`}>
-                  <TableCell className="font-semibold">{r.title}</TableCell>
-                  <TableCell>
-                    <Badge tone={r.kind === "exam" ? "primary" : "info"} className="uppercase">
-                      {r.kind}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-[var(--color-text-secondary)]">
-                    {r.teacher_name}
-                  </TableCell>
-                  <TableCell numeric>
-                    {r.evaluated_count} / {r.submission_count}
-                  </TableCell>
-                  <TableCell numeric>
-                    {r.avg_score !== null
-                      ? `${r.avg_score} / ${r.total_marks} (${r.avg_percent}%)`
-                      : "—"}
-                  </TableCell>
-                  <TableCell numeric className="font-semibold">
-                    {r.pass_rate_percent !== null
-                      ? `${r.pass_rate_percent}%`
-                      : "—"}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ListState
+            query={analyticsRows}
+            preset="platformAnalytics"
+            bare
+          >
+            <Table>
+              <TableHead>
+                <tr>
+                  <TableHeader>Title</TableHeader>
+                  <TableHeader>Type</TableHeader>
+                  <TableHeader>Teacher</TableHeader>
+                  <TableHeader>Submissions</TableHeader>
+                  <TableHeader>Avg Score</TableHeader>
+                  <TableHeader>Pass Rate</TableHeader>
+                </tr>
+              </TableHead>
+              <TableBody>
+                {(analyticsRows.data || []).map((r) => (
+                  <TableRow key={`${r.kind}-${r.id}`}>
+                    <TableCell className="font-semibold">{r.title}</TableCell>
+                    <TableCell>
+                      <Badge tone={r.kind === "exam" ? "primary" : "info"} className="uppercase">
+                        {r.kind}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-[var(--color-text-secondary)]">
+                      {r.teacher_name}
+                    </TableCell>
+                    <TableCell numeric>
+                      {r.evaluated_count} / {r.submission_count}
+                    </TableCell>
+                    <TableCell numeric>
+                      {r.avg_score !== null
+                        ? `${r.avg_score} / ${r.total_marks} (${r.avg_percent}%)`
+                        : "—"}
+                    </TableCell>
+                    <TableCell numeric className="font-semibold">
+                      {r.pass_rate_percent !== null
+                        ? `${r.pass_rate_percent}%`
+                        : "—"}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </ListState>
         </Card>
       )}
 
@@ -1048,38 +1022,44 @@ const AdminDashboard = () => {
               />
               <span>Sections ({activity.data?.sections?.length ?? 0})</span>
             </div>
-            <div className="divide-y divide-[var(--color-border)]">
-              {(activity.data?.sections || []).map((s) => (
-                <div
-                  key={s.id}
-                  className="py-3 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="font-semibold text-sm text-[var(--color-text)] truncate">
-                      {s.name}
-                    </div>
-                    <div className="text-xs text-[var(--color-text-muted)] truncate">
-                      {s.department} · {s.semester} · {s.teacher_name}
-                    </div>
-                  </div>
-                  <Button
-                    variant="danger"
-                    size="icon"
-                    className="h-8 w-8 shrink-0"
-                    title="Delete section"
-                    aria-label={`Delete section ${s.name}`}
-                    onClick={() =>
-                      contentActionMutation.mutate({
-                        method: "delete",
-                        url: `/sections/${s.id}`,
-                      })
-                    }
+            <ListState
+              query={{ ...activity, data: activity.data?.sections }}
+              preset="platformSections"
+              bare
+            >
+              <div className="divide-y divide-[var(--color-border)]">
+                {(activity.data?.sections || []).map((s) => (
+                  <div
+                    key={s.id}
+                    className="py-3 flex items-center justify-between gap-2"
                   >
-                    <Trash2 size={13} />
-                  </Button>
-                </div>
-              ))}
-            </div>
+                    <div className="min-w-0">
+                      <div className="font-semibold text-sm text-[var(--color-text)] truncate">
+                        {s.name}
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)] truncate">
+                        {s.department} · {s.semester} · {s.teacher_name}
+                      </div>
+                    </div>
+                    <Button
+                      variant="danger"
+                      size="icon"
+                      className="h-8 w-8 shrink-0"
+                      title="Delete section"
+                      aria-label={`Delete section ${s.name}`}
+                      onClick={() =>
+                        contentActionMutation.mutate({
+                          method: "delete",
+                          url: `/sections/${s.id}`,
+                        })
+                      }
+                    >
+                      <Trash2 size={13} />
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </ListState>
           </Card>
 
           <Card className="flex flex-col gap-3">
@@ -1087,87 +1067,93 @@ const AdminDashboard = () => {
               <FileText size={17} className="text-[var(--color-success)]" />
               <span>Exams ({activity.data?.exams?.length ?? 0})</span>
             </div>
-            <div className="divide-y divide-[var(--color-border)]">
-              {(activity.data?.exams || []).map((ex) => (
-                <div
-                  key={ex.id}
-                  className="py-3 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-semibold text-sm text-[var(--color-text)] truncate">
-                        {ex.title}
-                      </span>
-                      <Badge tone="neutral">{ex.status}</Badge>
+            <ListState
+              query={{ ...activity, data: activity.data?.exams }}
+              preset="platformExams"
+              bare
+            >
+              <div className="divide-y divide-[var(--color-border)]">
+                {(activity.data?.exams || []).map((ex) => (
+                  <div
+                    key={ex.id}
+                    className="py-3 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-sm text-[var(--color-text)] truncate">
+                          {ex.title}
+                        </span>
+                        <Badge tone="neutral">{ex.status}</Badge>
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
+                        {ex.subject} · {ex.total_marks} marks · {ex.teacher_name}
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
-                      {ex.subject} · {ex.total_marks} marks · {ex.teacher_name}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {ex.status === "draft" && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {ex.status === "draft" && (
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Publish exam"
+                          aria-label={`Publish ${ex.title}`}
+                          onClick={() =>
+                            contentActionMutation.mutate({
+                              method: "post",
+                              url: `/exams/${ex.id}/publish`,
+                            })
+                          }
+                        >
+                          <Rocket size={13} />
+                        </Button>
+                      )}
+                      {ex.status === "active" && (
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Force close exam"
+                          aria-label={`Force close ${ex.title}`}
+                          onClick={() =>
+                            contentActionMutation.mutate({
+                              method: "post",
+                              url: `/admin/exams/${ex.id}/close`,
+                            })
+                          }
+                        >
+                          <Lock size={13} />
+                        </Button>
+                      )}
+                      <Link to={`/analytics/${ex.id}`} title="Analytics">
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8"
+                          aria-label={`View analytics for ${ex.title}`}
+                        >
+                          <BarChart3 size={13} />
+                        </Button>
+                      </Link>
                       <Button
-                        variant="secondary"
+                        variant="danger"
                         size="icon"
                         className="h-8 w-8"
-                        title="Publish exam"
-                        aria-label={`Publish ${ex.title}`}
+                        title="Delete exam"
+                        aria-label={`Delete exam ${ex.title}`}
                         onClick={() =>
                           contentActionMutation.mutate({
-                            method: "post",
-                            url: `/exams/${ex.id}/publish`,
+                            method: "delete",
+                            url: `/exams/${ex.id}`,
                           })
                         }
                       >
-                        <Rocket size={13} />
+                        <Trash2 size={13} />
                       </Button>
-                    )}
-                    {ex.status === "active" && (
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        className="h-8 w-8"
-                        title="Force close exam"
-                        aria-label={`Force close ${ex.title}`}
-                        onClick={() =>
-                          contentActionMutation.mutate({
-                            method: "post",
-                            url: `/admin/exams/${ex.id}/close`,
-                          })
-                        }
-                      >
-                        <Lock size={13} />
-                      </Button>
-                    )}
-                    <Link to={`/analytics/${ex.id}`} title="Analytics">
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        className="h-8 w-8"
-                        aria-label={`View analytics for ${ex.title}`}
-                      >
-                        <BarChart3 size={13} />
-                      </Button>
-                    </Link>
-                    <Button
-                      variant="danger"
-                      size="icon"
-                      className="h-8 w-8"
-                      title="Delete exam"
-                      aria-label={`Delete exam ${ex.title}`}
-                      onClick={() =>
-                        contentActionMutation.mutate({
-                          method: "delete",
-                          url: `/exams/${ex.id}`,
-                        })
-                      }
-                    >
-                      <Trash2 size={13} />
-                    </Button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </ListState>
           </Card>
 
           <Card className="flex flex-col gap-3">
@@ -1180,80 +1166,86 @@ const AdminDashboard = () => {
                 Assignments ({activity.data?.assignments?.length ?? 0})
               </span>
             </div>
-            <div className="divide-y divide-[var(--color-border)]">
-              {(activity.data?.assignments || []).map((a) => (
-                <div
-                  key={a.id}
-                  className="py-3 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Link
-                        to={`/assignments/${a.id}`}
-                        className="font-semibold text-sm text-[var(--color-text)] hover:text-[var(--color-primary)] truncate"
-                      >
-                        {a.title}
-                      </Link>
-                      <Badge tone="neutral">{a.status}</Badge>
+            <ListState
+              query={{ ...activity, data: activity.data?.assignments }}
+              preset="platformAssignments"
+              bare
+            >
+              <div className="divide-y divide-[var(--color-border)]">
+                {(activity.data?.assignments || []).map((a) => (
+                  <div
+                    key={a.id}
+                    className="py-3 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          to={`/assignments/${a.id}`}
+                          className="font-semibold text-sm text-[var(--color-text)] hover:text-[var(--color-primary)] truncate"
+                        >
+                          {a.title}
+                        </Link>
+                        <Badge tone="neutral">{a.status}</Badge>
+                      </div>
+                      <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
+                        {a.total_marks} marks · {a.teacher_name}
+                      </div>
                     </div>
-                    <div className="text-xs text-[var(--color-text-muted)] truncate mt-0.5 tabular-nums">
-                      {a.total_marks} marks · {a.teacher_name}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {a.status === "draft" && (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {a.status === "draft" && (
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Publish assignment"
+                          aria-label={`Publish ${a.title}`}
+                          onClick={() =>
+                            contentActionMutation.mutate({
+                              method: "post",
+                              url: `/assignments/${a.id}/publish`,
+                            })
+                          }
+                        >
+                          <Rocket size={13} />
+                        </Button>
+                      )}
+                      {a.status === "active" && (
+                        <Button
+                          variant="secondary"
+                          size="icon"
+                          className="h-8 w-8"
+                          title="Close assignment"
+                          aria-label={`Close ${a.title}`}
+                          onClick={() =>
+                            contentActionMutation.mutate({
+                              method: "post",
+                              url: `/assignments/${a.id}/close`,
+                            })
+                          }
+                        >
+                          <Lock size={13} />
+                        </Button>
+                      )}
                       <Button
-                        variant="secondary"
+                        variant="danger"
                         size="icon"
                         className="h-8 w-8"
-                        title="Publish assignment"
-                        aria-label={`Publish ${a.title}`}
+                        title="Delete assignment"
+                        aria-label={`Delete assignment ${a.title}`}
                         onClick={() =>
                           contentActionMutation.mutate({
-                            method: "post",
-                            url: `/assignments/${a.id}/publish`,
+                            method: "delete",
+                            url: `/assignments/${a.id}`,
                           })
                         }
                       >
-                        <Rocket size={13} />
+                        <Trash2 size={13} />
                       </Button>
-                    )}
-                    {a.status === "active" && (
-                      <Button
-                        variant="secondary"
-                        size="icon"
-                        className="h-8 w-8"
-                        title="Close assignment"
-                        aria-label={`Close ${a.title}`}
-                        onClick={() =>
-                          contentActionMutation.mutate({
-                            method: "post",
-                            url: `/assignments/${a.id}/close`,
-                          })
-                        }
-                      >
-                        <Lock size={13} />
-                      </Button>
-                    )}
-                    <Button
-                      variant="danger"
-                      size="icon"
-                      className="h-8 w-8"
-                      title="Delete assignment"
-                      aria-label={`Delete assignment ${a.title}`}
-                      onClick={() =>
-                        contentActionMutation.mutate({
-                          method: "delete",
-                          url: `/assignments/${a.id}`,
-                        })
-                      }
-                    >
-                      <Trash2 size={13} />
-                    </Button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </ListState>
           </Card>
         </div>
       )}

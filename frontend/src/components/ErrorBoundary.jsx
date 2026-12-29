@@ -32,7 +32,7 @@ class ErrorBoundary extends Component {
             Something went wrong
           </h1>
           <p className="text-sm text-[var(--color-text-secondary)] mt-2.5 mb-0 leading-relaxed">
-            We hit a snag loading this page. Your saved work is safe.
+            Please reload the page. Your saved work is safe.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5 mt-6">
             <Button onClick={() => window.location.reload()}>
