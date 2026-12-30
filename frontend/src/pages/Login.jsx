@@ -327,6 +327,33 @@ const Login = () => {
                   className="space-y-2.5 animate-fade-in"
                 >
                   {isRegister && (
+                    <fieldset className="border-0 p-0 mx-0 mt-0 min-w-0">
+                      <legend className="text-xs font-semibold text-[var(--color-text)] p-0 mb-1.5">
+                        I am a
+                      </legend>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {ROLES.map(({ value, label, detail, Icon }) => (
+                          <label key={value} className="relative cursor-pointer">
+                            <input
+                              type="radio"
+                              value={value}
+                              className="peer sr-only"
+                              {...registerField("role")}
+                            />
+                            <span className="flex items-center gap-2.5 p-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-primary)] peer-checked:border-[var(--color-primary)] peer-checked:text-[var(--color-primary)] peer-checked:bg-[color-mix(in_srgb,var(--color-primary)_8%,transparent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)]">
+                              <Icon size={18} className="shrink-0" />
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-[var(--color-text)]">{label}</span>
+                                <span className="block text-[11px] text-[var(--color-text-muted)]">{detail}</span>
+                              </span>
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
+
+                  {isRegister && (
                     <FormField
                       label="Full name"
                       htmlFor="fullName"
@@ -373,33 +400,6 @@ const Login = () => {
                       />
                     </div>
                   </FormField>
-
-                  {isRegister && (
-                    <fieldset className="border-0 p-0 mx-0 mt-0 min-w-0">
-                      <legend className="text-xs font-semibold text-[var(--color-text)] p-0 mb-1.5">
-                        I am a
-                      </legend>
-                      <div className="grid grid-cols-2 gap-2.5">
-                        {ROLES.map(({ value, label, detail, Icon }) => (
-                          <label key={value} className="relative cursor-pointer">
-                            <input
-                              type="radio"
-                              value={value}
-                              className="peer sr-only"
-                              {...registerField("role")}
-                            />
-                            <span className="flex items-center gap-2.5 p-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-primary)] peer-checked:border-[var(--color-primary)] peer-checked:text-[var(--color-primary)] peer-checked:bg-[color-mix(in_srgb,var(--color-primary)_8%,transparent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)]">
-                              <Icon size={18} className="shrink-0" />
-                              <span className="min-w-0">
-                                <span className="block text-sm font-semibold text-[var(--color-text)]">{label}</span>
-                                <span className="block text-[11px] text-[var(--color-text-muted)]">{detail}</span>
-                              </span>
-                            </span>
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
 
                   <FormField
                     label="Password"
