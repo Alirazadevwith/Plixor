@@ -7,8 +7,6 @@ import {
   BarChart3,
   BookOpen,
   CheckCircle2,
-  Cpu,
-  Database,
   Download,
   FileText,
   GraduationCap,
@@ -23,7 +21,6 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  Sliders,
   Trash2,
   UserPlus,
   Users,
@@ -408,49 +405,19 @@ const AdminDashboard = () => {
         ))}
       </div>
 
-      {ov && (
-        <Card
-          padding="sm"
-          className="px-4 py-3 flex flex-wrap items-center justify-between gap-3"
-        >
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-[var(--color-text)]">
-            <span className="inline-flex items-center gap-1.5">
-              <Database size={14} className="text-[var(--color-success)]" />
-              <strong className="font-semibold">Database:</strong>{" "}
-              <span className="text-[var(--color-text-secondary)]">
-                {ov.system_health?.database || "connected"}
-              </span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Cpu size={14} className="text-[var(--color-primary)]" />
-              <strong className="font-semibold">AI:</strong>{" "}
-              <span className="text-[var(--color-text-secondary)]">
-                {ov.ai_provider}
-              </span>
-            </span>
-            {ov.system_health && (
-              <span className="inline-flex items-center gap-1.5 text-[var(--color-text-muted)] tabular-nums">
-                <Sliders size={13} />
-                Upload {ov.system_health.max_upload_mb} MB · PDF{" "}
-                {ov.system_health.max_pdf_pages}p · Pass{" "}
-                {ov.system_health.pass_mark_percent}% · Min words{" "}
-                {ov.system_health.min_submission_words}
-              </span>
-            )}
-          </div>
-          {ov.submissions?.grading_failed > 0 && (
-            <Button
-              size="sm"
-              loading={bulkRegradeMutation.isPending}
-              onClick={() => bulkRegradeMutation.mutate()}
-            >
-              <RefreshCw size={13} />
-              {bulkRegradeMutation.isPending
-                ? "Scheduling..."
-                : `Retry ${ov.submissions.grading_failed} Failed`}
-            </Button>
-          )}
-        </Card>
+      {ov?.submissions?.grading_failed > 0 && (
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            loading={bulkRegradeMutation.isPending}
+            onClick={() => bulkRegradeMutation.mutate()}
+          >
+            <RefreshCw size={13} />
+            {bulkRegradeMutation.isPending
+              ? "Scheduling..."
+              : `Retry ${ov.submissions.grading_failed} Failed`}
+          </Button>
+        </div>
       )}
 
       {actionNotice && (
