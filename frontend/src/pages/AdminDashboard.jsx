@@ -731,12 +731,31 @@ const AdminDashboard = () => {
                         </div>
                       </TableCell>
                       <TableCell>
-                        <Badge tone={u.is_active ? "success" : "danger"}>
-                          {u.is_active ? "Active" : "Inactive"}
-                        </Badge>
+                        {u.is_approved === false ? (
+                          <Badge tone="warning">Pending approval</Badge>
+                        ) : (
+                          <Badge tone={u.is_active ? "success" : "danger"}>
+                            {u.is_active ? "Active" : "Inactive"}
+                          </Badge>
+                        )}
                       </TableCell>
                       <TableCell align="right">
                         <div className="inline-flex items-center gap-1.5">
+                          {u.is_approved === false && (
+                            <Button
+                              size="sm"
+                              title="Approve teacher"
+                              disabled={updateUserMutation.isPending}
+                              onClick={() =>
+                                updateUserMutation.mutate({
+                                  id: u.id,
+                                  payload: { is_approved: true },
+                                })
+                              }
+                            >
+                              Approve
+                            </Button>
+                          )}
                           <Button
                             variant="secondary"
                             size="sm"

@@ -54,6 +54,7 @@ class UserResponse(SafeResponseModel):
     role: UserRole
     full_name: str
     is_active: bool
+    is_approved: bool = True
     created_at: datetime
 
 

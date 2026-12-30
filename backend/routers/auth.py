@@ -4,7 +4,8 @@ from sqlalchemy import func, select
 from core.database import get_db
 from core.messages import Messages
 from core.security import hash_password, verify_password, create_access_token
-from core.dependencies import get_current_user
+from core.dependencies import get_current_user, pending_approval
+from models.enums import UserRole
 from models.models import Student, User
 from schemas.schemas import (
     EmailRequest,
@@ -63,6 +64,7 @@ async def register(user_in: UserRegister, db: AsyncSession = Depends(get_db)):
         db.add(user)
     user.password_hash = hash_password(user_in.password)
     user.role = user_in.role
+    user.is_approved = user_in.role != UserRole.teacher
     user.full_name = user_in.full_name
     user.email_verified = not verify
     await db.flush()
@@ -94,6 +96,9 @@ async def verify_email(payload: VerifyEmailRequest, db: AsyncSession = Depends(g
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=Messages.CODE_INVALID)
     user.email_verified = True
     await db.flush()
+    if not user.is_approved:
+        await db.commit()
+        raise pending_approval()
     return _token_for(user)
 
 
@@ -166,6 +171,9 @@ async def login(
             detail=Messages.EMAIL_NOT_VERIFIED,
             headers={"X-Verification-Required": "true"},
         )
+
+    if not user.is_approved:
+        raise pending_approval()
 
     return _token_for(user)
 

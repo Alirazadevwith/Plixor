@@ -8,7 +8,6 @@ import {
   ArrowRight,
   BookOpenCheck,
   Check,
-  ChevronDown,
   Eye,
   EyeOff,
   GraduationCap,
@@ -21,8 +20,9 @@ import { useApp } from "../hooks/useApp";
 import { useTheme } from "../hooks/useTheme";
 import friendlyError from "../lib/errors";
 import ErrorNotice from "../components/ErrorNotice";
-import { BrandLogo, Button, Card, FormField, Input, Navbar, Select } from "../components/ui";
+import { BrandLogo, Button, Card, FormField, Input, Navbar } from "../components/ui";
 import AccountRecovery from "../components/AccountRecovery";
+import PendingApproval from "../components/PendingApproval";
 
 const loginSchema = zod.object({
   email: zod.string().email("Enter a valid email address."),
@@ -35,6 +35,11 @@ const registerSchema = zod.object({
   fullName: zod.string().min(1, "Enter your full name."),
   role: zod.enum(["teacher", "student"]),
 });
+
+const ROLES = [
+  { value: "student", label: "Student", detail: "Take exams", Icon: GraduationCap },
+  { value: "teacher", label: "Teacher", detail: "Needs approval", Icon: BookOpenCheck },
+];
 
 const HIGHLIGHTS = [
   {
@@ -63,6 +68,7 @@ const Login = () => {
   const [successMsg, setSuccessMsg] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [recovery, setRecovery] = useState(null);
+  const [pendingApproval, setPendingApproval] = useState(false);
   const { login, register } = useApp();
   const { isNavbarDark } = useTheme();
   const navigate = useNavigate();
@@ -77,6 +83,7 @@ const Login = () => {
     reset,
   } = useForm({
     resolver: zodResolver(isRegister ? registerSchema : loginSchema),
+    defaultValues: { role: "student" },
   });
 
   const onSubmit = async (data) => {
@@ -90,6 +97,8 @@ const Login = () => {
         reset();
         if (account.verification_required) {
           setRecovery({ step: "verify", email: data.email });
+        } else if (account.is_approved === false) {
+          setPendingApproval(true);
         } else {
           setSuccessMsg("Your account is ready. Please sign in to continue.");
         }
@@ -100,7 +109,9 @@ const Login = () => {
     } catch (err) {
       const msg = friendlyError(err, "We couldn't sign you in. Please try again.");
       const status = err?.response?.status;
-      if (err?.response?.headers?.["x-verification-required"]) {
+      if (err?.response?.headers?.["x-approval-required"]) {
+        setPendingApproval(true);
+      } else if (err?.response?.headers?.["x-verification-required"]) {
         setRecovery({ step: "verify", email: data.email });
       } else if (isRegister && /email/i.test(msg)) {
         setError("email", { type: "server", message: msg });
@@ -220,13 +231,24 @@ const Login = () => {
           <div className="w-full max-w-[430px]">
             <div className="animate-scale-fade-in">
               <Card padding="none" className="p-5 sm:p-6 shadow-[var(--shadow-md)]">
-                {recovery ? (
+                {pendingApproval ? (
+                  <PendingApproval
+                    onSignIn={() => {
+                      setPendingApproval(false);
+                      reset();
+                    }}
+                  />
+                ) : recovery ? (
                   <AccountRecovery
                     key={recovery.step}
                     step={recovery.step}
                     email={recovery.email}
                     onStep={changeStep}
                     onVerified={() => navigate("/dashboard")}
+                    onPending={() => {
+                      setRecovery(null);
+                      setPendingApproval(true);
+                    }}
                     onDone={(message) => {
                       setRecovery(null);
                       reset();
@@ -353,31 +375,30 @@ const Login = () => {
                   </FormField>
 
                   {isRegister && (
-                    <FormField
-                      label="I am a"
-                      htmlFor="role"
-                      error={errors.role?.message}
-                    >
-                      <div className="relative group">
-                        <GraduationCap
-                          size={15}
-                          className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] group-focus-within:text-[var(--color-primary)] transition-colors pointer-events-none"
-                        />
-                        <Select
-                          id="role"
-                          error={Boolean(errors.role)}
-                          className="h-10 pl-10 pr-10 appearance-none rounded-[var(--radius-md)]"
-                          {...registerField("role")}
-                        >
-                          <option value="student">Student</option>
-                          <option value="teacher">Teacher</option>
-                        </Select>
-                        <ChevronDown
-                          size={15}
-                          className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--color-text-muted)] pointer-events-none"
-                        />
+                    <fieldset className="border-0 p-0 mx-0 mt-0 min-w-0">
+                      <legend className="text-xs font-semibold text-[var(--color-text)] p-0 mb-1.5">
+                        I am a
+                      </legend>
+                      <div className="grid grid-cols-2 gap-2.5">
+                        {ROLES.map(({ value, label, detail, Icon }) => (
+                          <label key={value} className="relative cursor-pointer">
+                            <input
+                              type="radio"
+                              value={value}
+                              className="peer sr-only"
+                              {...registerField("role")}
+                            />
+                            <span className="flex items-center gap-2.5 p-2.5 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text-muted)] transition-colors hover:border-[var(--color-primary)] peer-checked:border-[var(--color-primary)] peer-checked:text-[var(--color-primary)] peer-checked:bg-[color-mix(in_srgb,var(--color-primary)_8%,transparent)] peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--color-primary)]">
+                              <Icon size={18} className="shrink-0" />
+                              <span className="min-w-0">
+                                <span className="block text-sm font-semibold text-[var(--color-text)]">{label}</span>
+                                <span className="block text-[11px] text-[var(--color-text-muted)]">{detail}</span>
+                              </span>
+                            </span>
+                          </label>
+                        ))}
                       </div>
-                    </FormField>
+                    </fieldset>
                   )}
 
                   <FormField

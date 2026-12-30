@@ -20,6 +20,7 @@ class Messages:
     INVALID_CREDENTIALS = "Incorrect email or password."
     SESSION_EXPIRED = "Your session has ended. Please sign in again."
     ACCOUNT_INACTIVE = "Your account is disabled. Please contact your administrator."
+    PENDING_APPROVAL = "Your teacher account is waiting for an administrator to approve it."
     EMAIL_NOT_VERIFIED = "Please verify your email with the code we sent you."
     CODE_INVALID = "That code is wrong or has expired. Please request a new one."
     CODE_RESENT = "If this account needs a code, we have sent one. Check your inbox and spam folder."

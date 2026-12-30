@@ -57,7 +57,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["X-Verification-Required", "X-Student-Record-Missing"],
+    expose_headers=["X-Verification-Required", "X-Student-Record-Missing", "X-Approval-Required"],
 )
 
 

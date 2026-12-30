@@ -46,6 +46,7 @@ class AdminUserUpdate(BaseModel):
     full_name: Optional[str] = Field(default=None, min_length=1, max_length=255)
     role: Optional[UserRole] = None
     is_active: Optional[bool] = None
+    is_approved: Optional[bool] = None
 
 
 class AdminPasswordReset(BaseModel):
@@ -297,6 +298,8 @@ async def update_user(
         user.role = payload.role
     if payload.is_active is not None:
         user.is_active = payload.is_active
+    if payload.is_approved is not None:
+        user.is_approved = payload.is_approved
 
     db.add(user)
     await db.flush()

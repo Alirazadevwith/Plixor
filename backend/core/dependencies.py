@@ -24,6 +24,14 @@ from models.models import (
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def pending_approval() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail=Messages.PENDING_APPROVAL,
+        headers={"X-Approval-Required": "true"},
+    )
+
+
 async def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(bearer_scheme),
     db: AsyncSession = Depends(get_db),
@@ -65,6 +73,9 @@ async def get_current_user(
             status_code=status.HTTP_403_FORBIDDEN,
             detail=Messages.ACCOUNT_INACTIVE,
         )
+
+    if not user.is_approved:
+        raise pending_approval()
 
     return user
 

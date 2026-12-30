@@ -14,7 +14,7 @@ const COPY = {
   reset: { title: "Set a new password.", action: "Change password" },
 };
 
-const AccountRecovery = ({ step, email, onStep, onVerified, onDone }) => {
+const AccountRecovery = ({ step, email, onStep, onVerified, onPending, onDone }) => {
   const { verifyEmail } = useApp();
   const [address, setAddress] = useState(email);
   const [code, setCode] = useState("");
@@ -61,7 +61,13 @@ const AccountRecovery = ({ step, email, onStep, onVerified, onDone }) => {
     }
     run(async () => {
       if (step === "verify") {
-        await verifyEmail(target, code);
+        try {
+          await verifyEmail(target, code);
+        } catch (err) {
+          if (!err?.response?.headers?.["x-approval-required"]) throw err;
+          onPending();
+          return;
+        }
         onVerified();
       } else if (step === "forgot") {
         await api.post("/auth/forgot-password", { email: target });
