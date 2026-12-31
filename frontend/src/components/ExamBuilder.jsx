@@ -350,32 +350,27 @@ const ExamBuilder = ({ exam }) => {
               </h3>
             </div>
             <form onSubmit={handleAiGenerateSubmit} noValidate className="space-y-3.5">
-              <FormField
-                label="Question type"
-                hint={
-                  aiConfig.question_type === "subjective"
-                    ? "Each question gets a model answer and a grading rubric."
-                    : "Each question gets four options with one correct answer."
-                }
-              >
-                <Select
-                  aria-label="Question type to generate"
-                  value={aiConfig.question_type}
-                  onChange={(e) =>
-                    setAiConfig({ ...aiConfig, question_type: e.target.value })
-                  }
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+                <FormField
+                  label="Question type"
                 >
-                  <option value="mcq">MCQ</option>
-                  <option value="subjective">Subjective</option>
-                </Select>
-              </FormField>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Select
+                    aria-label="Question type to generate"
+                    value={aiConfig.question_type}
+                    onChange={(e) =>
+                      setAiConfig({ ...aiConfig, question_type: e.target.value })
+                    }
+                  >
+                    <option value="mcq">MCQ</option>
+                    <option value="subjective">Subjective</option>
+                  </Select>
+                </FormField>
                 <FormField label="Topic" error={aiFieldErrors.topic}>
                   <Input
                     ref={aiRefs.topic}
                     error={Boolean(aiFieldErrors.topic)}
                     type="text"
-                    placeholder="e.g. Database normalization"
+                    placeholder="e.g. Normalization"
                     value={aiConfig.topic}
                     onChange={(e) => {
                       setAiConfig({ ...aiConfig, topic: e.target.value });
@@ -404,8 +399,6 @@ const ExamBuilder = ({ exam }) => {
                     }}
                   />
                 </FormField>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <FormField label="Difficulty">
                   <Select
                     value={aiConfig.difficulty}
@@ -455,12 +448,17 @@ const ExamBuilder = ({ exam }) => {
                   onDismiss={() => setAiError("")}
                 />
               )}
-              <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-[var(--color-text-muted)] m-0">
+                  {aiConfig.question_type === "subjective"
+                    ? "Each question gets a model answer and a grading rubric."
+                    : "Each question gets four options with one correct answer."}
+                </p>
                 <Button
                   type="submit"
                   size="sm"
+                  className="btn-fx-subtle ml-auto"
                   loading={generateAiQuestionsMutation.isPending}
-                  className="btn-fx-subtle"
                 >
                   {generateAiQuestionsMutation.isPending
                     ? "Generating..."
