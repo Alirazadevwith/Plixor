@@ -53,6 +53,7 @@ from schemas.schemas import (
     ExtractedAnswerTextResponse,
     OverrideRequest,
 )
+from services.result_release import is_provisional, is_released
 from services.ai_service import ai_service
 from services.answer_resolution import GRADEABLE_STATUSES
 from core.config import settings
@@ -97,11 +98,9 @@ async def _require_time_remaining(submission: Submission, db: AsyncSession) -> N
 def _visible_to(submission: Submission, user: User) -> SubmissionResponse:
     response = SubmissionResponse.model_validate(submission)
     if user.role == UserRole.student and submission.status != SubmissionStatus.evaluated:
-        response.awaiting_review = (
-            submission.status == SubmissionStatus.submitted
-            and submission.total_score is not None
-        )
-        response.total_score = None
+        response.awaiting_review = is_provisional(submission)
+        if not response.awaiting_review:
+            response.total_score = None
     return response
 
 
@@ -197,7 +196,8 @@ async def get_my_submissions(
     subs_result = await db.execute(
         select(Submission)
         .join(Student, Submission.student_id == Student.id)
-        .where(Student.user_id == current_user.id)
+        .join(Exam, Submission.exam_id == Exam.id)
+        .where(Student.user_id == current_user.id, Exam.archived_at.is_(None))
         .options(selectinload(Submission.exam))
         .order_by(Submission.started_at.desc())
     )
@@ -362,9 +362,11 @@ async def get_evaluation(
 
     await _authorize_submission_read(submission, current_user, db)
 
-    if current_user.role == UserRole.student and submission.status not in (
-        SubmissionStatus.evaluated,
-        SubmissionStatus.grading_failed,
+    is_student = current_user.role == UserRole.student
+    if (
+        is_student
+        and submission.status != SubmissionStatus.grading_failed
+        and not is_released(submission)
     ):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
@@ -382,7 +384,10 @@ async def get_evaluation(
             status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET
         )
 
-    return evaluation
+    response = EvaluationResponse.model_validate(evaluation)
+    if is_student and is_provisional(submission):
+        response.review_reason = None
+    return response
 
 
 @router.post("/{id}/override", response_model=EvaluationResponse)
@@ -493,7 +498,12 @@ async def get_student_exam_submissions(
     subs_result = await db.execute(
         select(Submission)
         .join(Student, Submission.student_id == Student.id)
-        .where(Submission.exam_id == exam_id, Student.user_id == current_user.id)
+        .join(Exam, Submission.exam_id == Exam.id)
+        .where(
+            Submission.exam_id == exam_id,
+            Student.user_id == current_user.id,
+            Exam.archived_at.is_(None),
+        )
         .options(
             selectinload(Submission.answers).selectinload(StudentAnswer.attachment),
             selectinload(Submission.exam),
@@ -613,6 +623,11 @@ async def _authorize_submission_read(
 
     if user.role == UserRole.student:
         await _require_own_submission(submission, user, db)
+        archived = await db.scalar(select(Exam.archived_at).where(Exam.id == submission.exam_id))
+        if archived is not None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=Messages.EXAM_NOT_FOUND
+            )
         return
 
     exam_result = await db.execute(select(Exam).where(Exam.id == submission.exam_id))

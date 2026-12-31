@@ -15,6 +15,7 @@ import {
 import api from "../api/api";
 import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
+import { isAwaitingMarks, isProvisional } from "../lib/results";
 import {
   Badge,
   Button,
@@ -140,7 +141,7 @@ const StudentDashboard = ({ user }) => {
     queryKey: ["my-submissions"],
     refetchOnMount: "always",
     refetchInterval: (query) =>
-      query.state.data?.some((submission) => submission.status === "submitted")
+      query.state.data?.some(isAwaitingMarks)
         ? 4000
         : false,
     queryFn: async () => {
@@ -188,7 +189,7 @@ const StudentDashboard = ({ user }) => {
 
   const scoredSubmissions = mySubmissions.filter(
     (submission) =>
-      submission.total_score !== null && submission.total_marks > 0
+      submission.status === "evaluated" && submission.total_score !== null && submission.total_marks > 0
   );
   const averageScore = scoredSubmissions.length
     ? Math.round(
@@ -321,7 +322,7 @@ const StudentDashboard = ({ user }) => {
                     <TableRow key={`${sub.assessment_type}-${sub.id}`}>
                       <TableCell className="font-semibold">{sub.assessment?.title || (sub.assessment_type === "assignment" ? "Assignment submission" : "Exam submission")}</TableCell>
                       <TableCell numeric className="text-[var(--color-text-secondary)]">{sub.submitted_at || sub.started_at ? new Date(sub.submitted_at || sub.started_at).toLocaleDateString() : "—"}</TableCell>
-                      <TableCell><SubmissionStatusBadge status={sub.status} /></TableCell>
+                      <TableCell><SubmissionStatusBadge status={sub.status} forStudent provisional={isProvisional(sub)} /></TableCell>
                       <TableCell numeric className="font-bold">{sub.total_score !== null ? `${sub.total_score} / ${sub.total_marks ?? "—"}` : "—"}</TableCell>
                       <TableCell align="right"><Link to={sub.assessment_type === "assignment" ? `/assignments/${sub.assignment_id}` : `/results/${sub.exam_id}`}><Button variant="ghost" size="sm">Feedback<ChevronRight size={14} /></Button></Link></TableCell>
                     </TableRow>

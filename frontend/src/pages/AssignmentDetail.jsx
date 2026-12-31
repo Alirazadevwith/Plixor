@@ -1,3 +1,4 @@
+import { isAwaitingMarks, isProvisional } from "../lib/results";
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1082,12 +1083,12 @@ const StudentView = ({ assignment }) => {
       }
     },
     refetchInterval: (query) =>
-      query.state.data?.status === "submitted" ? 4000 : false,
+      isAwaitingMarks(query.state.data) ? 4000 : false,
   });
 
   const evaluation = useQuery({
     queryKey: ["my-assignment-evaluation", submission.data?.id],
-    enabled: submission.data?.status === "evaluated",
+    enabled: submission.data?.status === "evaluated" || isProvisional(submission.data),
     queryFn: async () =>
       (
         await api.get(
@@ -1192,7 +1193,7 @@ const StudentView = ({ assignment }) => {
         <ErrorNotice message={error} compact onDismiss={() => setError("")} />
       )}
 
-      {current?.status === "evaluated" && (
+      {(current?.status === "evaluated" || isProvisional(current)) && (
         <Card className="space-y-4">
           <div>
             <h2
@@ -1201,6 +1202,14 @@ const StudentView = ({ assignment }) => {
             >
               Your mark
             </h2>
+            <Badge tone={isProvisional(current) ? "warning" : "success"}>
+              {isProvisional(current) ? "Provisional" : "Confirmed"}
+            </Badge>
+            {isProvisional(current) && (
+              <p className="m-0 mt-1 text-xs text-[var(--color-text-muted)]">
+                Awarded by AI and awaiting your teacher's approval. It may change.
+              </p>
+            )}
             <div
               className="text-3xl font-bold text-[var(--color-success)] tabular-nums mt-1"
               style={{ fontFamily: "var(--font-display)" }}
@@ -1342,9 +1351,9 @@ const StudentView = ({ assignment }) => {
         </Card>
       )}
 
-      {current?.status === "submitted" && (
+      {isAwaitingMarks(current) && (
         <ErrorNotice
-          message="Submitted. Your mark will appear here once your teacher has approved it."
+          message="Submitted. AI is marking your work and your mark will appear here shortly."
           tone="info"
           compact
         />
@@ -1359,6 +1368,7 @@ const StudentView = ({ assignment }) => {
 
       {current &&
         current.status !== "evaluated" &&
+        !isProvisional(current) &&
         documents.length > 0 && (
           <Card className="space-y-2">
             <h2 className="m-0 text-sm font-bold text-[var(--color-text)]">

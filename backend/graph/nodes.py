@@ -179,6 +179,9 @@ async def evaluate_criterion_node(state: Dict[str, Any], config: RunnableConfig)
         f"'What went well:', 'Why marks were deducted:', and 'How to improve:'. "
         f"Explain strengths and every missing or incorrect point; give a concrete correction. "
         f"Cite Line X or Section where relevant, and quote only a short relevant fragment. "
+        f"Whenever marks are deducted, the 'Why marks were deducted:' paragraph must name, as 'Line X', "
+        f"every line that is wrong, vague or incomplete; if a point is missing entirely, name the line "
+        f"where it should have been covered. If no marks are deducted, name no line in that paragraph. "
         f"Never omit a label; if there is no deduction, say so explicitly."
     )
 

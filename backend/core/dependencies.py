@@ -212,7 +212,7 @@ async def get_accessible_exam(
 async def load_assignment(assignment_id: uuid.UUID, db: AsyncSession) -> Assignment:
     result = await db.execute(select(Assignment).where(Assignment.id == assignment_id))
     assignment = result.scalar_one_or_none()
-    if not assignment:
+    if not assignment or assignment.archived_at is not None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=Messages.ASSIGNMENT_NOT_FOUND
         )
@@ -293,6 +293,8 @@ async def get_accessible_assignment_submission(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=Messages.SUBMISSION_NOT_FOUND
         )
+
+    await load_assignment(submission.assignment_id, db)
 
     if current_user.role == UserRole.admin:
         return submission

@@ -1,18 +1,19 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 
-const STORAGE_KEY = "plixor-theme-v3";
-const PREVIOUS_STORAGE_KEY = "plixor-theme-v2";
+const STORAGE_KEY = "plixor-theme-v4";
+const PREVIOUS_STORAGE_KEYS = ["plixor-theme-v3", "plixor-theme-v2"];
+const OLD_DEFAULT_PRESETS = ["plixor-default", "royal-indigo"];
 
 export const DEFAULT_THEME = {
-  presetId: "plixor-default",
-  appNavbar: "#FAF9F6",
-  appSidebar: "#FFFFFF",
-  button: "#1C366F",
-  navbar: "#251E59",
-  sidebar: "#251E59",
+  presetId: "emerald-campus",
+  appNavbar: "",
+  appSidebar: "",
+  button: "#0F766E",
+  navbar: "#FFFFFF",
+  sidebar: "#F0F7F4",
   card: "#FFFFFF",
-  text: "#221F1D",
-  background: "#F5FFFC",
+  text: "#0F2922",
+  background: "#F4F9F7",
   bgImage: "",
   bgOverlayOpacity: 0.45,
 };
@@ -149,11 +150,11 @@ function loadSavedTheme() {
   try {
     let parsed = readStored(STORAGE_KEY);
     if (!parsed) {
-      const previous = readStored(PREVIOUS_STORAGE_KEY);
-      if (previous && previous.presetId !== "royal-indigo") {
-        parsed = { ...previous, appNavbar: "", appSidebar: "" };
-      } else if (previous) {
+      const previous = PREVIOUS_STORAGE_KEYS.map(readStored).find(Boolean);
+      if (previous && OLD_DEFAULT_PRESETS.includes(previous.presetId)) {
         parsed = { bgImage: previous.bgImage, bgOverlayOpacity: previous.bgOverlayOpacity };
+      } else {
+        parsed = previous;
       }
     }
     if (!parsed) return DEFAULT_THEME;
@@ -342,7 +343,7 @@ export const ThemeProvider = ({ children }) => {
     setTheme(DEFAULT_THEME);
     try {
       localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem(PREVIOUS_STORAGE_KEY);
+      PREVIOUS_STORAGE_KEYS.forEach((key) => localStorage.removeItem(key));
     } catch {
       return;
     }

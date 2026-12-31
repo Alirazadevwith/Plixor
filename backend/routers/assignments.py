@@ -67,6 +67,7 @@ from schemas.schemas import (
     StudentAssignmentResultRow,
 )
 from routers.uploads import content_disposition, read_within_limit
+from services.result_release import is_provisional, is_released
 from services.ai_service import ai_service
 from services.answer_resolution import GRADEABLE_STATUSES
 from services.document_service import DIRECT_MODEL_MIME_TYPES, extract_text
@@ -144,7 +145,7 @@ async def list_assignments(
     query = select(Assignment).options(
         selectinload(Assignment.criteria),
         selectinload(Assignment.section),
-    )
+    ).where(Assignment.archived_at.is_(None))
     if current_user.role != UserRole.admin:
         query = query.where(Assignment.teacher_id == current_user.id)
     result = await db.execute(query.order_by(Assignment.created_at.desc()))
@@ -266,7 +267,8 @@ async def delete_assignment(
     assignment: Assignment = Depends(get_owned_assignment),
     db: AsyncSession = Depends(get_db),
 ):
-    await db.delete(assignment)
+    assignment.archived_at = datetime.now(timezone.utc)
+    db.add(assignment)
     await db.flush()
 
 
@@ -472,6 +474,7 @@ async def list_available_assignments(
         select(Exam).where(
             Exam.section_id.in_(students_by_section),
             Exam.exam_type.in_([ExamType.cp, ExamType.assignment]),
+            Exam.archived_at.is_(None),
         )
     )
     for exam in legacy_exams.scalars().all():
@@ -499,6 +502,7 @@ async def list_available_assignments(
         .where(
             Assignment.section_id.in_(students_by_section),
             Assignment.status != AssignmentStatus.draft,
+            Assignment.archived_at.is_(None),
         )
         .order_by(Assignment.due_at)
     )
@@ -530,7 +534,7 @@ async def list_available_assignments(
                 is_late=bool(submission.is_late) if submission else False,
                 total_score=(
                     submission.total_score
-                    if submission and submission.status == SubmissionStatus.evaluated
+                    if submission and is_released(submission)
                     else None
                 ),
                 section_id=assignment.section_id,
@@ -557,7 +561,7 @@ async def list_student_assignment_results(
             Evaluation.assignment_submission_id == AssignmentSubmission.id,
         )
         .options(selectinload(AssignmentSubmission.assignment))
-        .where(Student.user_id == current_user.id)
+        .where(Student.user_id == current_user.id, Assignment.archived_at.is_(None))
         .order_by(AssignmentSubmission.submitted_at.desc())
     )
     rows = []
@@ -565,7 +569,7 @@ async def list_student_assignment_results(
         if submission.status == SubmissionStatus.in_progress and evaluation is None:
             continue
         assignment = submission.assignment
-        released = submission.status == SubmissionStatus.evaluated
+        released = is_released(submission)
         rows.append(
             StudentAssignmentResultRow(
                 id=submission.id,
@@ -788,7 +792,7 @@ async def get_my_submission(
                 )
 
     response = _submission_response(submission)
-    if submission.status != SubmissionStatus.evaluated:
+    if not is_released(submission):
         response.raw_score = None
         response.total_score = None
     return response
@@ -866,6 +870,7 @@ async def assignment_roster(
 @router.get("/submissions/{sid}", response_model=AssignmentSubmissionResponse)
 async def get_assignment_submission(
     submission: AssignmentSubmission = Depends(get_accessible_assignment_submission),
+    current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     loaded = await db.scalar(
@@ -874,7 +879,11 @@ async def get_assignment_submission(
         .options(selectinload(AssignmentSubmission.attachments))
         .execution_options(populate_existing=True)
     )
-    return _submission_response(loaded)
+    response = _submission_response(loaded)
+    if current_user.role == UserRole.student and not is_released(loaded):
+        response.raw_score = None
+        response.total_score = None
+    return response
 
 
 @router.get("/evaluation/queue")
@@ -896,6 +905,7 @@ async def get_assignment_evaluation_queue(
             AnswerAttachment.assignment_submission_id == AssignmentSubmission.id,
         )
         .where(
+            Assignment.archived_at.is_(None),
             or_(
                 AssignmentSubmission.status.in_(
                     [SubmissionStatus.submitted, SubmissionStatus.grading_failed]
@@ -981,9 +991,11 @@ async def get_assignment_submission_evaluation(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    if current_user.role == UserRole.student and submission.status not in (
-        SubmissionStatus.evaluated,
-        SubmissionStatus.grading_failed,
+    is_student = current_user.role == UserRole.student
+    if (
+        is_student
+        and submission.status != SubmissionStatus.grading_failed
+        and not is_released(submission)
     ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET)
 
@@ -996,7 +1008,10 @@ async def get_assignment_submission_evaluation(
     if evaluation is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=Messages.NO_RESULT_YET)
 
-    return evaluation
+    response = AssignmentEvaluationResponse.model_validate(evaluation)
+    if is_student and is_provisional(submission):
+        response.review_reason = None
+    return response
 
 
 @router.get("/submissions/{sid}/document")

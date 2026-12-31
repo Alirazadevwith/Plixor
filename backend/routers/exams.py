@@ -17,7 +17,7 @@ from core.dependencies import (
     require_student,
     require_teacher,
 )
-from models.models import Exam, Question, MCQOption, RubricCriterion, Student, Submission, User
+from models.models import Assignment, Exam, Question, MCQOption, RubricCriterion, Student, Submission, User
 from models.enums import UserRole, ExamType, ExamStatus, QuestionType, SubmissionStatus
 from schemas.schemas import (
     ExamCreate,
@@ -219,6 +219,9 @@ async def delete_exam(
         if exam.status == ExamStatus.active:
             exam.end_time = exam.archived_at
         db.add(exam)
+        twin = await db.get(Assignment, exam.id)
+        if twin is not None:
+            twin.archived_at = exam.archived_at
     await db.flush()
     await db.commit()
 

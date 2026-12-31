@@ -127,10 +127,12 @@ async def admin_overview(
     active_exams = (
         await db.scalar(select(func.count(Exam.id)).where(Exam.status == ExamStatus.active)) or 0
     )
-    assignments_count = await db.scalar(select(func.count(Assignment.id))) or 0
+    assignments_count = await db.scalar(select(func.count(Assignment.id)).where(Assignment.archived_at.is_(None))) or 0
     active_assignments = (
         await db.scalar(
-            select(func.count(Assignment.id)).where(Assignment.status == AssignmentStatus.active)
+            select(func.count(Assignment.id)).where(
+                Assignment.status == AssignmentStatus.active, Assignment.archived_at.is_(None)
+            )
         )
         or 0
     )
@@ -388,6 +390,7 @@ async def list_grading_issues(
         .join(User, Student.user_id == User.id)
         .outerjoin(Evaluation, Evaluation.assignment_submission_id == AssignmentSubmission.id)
         .where(
+            Assignment.archived_at.is_(None),
             or_(
                 AssignmentSubmission.status == SubmissionStatus.grading_failed,
                 Evaluation.needs_review.is_(True),
@@ -618,6 +621,7 @@ async def _compute_platform_analytics(db: AsyncSession) -> List[AdminAnalyticsRo
     assign_rows = await db.execute(
         select(Assignment, User.full_name)
         .join(User, Assignment.teacher_id == User.id)
+        .where(Assignment.archived_at.is_(None))
         .order_by(Assignment.created_at.desc())
     )
     for assign, teacher_name in assign_rows.all():
@@ -786,6 +790,7 @@ async def list_platform_activity(
     assign_rows = await db.execute(
         select(Assignment, User.full_name)
         .join(User, Assignment.teacher_id == User.id)
+        .where(Assignment.archived_at.is_(None))
         .order_by(Assignment.created_at.desc())
         .limit(50)
     )

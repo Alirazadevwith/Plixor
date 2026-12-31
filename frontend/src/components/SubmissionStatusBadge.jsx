@@ -9,8 +9,14 @@ const STATUS = {
 
 export const statusLabel = (status) => (STATUS[status] || STATUS.submitted).label;
 
-const SubmissionStatusBadge = ({ status, needsReview = false, title }) => {
-  const s = STATUS[status] || STATUS.submitted;
+const STUDENT_STATUS = {
+  provisional: { label: "Provisional", tone: "warning" },
+  evaluated: { label: "Confirmed", tone: "success" },
+};
+
+const SubmissionStatusBadge = ({ status, needsReview = false, title, forStudent = false, provisional = false }) => {
+  const studentStatus = forStudent && STUDENT_STATUS[provisional ? "provisional" : status];
+  const s = studentStatus || STATUS[status] || STATUS.submitted;
   const review = needsReview && status === "evaluated";
   const resolved = review ? { label: "Needs Review", tone: "warning" } : s;
 

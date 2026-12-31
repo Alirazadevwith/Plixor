@@ -170,6 +170,7 @@ class Assignment(Base):
     status: Mapped[AssignmentStatus] = mapped_column(
         SQLEnum(AssignmentStatus), default=AssignmentStatus.draft, nullable=False
     )
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

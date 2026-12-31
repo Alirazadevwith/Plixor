@@ -26,6 +26,7 @@ import {
 import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import SubmissionStatusBadge from "../components/SubmissionStatusBadge";
+import { isAwaitingMarks, isProvisional } from "../lib/results";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
 import friendlyError, { isMissingStudentRecord } from "../lib/errors";
@@ -454,7 +455,7 @@ const Results = () => {
     staleTime: 0,
     refetchOnMount: "always",
     refetchInterval: (query) =>
-      query.state.data?.some((submission) => submission.status === "submitted")
+      query.state.data?.some(isAwaitingMarks)
         ? 4000
         : false,
     queryFn: async () => {
@@ -472,7 +473,7 @@ const Results = () => {
         const normalized = {
           id: existing?.id,
           assignment_id: available.id,
-          status: "evaluated",
+          status: available.state === "submitted" ? "submitted" : "evaluated",
           submitted_at: existing?.submitted_at || null,
           total_score: available.total_score,
           assignment: {
@@ -512,6 +513,8 @@ const Results = () => {
         return res.data;
       },
       enabled: !!selectedSubmissionId,
+      refetchInterval: (query) =>
+        isStudent && isAwaitingMarks(query.state.data) ? 4000 : false,
     });
 
   const {
@@ -527,6 +530,7 @@ const Results = () => {
       return res.data;
     },
     enabled: !!selectedSubmissionId,
+    refetchInterval: (query) => (isStudent && !query.state.data ? 4000 : false),
   });
 
   const { data: queue = [], isLoading: queueLoading, error: queueError } = useQuery({
@@ -908,7 +912,8 @@ const Results = () => {
         ? "Criterion-level feedback is not available for this question. This result may need teacher review."
         : "No detailed evaluation feedback is available for this question.");
 
-    const isPending = activeSubmissionObj?.status !== "evaluated";
+    const provisionalForStudent = !isTeacher && isProvisional(activeSubmissionObj);
+    const isPending = activeSubmissionObj?.status !== "evaluated" && !provisionalForStudent;
     const gradingFailed = activeSubmissionObj?.status === "grading_failed";
     const needsReview = Boolean(evaluation?.needs_review);
     const isAwaitingTeacherReview =
@@ -956,7 +961,7 @@ const Results = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            {activeSubmissionObj?.status === "evaluated" &&
+            {(activeSubmissionObj?.status === "evaluated" || provisionalForStudent) &&
               activeSubmissionObj.total_score !== null && (
                 <div className="inline-flex items-baseline gap-2">
                   <span className="text-xs font-medium text-[var(--color-text-muted)]">
@@ -976,11 +981,22 @@ const Results = () => {
               </Badge>
             )}
             {gradingFailed && <SubmissionStatusBadge status="grading_failed" />}
-            {needsReview && (
+            {needsReview && !provisionalForStudent && (
               <SubmissionStatusBadge status="evaluated" needsReview />
+            )}
+            {!isTeacher && !isPending && !gradingFailed && (
+              <SubmissionStatusBadge status="evaluated" forStudent provisional={provisionalForStudent} />
             )}
           </div>
         </Card>
+
+        {provisionalForStudent && (
+          <ErrorNotice
+            tone="info"
+            compact
+            message="Provisional result: these marks were awarded by AI and are awaiting your teacher's approval. They may change."
+          />
+        )}
 
         {isTeacher && !isPending && (
           <Card
@@ -1779,10 +1795,10 @@ const Results = () => {
                     ).toLocaleDateString()}
                   </TableCell>
                   <TableCell>
-                    <SubmissionStatusBadge status={sub.status} />
+                    <SubmissionStatusBadge status={sub.status} forStudent provisional={isProvisional(sub)} />
                   </TableCell>
                   <TableCell numeric className="font-bold">
-                    {sub.status === "evaluated" && sub.total_score !== null
+                    {(sub.status === "evaluated" || isProvisional(sub)) && sub.total_score !== null
                       ? `${sub.total_score} / ${
                           sub.assignment?.total_marks ?? sub.exam?.total_marks
                         }`

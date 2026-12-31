@@ -151,6 +151,7 @@ async def get_section_students(
             .join(Assignment, AssignmentSubmission.assignment_id == Assignment.id)
             .where(
                 AssignmentSubmission.student_id == student.id,
+                Assignment.archived_at.is_(None),
                 AssignmentSubmission.status == SubmissionStatus.evaluated,
                 AssignmentSubmission.total_score.is_not(None),
                 Assignment.total_marks > 0,

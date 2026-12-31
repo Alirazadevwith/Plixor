@@ -120,6 +120,7 @@ async def get_teacher_overview(
             ).label("passed"),
         )
         .outerjoin(AssignmentSubmission, AssignmentSubmission.assignment_id == Assignment.id)
+        .where(Assignment.archived_at.is_(None))
         .group_by(Assignment.id)
         .order_by(Assignment.created_at.desc())
     )

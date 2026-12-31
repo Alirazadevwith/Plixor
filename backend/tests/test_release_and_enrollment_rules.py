@@ -33,7 +33,7 @@ async def _graded_assignment(client, db, make_assignment, make_student):
     return assignment, submission, headers, auth_headers(teacher)
 
 
-async def test_marks_stay_hidden_until_the_teacher_approves(
+async def test_marks_are_provisional_until_the_teacher_approves(
     client, db, make_assignment, make_student
 ):
     _, submission, student, teacher = await _graded_assignment(
@@ -41,11 +41,14 @@ async def test_marks_stay_hidden_until_the_teacher_approves(
     )
     base = f"/api/assignments/submissions/{submission.id}"
 
-    assert (await client.get(f"{base}/evaluation", headers=student)).status_code == 404
+    early = await client.get(f"{base}/evaluation", headers=student)
+    assert early.status_code == 200
+    assert early.json()["review_reason"] is None
     row = (await client.get("/api/assignments/student/results", headers=student)).json()[0]
-    assert (row["status"], row["total_score"]) == ("submitted", None)
+    assert row["status"] == "submitted"
+    assert row["total_score"] is not None
     listed = (await client.get("/api/assignments/student/available", headers=student)).json()
-    assert listed[0]["total_score"] is None
+    assert listed[0]["total_score"] is not None
     assert (await client.get(f"{base}/evaluation", headers=teacher)).status_code == 200
 
     assert (await client.post(f"{base}/approve", headers=teacher)).status_code == 200
@@ -56,7 +59,7 @@ async def test_marks_stay_hidden_until_the_teacher_approves(
     assert row["total_score"] is not None
 
 
-async def test_exam_score_stays_hidden_until_the_teacher_approves(
+async def test_exam_score_is_provisional_until_the_teacher_approves(
     client, db, make_exam, make_student, make_submission
 ):
     submission = await make_submission(status=SubmissionStatus.submitted)
@@ -73,7 +76,7 @@ async def test_exam_score_stays_hidden_until_the_teacher_approves(
     ):
         body = (await client.get(path, headers=headers)).json()
         row = body[0] if isinstance(body, list) else body
-        assert (row["total_score"], row["awaiting_review"]) == (None, True), path
+        assert (row["total_score"], row["awaiting_review"]) == (7.0, True), path
 
     hidden = await client.get(f"/api/submissions/{submission.id}/evaluation", headers=headers)
     assert hidden.status_code == 404

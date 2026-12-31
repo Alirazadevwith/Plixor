@@ -18,6 +18,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { Badge, BrandLogo, Button, Card, Navbar } from "../components/ui";
+import { useTheme } from "../hooks/useTheme";
 
 const NAV_ITEMS = [
   { id: "product", label: "Product" },
@@ -302,6 +303,7 @@ const Reveal = ({ children, delay = 0, className = "" }) => {
 };
 
 export default function Landing() {
+  const { appChromeStyle } = useTheme();
   const [cardIdx, setCardIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [cardStatus, setCardStatus] = useState({ "fc-1": "mastered" });
@@ -449,11 +451,8 @@ export default function Landing() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-transparent text-[var(--color-text)]">
+    <div className="min-h-screen flex flex-col bg-transparent text-[var(--color-text)]" style={appChromeStyle}>
       <Navbar
-        background="var(--color-bg)"
-        foreground="var(--color-text)"
-        borderColor="var(--color-border)"
         left={
           <a
             href="#top"
@@ -461,7 +460,7 @@ export default function Landing() {
             aria-label="PLIXOR home"
             className="flex items-center shrink-0 transition-opacity hover:opacity-85"
           >
-            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-text)" }} />
+            <BrandLogo size="md" typed colorStyle={{ color: "var(--color-navbar-text)" }} />
           </a>
         }
         center={
@@ -470,8 +469,8 @@ export default function Landing() {
             aria-label="Main navigation"
             className="relative inline-flex items-center p-1 rounded-[var(--radius-full)] border"
             style={{
-              borderColor: "var(--color-border)",
-              background: "var(--color-surface-subtle)",
+              borderColor: "var(--color-navbar-border)",
+              background: "color-mix(in srgb, var(--color-navbar-text) 5%, transparent)",
             }}
           >
             <span
@@ -481,8 +480,8 @@ export default function Landing() {
                 transform: `translateX(${indicator.left}px)`,
                 width: `${indicator.width}px`,
                 opacity: indicator.ready ? 1 : 0,
-                background: "var(--color-card)",
-                borderColor: "var(--color-border)",
+                background: "color-mix(in srgb, var(--color-navbar-text) 10%, var(--color-navbar))",
+                borderColor: "var(--color-navbar-border)",
                 boxShadow: "var(--shadow-xs)",
               }}
             />
@@ -500,8 +499,8 @@ export default function Landing() {
                   className="relative z-10 px-4 py-1.5 rounded-[var(--radius-full)] text-sm font-medium whitespace-nowrap transition-colors duration-200"
                   style={{
                     color: isActive
-                      ? "var(--color-primary)"
-                      : "var(--color-text-muted)",
+                      ? "var(--color-navbar-text)"
+                      : "var(--color-navbar-muted)",
                     fontWeight: isActive ? 600 : 500,
                   }}
                 >
@@ -514,7 +513,7 @@ export default function Landing() {
         right={
           <div className="flex items-center gap-2">
             <Link to="/login" className="hidden sm:inline-flex">
-              <Button variant="secondary" size="sm">
+              <Button variant="navbar" size="sm">
                 Sign in
               </Button>
             </Link>
@@ -532,7 +531,7 @@ export default function Landing() {
                 aria-expanded={mobileMenuOpen}
                 aria-controls="mobile-landing-navigation"
                 onClick={() => setMobileMenuOpen((open) => !open)}
-                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-card)] text-[var(--color-text)] transition-colors hover:bg-[var(--color-surface-subtle)]"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-sm)] border border-[var(--color-navbar-border)] bg-transparent text-[var(--color-navbar-text)] transition-opacity hover:opacity-85"
               >
                 <EllipsisVertical size={20} />
               </button>

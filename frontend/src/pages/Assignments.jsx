@@ -497,6 +497,7 @@ const StudentAssignments = () => {
   const getTab = (assignment) => {
     if (assignment.state === "grading_failed") return "Review";
     if (assignment.state === "evaluated") return "Marked";
+    if (assignment.state === "submitted" && assignment.total_score != null) return "Marked";
     if (assignment.state === "closed" || assignment.status === "closed") return "Closed";
     return "Open";
   };
@@ -681,6 +682,7 @@ const StudentAssignments = () => {
                       {tab === "Marked" && assignment.total_score != null && (
                         <span className="inline-flex whitespace-nowrap rounded-md border border-[var(--color-success-border)] bg-[var(--color-success-soft)] px-2.5 py-1.5 text-[12px] font-extrabold text-[var(--color-success)] tabular-nums">
                           {assignment.total_score} / {assignment.total_marks}
+                          {assignment.state === "submitted" && " · Provisional"}
                         </span>
                       )}
                       {tab !== "Review" && (tab !== "Marked" || assignment.total_score == null) && (
