@@ -223,6 +223,16 @@ class ExamCreate(BaseModel):
     is_randomized: bool = False
 
 
+class ExamProblem(BaseModel):
+    question_id: Optional[uuid.UUID] = None
+    message: str
+
+
+class ExamReadiness(BaseModel):
+    ready: bool
+    problems: List[ExamProblem]
+
+
 class ExamResponse(SafeResponseModel):
     id: uuid.UUID
     title: str

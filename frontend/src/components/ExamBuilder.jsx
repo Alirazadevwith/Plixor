@@ -52,6 +52,7 @@ const ExamBuilder = ({ exam }) => {
     bloom_level: "apply",
     num_questions: 3,
     marks: 10,
+    question_type: "mcq",
   });
 
   const [newQuestion, setNewQuestion] = useState({
@@ -77,6 +78,14 @@ const ExamBuilder = ({ exam }) => {
       return res.data;
     },
   });
+
+  const { data: readiness } = useQuery({
+    queryKey: ["exam-questions", exam.id, "readiness"],
+    queryFn: async () => (await api.get(`/exams/${exam.id}/readiness`)).data,
+  });
+  const problems = readiness?.problems || [];
+  const examProblems = questions.length > 0 ? problems.filter((p) => !p.question_id) : [];
+  const problemsFor = (questionId) => problems.filter((p) => p.question_id === questionId);
 
   const addQuestionMutation = useMutation({
     mutationFn: async (q) => {
@@ -261,7 +270,6 @@ const ExamBuilder = ({ exam }) => {
       topic: aiConfig.topic.trim(),
       num_questions: count,
       marks: parseFloat(aiConfig.marks),
-      question_type: newQuestion.question_type,
     });
   };
 
@@ -307,9 +315,19 @@ const ExamBuilder = ({ exam }) => {
                 Total pts:{" "}
                 <strong className="font-bold text-[var(--color-text)]">
                   {totalMarks}
-                </strong>
+                </strong>{" "}
+                of {exam.total_marks}
               </span>
             </div>
+            {examProblems.map((problem) => (
+              <div
+                key={problem.message}
+                role="status"
+                className="mt-1.5 text-xs text-[var(--color-danger)] leading-snug"
+              >
+                {problem.message} Change the question marks so they match.
+              </div>
+            ))}
           </div>
           <Button
             variant={showAiGenerate ? "primary" : "outline"}
@@ -332,10 +350,25 @@ const ExamBuilder = ({ exam }) => {
               </h3>
             </div>
             <form onSubmit={handleAiGenerateSubmit} noValidate className="space-y-3.5">
-              <p className="text-xs text-[var(--color-text-muted)] m-0">
-                Generating {newQuestion.question_type === "mcq" ? "MCQ" : "subjective"} questions,
-                matching the selected type in Create Question.
-              </p>
+              <FormField
+                label="Question type"
+                hint={
+                  aiConfig.question_type === "subjective"
+                    ? "Each question gets a model answer and a grading rubric."
+                    : "Each question gets four options with one correct answer."
+                }
+              >
+                <Select
+                  aria-label="Question type to generate"
+                  value={aiConfig.question_type}
+                  onChange={(e) =>
+                    setAiConfig({ ...aiConfig, question_type: e.target.value })
+                  }
+                >
+                  <option value="mcq">MCQ</option>
+                  <option value="subjective">Subjective</option>
+                </Select>
+              </FormField>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <FormField label="Topic" error={aiFieldErrors.topic}>
                   <Input
@@ -493,6 +526,14 @@ const ExamBuilder = ({ exam }) => {
                         <span aria-hidden="true">·</span>
                         <span>{bloom.label}</span>
                       </div>
+                      {problemsFor(q.id).map((problem) => (
+                        <div
+                          key={problem.message}
+                          className="mt-1.5 text-xs text-[var(--color-danger)] leading-snug"
+                        >
+                          {problem.message}
+                        </div>
+                      ))}
                     </div>
 
                     <Badge tone="primary" className="tabular-nums shrink-0">
@@ -519,7 +560,10 @@ const ExamBuilder = ({ exam }) => {
                         <Button
                           variant="secondary"
                           size="sm"
-                          loading={generateRubricMutation.isPending}
+                          loading={
+                            generateRubricMutation.isPending &&
+                            generateRubricMutation.variables === q.id
+                          }
                           onClick={(e) => {
                             e.stopPropagation();
                             generateRubricMutation.mutate(q.id);

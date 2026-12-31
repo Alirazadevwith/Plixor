@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQueries, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -11,6 +11,7 @@ import { useApp } from "../hooks/useApp";
 import api from "../api/api";
 import friendlyError, { isMissingStudentRecord } from "../lib/errors";
 import { formatDateTime } from "../lib/dates";
+import { examEndTime, toLocalInput } from "../lib/schedule";
 import ErrorNotice from "../components/ErrorNotice";
 import { focusFirstInvalid } from "../components/FieldError";
 import ExamBuilder from "../components/ExamBuilder";
@@ -38,7 +39,7 @@ const STATUS_MAP = {
 const Exams = () => {
   const queryClient = useQueryClient();
   const { isTeacher, isStudent } = useApp();
-  const [publishError, setPublishError] = useState("");
+  const [publishError, setPublishError] = useState(null);
   const [selectedExamId, setSelectedExamId] = useState(null);
   const [examStatusFilter, setExamStatusFilter] = useState("all");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -50,7 +51,6 @@ const Exams = () => {
     duration_minutes: 60,
     total_marks: 100,
     start_time: "",
-    end_time: "",
     is_randomized: false,
   });
 
@@ -101,6 +101,19 @@ const Exams = () => {
     return !exam.archived_at && exam.status === examStatusFilter;
   });
 
+  const draftIds = isTeacher
+    ? exams.filter((exam) => !exam.archived_at && exam.status === "draft").map((exam) => exam.id)
+    : [];
+  const readinessQueries = useQueries({
+    queries: draftIds.map((id) => ({
+      queryKey: ["exam-questions", id, "readiness"],
+      queryFn: async () => (await api.get(`/exams/${id}/readiness`)).data,
+    })),
+  });
+  const readinessById = Object.fromEntries(
+    draftIds.map((id, index) => [id, readinessQueries[index]?.data])
+  );
+
   const createExamMutation = useMutation({
     mutationFn: async (exam) => {
       const res = await api.post("/exams", exam);
@@ -119,7 +132,6 @@ const Exams = () => {
         duration_minutes: 60,
         total_marks: 100,
         start_time: "",
-        end_time: "",
         is_randomized: false,
       });
     },
@@ -136,7 +148,6 @@ const Exams = () => {
     duration_minutes: useRef(null),
     total_marks: useRef(null),
     start_time: useRef(null),
-    end_time: useRef(null),
   };
 
   const updateExamField = (name, value) => {
@@ -163,11 +174,16 @@ const Exams = () => {
       return res.data;
     },
     onSuccess: () => {
-      setPublishError("");
+      setPublishError(null);
       queryClient.invalidateQueries({ queryKey: ["exams"] });
     },
-    onError: (err) =>
-      setPublishError(friendlyError(err, "We couldn't publish the exam. Please try again.")),
+    onError: (err, id) => {
+      setPublishError({
+        id,
+        message: friendlyError(err, "We couldn't publish the exam. Please try again."),
+      });
+      queryClient.invalidateQueries({ queryKey: ["exam-questions", id] });
+    },
   });
 
   const handleCreateExam = (e) => {
@@ -184,14 +200,6 @@ const Exams = () => {
       nextErrors.total_marks = "Total marks must be at least 1.";
     }
     if (!newExam.start_time) nextErrors.start_time = "Choose a start time.";
-    if (!newExam.end_time) {
-      nextErrors.end_time = "Choose an end time.";
-    } else if (
-      newExam.start_time &&
-      new Date(newExam.end_time) <= new Date(newExam.start_time)
-    ) {
-      nextErrors.end_time = "End time must be after the start time.";
-    }
 
     if (Object.keys(nextErrors).length > 0) {
       setFieldErrors(nextErrors);
@@ -207,7 +215,7 @@ const Exams = () => {
       duration_minutes: parseInt(newExam.duration_minutes),
       total_marks: parseFloat(newExam.total_marks),
       start_time: new Date(newExam.start_time).toISOString(),
-      end_time: new Date(newExam.end_time).toISOString(),
+      end_time: examEndTime(newExam.start_time, newExam.duration_minutes).toISOString(),
     });
   };
 
@@ -292,14 +300,6 @@ const Exams = () => {
         className="self-start"
       />
 
-      {publishError && (
-        <ErrorNotice
-          title="This exam can't be published yet"
-          message={publishError}
-          onDismiss={() => setPublishError("")}
-        />
-      )}
-
       {examsLoading ? (
         <SkeletonGrid count={3} height={290} />
       ) : isStudent && isMissingStudentRecord(mySubmissionsError) ? (
@@ -310,6 +310,8 @@ const Exams = () => {
             const s = exam.archived_at
               ? STATUS_MAP.archived
               : STATUS_MAP[exam.status] || STATUS_MAP.draft;
+            const problems = readinessById[exam.id]?.problems || [];
+            const problemMessages = [...new Set(problems.map((problem) => problem.message))];
 
             return (
               <Card
@@ -373,6 +375,26 @@ const Exams = () => {
                 <div className="flex flex-col gap-2">
                   {isTeacher && (
                     <>
+                      {exam.status === "draft" && !exam.archived_at && problems.length > 0 && (
+                        <div
+                          id={`publish-help-${exam.id}`}
+                          className="rounded-[var(--radius-sm)] border border-[var(--color-warning)] bg-[var(--color-warning-soft)] px-3 py-2 text-xs text-[var(--color-text)]"
+                        >
+                          <div className="font-semibold">Before you can publish:</div>
+                          <ul className="mt-1 mb-0 list-disc pl-4 space-y-0.5">
+                            {problemMessages.map((message) => (
+                              <li key={message}>{message}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {publishError?.id === exam.id && problems.length === 0 && (
+                        <div role="alert" className="text-xs text-[var(--color-danger)] leading-snug">
+                          {publishError.message}
+                        </div>
+                      )}
+
                       {exam.status === "draft" && (
                         <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2">
                           <Button
@@ -386,7 +408,14 @@ const Exams = () => {
                           <Button
                             variant="primary"
                             size="sm"
-                            loading={publishExamMutation.isPending}
+                            loading={
+                              publishExamMutation.isPending &&
+                              publishExamMutation.variables === exam.id
+                            }
+                            disabled={problems.length > 0}
+                            aria-describedby={
+                              problems.length > 0 ? `publish-help-${exam.id}` : undefined
+                            }
                             onClick={() => publishExamMutation.mutate(exam.id)}
                             className="btn-fx-static"
                           >
@@ -398,7 +427,7 @@ const Exams = () => {
                             className="btn-fx-static h-8 w-8 rounded-[var(--radius-sm)] border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
                             aria-label={`Archive ${exam.title}`}
                             title="Archive"
-                            loading={deleteExamMutation.isPending}
+                            loading={deleteExamMutation.isPending && deleteExamMutation.variables === exam.id}
                             onClick={() => deleteExamMutation.mutate(exam.id)}
                           >
                             <Archive size={14} />
@@ -435,7 +464,7 @@ const Exams = () => {
                               className="btn-fx-static h-8 w-8 rounded-[var(--radius-sm)] border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)]"
                               aria-label={`Archive ${exam.title}`}
                               title="Archive"
-                              loading={deleteExamMutation.isPending}
+                              loading={deleteExamMutation.isPending && deleteExamMutation.variables === exam.id}
                               onClick={() => deleteExamMutation.mutate(exam.id)}
                             >
                               <Archive size={14} />
@@ -618,13 +647,17 @@ const Exams = () => {
                 onChange={(e) => updateExamField("start_time", e.target.value)}
               />
             </FormField>
-            <FormField label="End time" error={fieldErrors.end_time}>
+            <FormField
+              label="End time"
+              hint="Set automatically to start time + duration."
+            >
               <Input
-                ref={examRefs.end_time}
                 type="datetime-local"
-                value={newExam.end_time}
-                error={Boolean(fieldErrors.end_time)}
-                onChange={(e) => updateExamField("end_time", e.target.value)}
+                value={toLocalInput(examEndTime(newExam.start_time, newExam.duration_minutes))}
+                readOnly
+                tabIndex={-1}
+                aria-label="End time"
+                className="cursor-not-allowed opacity-70"
               />
             </FormField>
           </div>

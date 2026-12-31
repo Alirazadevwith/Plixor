@@ -30,6 +30,7 @@
 
   html {
     scroll-behavior: smooth;
+    overflow-y: scroll;
     font-family: var(--font-sans);
     background-color: var(--color-bg);
     color: var(--color-text);
@@ -41,7 +42,7 @@
     font-family: var(--font-sans);
     background-color: var(--color-bg);
     color: var(--color-text);
-    overflow-x: hidden;
+    overflow-x: clip;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     position: relative;
@@ -102,8 +103,8 @@
 }
 
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {

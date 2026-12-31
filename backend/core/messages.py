@@ -145,6 +145,13 @@ class Messages:
     GRADING_BUSY = "We're busy right now. Please try again in a few minutes."
     QUESTION_NOT_ASSESSED = "Part of this submission needs review by your teacher."
 
+    READY_NO_QUESTIONS = "Add at least one question."
+    READY_NEEDS_OPTIONS = "Add at least two options."
+    READY_NO_CORRECT_OPTION = "Mark the correct option."
+    READY_MANY_CORRECT_OPTIONS = "Keep only one option marked correct."
+    READY_NO_RUBRIC = "Add a rubric so this answer can be graded."
+    EXAM_END_TIME = "End time must be exactly the start time plus the duration."
+
     # --- last resort ---
     UNEXPECTED = "Something went wrong. Please try again."
 
@@ -154,6 +161,10 @@ def exam_marks_mismatch(question_total: float, exam_total: float) -> str:
         f"The questions add up to {question_total:g} marks but the exam is worth "
         f"{exam_total:g}. Change the question marks or the exam total so they match."
     )
+
+
+def readiness_marks_mismatch(question_total: float, exam_total: float) -> str:
+    return f"Questions add up to {question_total:g} marks, but the exam is worth {exam_total:g}."
 
 
 def upload_message(status_value: str) -> str:
